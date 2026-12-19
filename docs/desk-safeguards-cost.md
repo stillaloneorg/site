@@ -29,3 +29,7 @@ The report runs only when Fred types `node scripts/pool.ts report`, outside the 
 At the 200,000-page inventory projected in `docs/d1-size-and-cost.md`, one run reads at most about 600,000 rows; run every day, that adds about 18,000,000 rows a month to the 12,173,780,000 projected there, under the 25,000,000,000 the paid plan includes, so $0 [estimated: design D-8]. Rows read and seconds on staging [owed: task 6.3].
 
 Revisit point: a run that reads more than 1,000,000 rows or takes more than 10 seconds. The fix then is one partial index on `events(at)` for `items`/`compared`, put to Fred first.
+
+## Nightly pair check
+
+The 02:00 UTC production job (decision 423) reuses the agreement report's CTE and plan: every `kind = 'items'` event, two primary-key reads per comparison in the last 30 days, and `people` reads only for flagged pairs. At the projected 200,000 pages that is about 600,000 rows a day, roughly 18 million a month, inside the included reads; no new index.

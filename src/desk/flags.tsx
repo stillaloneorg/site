@@ -134,31 +134,33 @@ function translationCards(offer: Offer) {
 function flagContent(offer: Offer, lang: string, skip: string[], editor?: { text: string; decision: string }) {
   const language = Object.hasOwn(languages, lang) ? languages[lang] : lang;
   return <>
+    <div class="split" data-private><div class="orig"><div class="orig-b">
+        <div class="lbl">Settled original · <span>{language}</span></div><p class="otext">{offer.original.text}</p>
+      </div></div>
+    <div class="rcol">
     <div class="flagq"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
       <path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01" /></svg></span>
       <div class="qt"><span>{language} → English · {offer.flag.passage} · {waitingAge(offer.flag.opened_at, now())}</span>
-        <h3>{offer.arbiter.question}</h3></div><span class="ptsb">{rate} pts</span></div>
+        <h1>{offer.arbiter.question}</h1></div><span class="ptsb">{rate} pts</span></div>
     <div class="tf-bar"><span>The original is settled; only the English is in question.</span></div>
     <form method="post" action="/review/flag" class="flag-form">
       <input type="hidden" name="flag" value={offer.flag.id} />
       <input type="hidden" name="decision" value={editor?.decision ?? randomId(16)} />
       <input type="hidden" name="lang" value={lang} />
       {skip.map(id => <input type="hidden" name="skip" value={id} />)}
-      <div class="tf-cols"><div class="orig"><div class="orig-b">
-        <div class="lbl">Settled original · <span>{language}</span></div><p class="otext">{offer.original.text}</p>
-      </div></div><div class="tcards">{translationCards(offer)}</div></div>
-      <input type="checkbox" class="sr-only" id="write-english" checked={editor ? true : undefined} />
+      <div class="tcards">{translationCards(offer)}</div>
+      <input type="checkbox" class="sr-only" id="write-english" accesskey="t n" checked={editor ? true : undefined} />
       <div class="tf-ans">
-        {(["a", "b", "arbiter"] as const).map(answer => <button class="btn btn-outline" type="submit" name="answer" value={answer}>{answerLabels[answer]}</button>)}
+        {(["a", "b", "arbiter"] as const).map((answer, i) => <button accesskey={String(i + 1)} class="btn btn-outline" type="submit" name="answer" value={answer}>{answerLabels[answer]}</button>)}
         <label class="qb" for="write-english">Write it</label>
-        <a class="qb" href={flagUrl(lang, [...skip, offer.flag.id]) + "&skipped=1"}>Skip</a>
+        <a class="qb" accesskey="s" href={flagUrl(lang, [...skip, offer.flag.id]) + "&skipped=1"}>Skip</a>
       </div>
       <div class="edit write"><label for="text">Write English</label>
         <textarea name="text" id="text" rows={3}>{editor?.text ?? offer.arbiter.text}</textarea>
-        <div class="edit-row"><span class="sp" /><button class="btn btn-quiet btn-sm" type="reset">Cancel</button>
+        <div class="edit-row"><span class="sp" /><label for="write-english" class="btn btn-quiet btn-sm">Cancel</label>
           <button class="btn btn-primary btn-sm" type="submit" name="answer" value="text">Record English</button></div>
       </div>
-    </form>
+    </form></div></div>
   </>;
 }
 
@@ -178,14 +180,14 @@ export function flagRoutes(review: Hono<AccountEnv>) {
     const { results } = await c.env.DB.prepare(`SELECT DISTINCT p.data ->> '$.language' AS language FROM projects p
       WHERE p.kind = 'collection' AND p.state = 'open' AND ${needsEnglish}
       ORDER BY language`).all<{ language: string }>();
-    return reviewPage(c, results.length ? <div class="state-card"><h2>Which language do you read well, besides English?</h2>
+    return reviewPage(c, results.length ? <div class="state-card"><h1>Which language do you read well, besides English?</h1>
       <form method="get" action="/review/flag" class="review-start">
         <select name="lang" id="lang" aria-label="Which language do you read well, besides English?">
           {results.map(({ language }) => <option value={language}>{Object.hasOwn(languages, language) ? languages[language] : language}</option>)}
         </select>
         <button class="btn btn-primary" type="submit">Start</button>
       </form>
-    </div> : <div class="state-card"><h2>No collection needs English now.</h2></div>);
+    </div> : <div class="state-card"><h1>No collection needs English now.</h1></div>);
   });
 
   review.get("/flag", async c => {
@@ -198,9 +200,9 @@ export function flagRoutes(review: Hono<AccountEnv>) {
       FROM flags f JOIN english e ON e.id = f.round JOIN projects j ON j.id = f.collection
       WHERE f.status = 'open' AND f.third IS NOT NULL AND f.language = ?2 AND j.state = 'open' AND e.pages IS NOT NULL AND ${englishSourceUnchanged}`)
       .bind(person, lang).first<{ total: number; eligible: number }>() : null;
-    return reviewPage(c, offer ? flagContent(offer, lang, skip) : <div class="state-card"><h2>{state && state.total > 0 && state.eligible === 0
+    return reviewPage(c, offer ? flagContent(offer, lang, skip) : <div class="state-card"><h1>{state && state.total > 0 && state.eligible === 0
       ? "These flags are on work your agents did. Someone else decides them."
-      : "No more flags for you in this language now."}</h2></div>, flagToast(c));
+      : "No more flags for you in this language now."}</h1></div>, { toast: flagToast(c), reference: offer?.flag.passage });
   });
 
   review.post("/flag", ...postGuards, async c => {
@@ -215,7 +217,7 @@ export function flagRoutes(review: Hono<AccountEnv>) {
         && typeof flag === "string" && typeof decision === "string" && lang) {
         // Recheck ownership, language, rights and open state before showing the same flag again.
         const offer = await nextFlag(c.env.DB, c.env.SCANS, c.var.person!.id, lang, [], flag);
-        if (offer) return reviewPage(c, flagContent(offer, lang, skip, { text, decision }), refusalToast(reason), 422);
+        if (offer) return reviewPage(c, flagContent(offer, lang, skip, { text, decision }), { toast: refusalToast(reason), status: 422, reference: offer.flag.passage });
       }
       return c.redirect(next + "&refused=" + reason, 303);
     };

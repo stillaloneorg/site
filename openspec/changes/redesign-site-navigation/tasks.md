@@ -63,11 +63,11 @@
 
 ## 7. Part D: The settling screen
 
-- [ ] 7.1 Tests first: every scenario of the `settle-queue`, `translation-pipeline`, `disputes` and `checking-engine` deltas, and the `discoverability` delta's "The settling screen in production"; the script's scenarios in headless Chrome (`test/review-script.node-test.ts`); the scan-report entry in `test/removals-and-reports.test.ts`
-- [ ] 7.2 `src/desk/review.tsx`: the bare frame and focus bar, the queue menu, `/review` serving the next line, page pane and loupe on the page copy, the outline on every page, "Look for", no-script zoom links, F, empty and end states, the scan-report entry; remove the landing, tabs, rail and speed bars, and the middleware's `/review` exemption
-- [ ] 7.3 `sitting()` returns each decision's `control` from the same statement (D-10)
-- [ ] 7.4 `src/desk/flags.tsx`, `src/disputes/review-page.tsx`, `src/science/review.tsx` in the frame
-- [ ] 7.5 `public/assets/review/v6/review.css` and `review.js` (≤ 6,144 B); the egg table row of D-9
+- [x] 7.1 Tests first: every scenario of the `settle-queue`, `translation-pipeline`, `disputes` and `checking-engine` deltas, and the `discoverability` delta's "The settling screen in production"; the script's scenarios in headless Chrome (`test/review-script.node-test.ts`); the scan-report entry in `test/removals-and-reports.test.ts`
+- [x] 7.2 `src/desk/review.tsx`: the bare frame and focus bar, the queue menu, `/review` serving the next line, page pane and loupe on the page copy, the outline on every page, "Look for", no-script zoom links, F, empty and end states, the scan-report entry; remove the landing, tabs, rail and speed bars, and the middleware's `/review` exemption
+- [x] 7.3 `sitting()` returns each decision's `control` from the same statement (D-10)
+- [x] 7.4 `src/desk/flags.tsx`, `src/disputes/review-page.tsx`, `src/science/review.tsx` in the frame
+- [x] 7.5 `public/assets/review/v6/review.css` and `review.js` (≤ 6,144 B); the egg table row of D-9
 - [ ] 7.6 A test pass on staging by Fred or a volunteer on uneven pages (forms, two-column, short pages): each line found with the outline and ↑/↓ or sent back with F; note the count of F presses in the pull request
 - [ ] 7.7 Part checks; pull request; Fred merges
 

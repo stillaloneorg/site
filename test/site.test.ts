@@ -14,6 +14,26 @@ it("serves the placeholder page as HTML", async () => {
   expect(html).toContain("<footer");
 });
 
+it("blocks framing on every HTML page and sends one year of HSTS only in production", async () => {
+  for (const [base, environment, hsts] of [
+    ["http://localhost:8787", "staging", null],
+    ["https://localhost:8787", "production", null],
+    ["https://staging.stillalone.org", "staging", null],
+    ["https://stillalone.org", "production", "max-age=31536000"],
+  ] as const) {
+    const env = { ...testEnv(), ENVIRONMENT: environment };
+    for (const path of ["/", "/sign-in", "/missing", "/internal/mission-control/missing"]) {
+      const response = await app.request(base + path, undefined, env);
+      expect(response.headers.get("Content-Type")).toContain("text/html");
+      expect(response.headers.get("Content-Security-Policy")).toBe("frame-ancestors 'none'");
+      expect(response.headers.get("Strict-Transport-Security")).toBe(hsts);
+    }
+    const health = await app.request(base + "/health", undefined, env);
+    expect(health.headers.has("Content-Security-Policy")).toBe(false);
+    expect(health.headers.has("Strict-Transport-Security")).toBe(false);
+  }
+});
+
 it("reports the environment as JSON", async () => {
   const response = await exports.default.fetch("https://site.test/health");
   expect(response.status).toBe(200);

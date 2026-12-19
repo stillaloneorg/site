@@ -24,7 +24,7 @@ export function ReviewerEntry({ answer }: { answer: Reviewer }) {
 }
 export function AnonymousAnswer({ answer, label, before, proposal }: { answer: Answer; label: string; before: string; proposal: string | null }) {
   const wording = answer.choice === "uncertain" ? answer.wording : null;
-  return <div><h4 class="lbl">{label}</h4><div class="ch">{choices[answer.choice]}</div>{wording ? <p class="mk">{wording}</p> : answer.choice === "accept" && proposal === null ? <p class="mk"><s>{before}</s></p> : null}<div class="rs">Reason</div><q>{answer.reason}</q></div>;
+  return <div><h3 class="lbl">{label}</h3><div class="ch">{choices[answer.choice]}</div>{wording ? <p class="mk">{wording}</p> : answer.choice === "accept" && proposal === null ? <p class="mk"><s>{before}</s></p> : null}<div class="rs">Reason</div><q>{answer.reason}</q></div>;
 }
 export type Draft = { decision: string; third: string; choice: string; wording: string; reason: string };
 export function DecisionCard({ draft, action, skip, lang = "", error, uncertain = false, sample = false }: {
