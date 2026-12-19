@@ -316,6 +316,10 @@ FROM units GROUP BY collection, document;
 
 D1 runs a batch as one transaction; whether `wrangler d1 execute --remote --file` does the same was not tried [unverified], so compare both levels again right after. The test "The comparison finds extra and missing collection counts, and the rebuild restores both levels" in `test/shared-totals.test.ts` runs this batch.
 
+### Rollback
+
+Apply `0029` before the Worker that reads it: the old Worker ignores the new table, so migration first is safe on both environments (staging's deploy applies no migration). To undo, redeploy the old Worker first, then drop the three triggers on `document_totals` (`collection_counts_added`, `collection_counts_changed`, `collection_counts_removed`) and `DROP TABLE collection_counts`; nothing else changes.
+
 ## Archive, registry and stamp reads
 
 Local D1, 2026-12-19 [measured]. The same statements ran after migrations `0001`–`0027` and again after `0028_growth_indexes.sql`, without `ANALYZE`. All results matched. The table shows the relevant part of `EXPLAIN QUERY PLAN` and the whole statement's `meta.rows_read`.
