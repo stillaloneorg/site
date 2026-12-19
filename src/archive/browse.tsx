@@ -560,7 +560,7 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
   const single = active.length === 1 && ["case", "place", "year"].includes(active[0])
     ? browse.options[active[0] as Field].find(o => o.value === params.get(active[0])) : null;
 
-  // Collection counts and dataset links can trail ready copies by one minute-chain run.
+  // Collection counts and dataset links come from the minute-chain totals, so they may differ from ready copies for a run.
   for (const option of browse.options.collection) option.n = progress.get(option.value)?.documents_finished;
   const statements = [db.prepare(`SELECT c.collection, c.document, c."commit", c.revision, c.finished_at
     FROM copies c WHERE ${currentPublicCopy} ORDER BY c.finished_at DESC, c.document DESC LIMIT 1`).bind(snapshot)];
@@ -632,7 +632,7 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
           <div class={active.length ? "dlist" : "dgrid"}>{copies.map(copy => <Card copy={copy} project={projects.find(p => p.id === copy.collection)}
             signedOut={c.env.ENVIRONMENT === "staging" && !c.var.person} />)}</div>
           <div class="more-row">{page > 1 && <a class="btn btn-quiet" rel="nofollow" href={change(params, "page", String(page - 1))}>Previous page</a>}
-            {total !== null && total > page * 50 && <a class="btn btn-quiet" rel="nofollow" href={change(params, "page", String(page + 1))}>Next page</a>}</div>
+            {(where ? total !== null && total > page * 50 : copies.length === 50) && <a class="btn btn-quiet" rel="nofollow" href={change(params, "page", String(page + 1))}>Next page</a>}</div>
         </> : null)}
         {showCollections && (!words || selected.length > 0 || entries.length > 0 || today) &&
           <Collections projects={selected} progress={progress} entries={entries} failed={registryFailed} today={today}
