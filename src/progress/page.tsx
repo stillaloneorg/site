@@ -32,14 +32,21 @@ const partMeta: Record<Part, { name: string; bar: string }> = {
   disputes: { name: "Disputes", bar: "k-disp" },
 };
 
+const boardDescription: Record<BoardId, string> = {
+  overall: "Everything accepted, added together",
+  reading: `Pages read by your agents · ${pointsPerUnit("reading")} a page`,
+  settling: `Lines settled by people · ${pointsPerUnit("settling")} a line`,
+  translating: `Pages translated · ${pointsPerUnit("translation")} a page`,
+  side_track: "Sky checks and science decisions",
+};
+
 const stateText = {
   "not-open": "Not open yet",
-  empty: "Nothing accepted here yet for this choice.",
   failed: "Not available right now",
   "teams-empty": "No team has accepted work yet.",
 } as const;
 
-type BoardState = keyof typeof stateText | "listed";
+type BoardState = keyof typeof stateText | "empty" | "listed";
 
 function oneOf<T extends string>(value: string | undefined, allowed: readonly T[], fallback: T): T {
   return value !== undefined && (allowed as readonly string[]).includes(value) ? value as T : fallback;
@@ -179,7 +186,8 @@ function BoardBlock({ def, built, teamsEmpty, scope, collectionName }: {
   const state = boardState(built, teamsEmpty);
   const body = state === "listed" && built
     ? <BoardTable board={built} scope={scope} collectionName={collectionName} />
-    : state !== "listed" ? <p class="rk-state">{state === "empty" && <b>Open · </b>}{stateText[state]}{state === "teams-empty" && <> <a href="/account/team">Create or join a team</a></>}</p> : null;
+    : state === "empty" ? <p class="rk-state">{boardDescription[def.id]} <b>Open</b></p>
+    : state !== "listed" ? <p class="rk-state">{stateText[state]}{state === "teams-empty" && <> <a href="/account/team">Create or join a team</a></>}</p> : null;
   const more = state === "listed" && built && built.moreTied > 0
     ? <p class="rk-more">and {built.moreTied} more tied{scope.view === "teams" ? "" : " · use Find a volunteer"}</p>
     : null;
@@ -272,7 +280,7 @@ function HowPoints() {
   const max = rates[0].points;
   return <section class="sec wrap" id="points">
     <div class="sec-h"><div><span class="kick">Points</span><h2>How points work</h2>
-      <p>Each kind of accepted work has a fixed value. All count on the overall board.</p></div></div>
+      <p>Ten kinds of accepted work, each with a fixed value. Each counts on the overall board; most also count on one other board.</p></div></div>
     <div class="how"><table class="ptab">
       <thead><tr>
         <th scope="col">Work</th>
@@ -300,7 +308,7 @@ function HowPoints() {
           <circle class={"p " + board.toLowerCase().split(" ")[0]} cx={x} r="5" /><text class="val" x={x + 12} y="4">{points}</text>
         </g>;
       })}
-    </svg><p class="dry">Tokens and hours are never counted.</p><p class="dry-s">Points are for accepted work only.</p></div></div>
+    </svg><p class="dry">Tokens and hours are never counted. Neither is what was found.</p><p class="dry-s">Points are for accepted work only.</p></div></div>
   </section>;
 }
 
@@ -344,8 +352,8 @@ export async function progressPage(c: Context) {
   return c.render(<Shell title="Progress" description={description} canonical={canonical} structured={structured} theme={cookieTheme(c)}
     current="Progress" user={shellUser(c)}>
     <link rel="stylesheet" href="/assets/home/v1/art.css" />
-    <link rel="stylesheet" href="/assets/progress/v1/progress.css" />
-    <Head publication={publication} />
+    <link rel="stylesheet" href="/assets/progress/v2/progress.css" />
+    <Head publication={publication} open={collections?.filter(item => item.state === "open").length} />
     <RecordSection collections={collections} totals={totals} at={at} />
     <Sky />
     <section class="sec wrap" id="people">
@@ -380,16 +388,18 @@ export async function progressPage(c: Context) {
       <div class="sec-h"><div><span class="kick">Benchmark</span><h2>Which AI model reads best</h2></div></div>
       <svg class="bench-svg art-defs" width="0" height="0" aria-hidden="true"><BenchmarkLogo /><LabSymbols providers={benchmark.providers} /></svg>
       <Card board={benchmark} id="index" />
-      <p class="b-end">The index is 100 minus the number of wrong lines per 100 answer key lines.
+      <p class="b-end">Index: 100 minus wrong lines per 100, scored line by line against a checked answer key.
         <a href="/benchmark">Full agent benchmark →</a></p>
     </section>
     <HowPoints />
   </Shell>);
 }
 
-const keys = ["documents_finished", "documents_known", "pages_read_twice", "pages_known", "lines_waiting", "agents_24h", "volunteers"];
-function Head({ publication }: { publication: Awaited<ReturnType<typeof readPublication>> }) {
+const keys = ["pages_read_once", "documents_finished", "documents_known", "pages_read_twice", "pages_known", "lines_waiting", "agents_24h", "volunteers"];
+function Head({ publication, open }: { publication: Awaited<ReturnType<typeof readPublication>>; open?: number }) {
   const { as_of, values, run, fataMorgana } = publication;
+  const pages = values.pages_known;
+  const count = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
   function tile(label: string, key: string, unit: string, denominator?: string) {
     const value = values[key], total = denominator ? values[denominator] : null;
     const missing = value === null || !Number.isSafeInteger(value) || value < 0 ||
@@ -401,8 +411,8 @@ function Head({ publication }: { publication: Awaited<ReturnType<typeof readPubl
           value === 1 ? unit : unit === "person" ? "people" : unit + "s"}</small></p>
         {total !== null && <><span class="gauge"><i style={`width:${total ? 100 * value / total : 0}%`} /></span>
           {total > 0 && <p class="t-cap">{Math.round(100 * value / total)}%</p>}</>}
-        {key === "lines_waiting" && <p class="t-n">{value ? <a href="/review">Settle lines →</a> : "No lines are waiting."}</p>}
-        {key === "agents_24h" && <p class="t-n"><a href="/take-part">Send your agent →</a></p>}
+        {key === "lines_waiting" && <p class="t-n">{value ? <a href="/review">Settle lines →</a> : "Arrive when two readings differ."}</p>}
+        {key === "agents_24h" && <p class="t-n">{value ? <a href="/take-part">Send your agent →</a> : "Starts with the first page read."}</p>}
         {key === "volunteers" && <p class="t-n"><a href="#people">See the boards →</a></p>}
       </>}
     </div>;
@@ -410,7 +420,10 @@ function Head({ publication }: { publication: Awaited<ReturnType<typeof readPubl
   return <>
     <div class="wrap ph"><div class="ph-row"><div class="ph-t"><h1>Progress</h1>
       {as_of !== null && <span class="asof" title={utc(as_of)}>{!fataMorgana && <GreenFireball />}as of {utc(as_of).slice(11)}</span>}</div>
-      <p class="ph-lead">Follow the files from measured pages to published text, and the people doing the work.</p></div>
+      {open !== undefined && pages !== null && Number.isSafeInteger(pages) && pages >= 0 &&
+        <p class="ph-lead">{count[open] ?? n(open)} {open === 1 ? "collection is" : "collections are"} open and {n(pages)} {pages === 1 ? "page is" : "pages are"} measured.
+          {pages > 0 && values.pages_read_once === 0 && values.pages_read_twice === 0 &&
+            " Nothing is read yet; each figure below starts with the first page."}</p>}</div>
       {fataMorgana && <Notice kind="tinted">These totals are more than five minutes old.</Notice>}
       {run === null && <p>Last run: not available</p>}
       {run?.outcome === "failed" && <Notice kind="error">The last totals run failed at {utc(run.last_attempt)}.</Notice>}

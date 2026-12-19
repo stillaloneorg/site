@@ -2,7 +2,7 @@ import { n } from "../home/shared";
 import { pagesOf, primaryOf, rankedCatalogue, sizeWords } from "../archive/browse";
 import { catalogue } from "../archive/catalogue";
 import mappings from "../archive/projects.json";
-import { Art, ArtDefs, ArtSymbols, collectionArt } from "../home/art";
+import { Art, collectionArt } from "../home/art";
 import { accessOpener, ArtLibrary, CataloguePicture } from "../home/take-part";
 import type { readCollectionTotals } from "../home/counts";
 
@@ -26,8 +26,8 @@ type Row = Collection & { country: string; short: string; figures: ReturnType<ty
 
 function description(row: Row) {
   const f = row.figures;
-  return row.title + " · " + (!f ? gap : n(f.total) + " measured, " + n(f.cumulative[2]) + " read twice. " +
-    f.counts.map((count, i) => n(count) + " " + labels[i].toLowerCase()).reverse().join(", "));
+  return row.title + " · " + (!f ? gap : n(f.total) + " measured, " + n(f.cumulative[2]) + " read at least twice. " +
+    f.counts.map((count, i) => n(count) + " " + (i === 2 ? "read twice, not settled" : labels[i].toLowerCase())).reverse().join(", "));
 }
 
 // Fill a run in reading order with at most three rectangles, even for a six-figure count.
@@ -47,53 +47,99 @@ function Wall({ rows }: { rows: Row[] }) {
   const groups = new Map<string, Row[]>();
   for (const row of rows) groups.set(row.country, [...groups.get(row.country) ?? [], row]);
   const sorted = [...groups.values()].flat();
-  const detail = rows.filter(row => row.figures?.total).slice(-3);
-  // The enlarged blocks share the wall's height. Reserve the full area of each (8² per page).
-  const area = detail.reduce((sum, row) => sum + 64 * row.figures!.total, total);
-  const height = 8 * Math.max(3, Math.ceil(Math.sqrt(area / 3) / 8));
+  const measured = sorted.filter(row => row.figures?.total);
+  const small = rows.slice(1).filter(row => row.figures?.total).slice(-3);
+  const detail = measured.filter(row => small.includes(row));
+  // Option A's main cells are twice as tall as they are wide. Size the wall from the
+  // originals alone. The inset has room for a sample, never more than 40% of the width.
+  const height = Math.max(8, Math.ceil(Math.sqrt(total / 3.5)));
   let left = 0;
-  const blocks = sorted.map((row, index) => {
-    if (index) left += sorted[index - 1].country === row.country ? 2 : 6;
-    const x = left, width = Math.max(1, Math.ceil((row.figures?.total ?? 0) / height));
+  const blocks = measured.map((row, i) => {
+    if (i) left += measured[i - 1].country === row.country ? 3 : 10;
+    const x = left, width = Math.ceil(row.figures!.total / height);
     left += width;
     return { row, x, width };
   });
-  const width = Math.max(left, 1);
-  let zoomWidth = 0;
-  const enlarged = detail.map(row => {
-    const x = zoomWidth, columns = Math.ceil(row.figures!.total / (height / 8));
-    zoomWidth += columns + 1;
-    return { row, x, columns };
+  // At least one column per detail plus the gaps, even for tiny collections.
+  const main = Math.max(left, 24 * detail.length, 3 * height);
+  const width = detail.length ? Math.ceil(main / .58) : main;
+  const zoom = Math.floor(width * .39 / 8);
+  const inset = width - zoom * 8;
+  const enlarged = detail.map((row, i) => {
+    // Divide the available columns evenly, with a one-cell gutter between samples.
+    const x = Math.floor((zoom + 1) * i / detail.length);
+    const columns = Math.floor((zoom + 1) * (i + 1) / detail.length) - x - 1;
+    return { row, x, columns, count: Math.min(row.figures!.total, columns * Math.floor(height / 8)) };
   });
+  // The phone uses 358 columns, with a label above each run and a 44 × 22 detail.
+  // Both layouts share one accessible SVG and its five patterns.
+  let top = 0;
+  const phone = measured.map(row => {
+    const y = top + 14;
+    top = y + Math.ceil(row.figures!.total / 358);
+    return { row, y };
+  });
+  const sample = Math.min(968, measured[0]?.figures?.total ?? 0);
+  const sampleY = top + 28;
+  const phoneHeight = sampleY + 8 * Math.ceil(sample / 44);
   const text = sorted.map(description).join(". ");
-  function cells(row: Row, columns: number) {
+  function cells(row: Row, columns: number, limit = row.figures!.total) {
     let start = 0;
-    return row.figures?.counts.map((count, i) => {
+    return row.figures!.counts.map((count, i) => {
       const from = start;
-      start += count;
-      return count ? <path fill={`url(#stage-${i})`} d={run(from, start, columns)} /> : null;
+      start = Math.min(limit, start + count);
+      return start > from ? <path fill={`url(#stage-${i})`} d={run(from, start, columns)} /> : null;
     });
   }
+  const span = (x: number, size: number) => `left:${(100 * x / width).toFixed(2)}%;width:${(100 * size / width).toFixed(2)}%`;
+  const above = (y: number) => `bottom:${(100 * (1 - y / phoneHeight)).toFixed(3)}%`;
+  const label = (row: Row) => row.id === "us-bluebook" ? "Project Blue Book" :
+    row.id === "us-pursue" ? "PURSUE 01–08" : row.id === "es-defensa" ? "Spain · Expedientes" : row.short;
   return <figure class="wall">
-    <div class="w-countries">{[...groups].map(([country, list]) => <span><b>{country}</b> {list.length} collection{list.length === 1 ? "" : "s"}
-        {list.every(r => r.figures) && <> · {n(list.reduce((sum, r) => sum + r.figures!.total, 0))} pages</>}</span>)}
-    </div>
     {sorted.filter(row => !row.figures).map(row => <p class="pn-s">{description(row)}</p>)}
-    <div class="w-plot" hidden={!total}>
-      <svg role="img" aria-label={text} viewBox={`0 0 ${detail.length ? width + 12 + 8 * zoomWidth : width} ${height}`}>
-        <title>{text}</title>
+    <div class="w-plot" hidden={!total} style={`--phone:358/${2 * phoneHeight}`}>
+      <div class="w-desk w-top">
+        <div class="w-countries" style={span(0, main)}>{[...groups].map(([country, list]) =>
+          <span><b>{country}</b>{list.length} collection{list.length === 1 ? "" : "s"}
+            {list.every(r => r.figures) && <> · {n(list.reduce((sum, r) => sum + r.figures!.total, 0))} pages</>}</span>)}</div>
+        {enlarged.map(({ row, x, columns }) => <span class="w-lab" style={span(inset + x * 8, columns * 8)}>
+          <b>{row.short}</b>{n(row.figures!.total)}</span>)}
+      </div>
+      <svg role="img" aria-labelledby="wall-title" viewBox={`0 0 ${width} ${height * 2}`} preserveAspectRatio="xMinYMin meet">
+        <title id="wall-title">{text}</title>
         <defs>{labels.map((_, i) => <pattern id={`stage-${i}`} patternUnits="userSpaceOnUse" width="1" height="1">
           <rect width=".9" height=".9" fill={`var(--s${i})`} />
         </pattern>)}</defs>
-        {blocks.map(({ row, x, width }) => row.figures && <g transform={`translate(${x} 0)`}>
-          <title>{description(row)}</title>{cells(row, width)}
-          {detail.includes(row) && <rect class="locator" width={width} height={Math.ceil(row.figures.total / width)} />}
-        </g>)}
-        {detail.length > 0 && <g transform={`translate(${width + 12} 0) scale(8)`}>{enlarged.map(({ row, x, columns }) =>
-          <g transform={`translate(${x} 0)`}><title>{row.title}</title>{cells(row, columns)}</g>)}</g>}
+        <g class="w-desk" transform="scale(1 2)">
+          {blocks.map(({ row, x, width }) => <g transform={`translate(${x} 0)`}>
+            {cells(row, width)}
+            {detail.includes(row) && <rect class="locator" width={width} height={Math.ceil(row.figures!.total / width)} />}
+          </g>)}
+          {detail.length > 0 && <g class="w-detail" transform={`translate(${inset} 0) scale(8)`}>
+            {enlarged.map(({ row, x, columns, count }) => <g transform={`translate(${x} 0)`}>
+              <title>{row.title}</title>{cells(row, columns, count)}</g>)}
+          </g>}
+        </g>
+        <g class="w-phone" transform={`scale(${width / 358} ${2 * width / 358})`}>
+          {phone.map(({ row, y }) => <g transform={`translate(0 ${y})`}>{cells(row, 358)}</g>)}
+          {!!sample && <g transform={`translate(0 ${sampleY}) scale(8)`}>{cells(measured[0], 44, sample)}</g>}
+        </g>
       </svg>
+      <div class="w-desk w-bottom">
+        {blocks.map(({ row, x, width }) => <span class="w-lab" style={span(x, width)}>
+          {!detail.includes(row) && <><b>{label(row)}</b>{n(row.figures!.total)}
+            {row.id === "us-bluebook" && " pages · US National Archives"}</>}</span>)}
+        {detail.length > 0 && <>
+          <span class="w-link" style={span(0, main)}>{detail.map(row => row.id === "us-fbi-vault" ? "FBI" : row.short).join(" · ")}, enlarged →</span>
+          <span class="w-cap" style={span(inset, width - inset)}>Enlarged 8× · {n(enlarged.reduce((sum, item) => sum + item.count, 0))} cells <span>same colours</span></span>
+        </>}
+      </div>
+      <div class="w-phone">
+        {phone.map(({ row, y }) => <span style={above(y)}><b>{label(row)}</b>{n(row.figures!.total)}</span>)}
+        {!!sample && <span style={above(sampleY)}><b>Enlarged 8×</b> · first {n(sample)} {sample === 1 ? "page" : "pages"} of {measured[0].short}</span>}
+      </div>
     </div>
-    <figcaption>{detail.length > 0 && <p class="w-cap">Enlarged 8× · {detail.map(row => row.short + " " + n(row.figures!.total)).join(" · ")}</p>}
+    <figcaption>
       {available.length > 0 && <div class="legend">{labels.map((label, i) => (i === 0 || sums[0] < total) && <span class="lg"><i class={`sw${i}`} />{label} <b>{n(sums[i])}</b></span>)}</div>}
       {total > 0 && sums[0] === total && available.length === rows.length &&
         <p class="pn-s">No page has been read yet. Each page moves from a first reading to a second, then to settlement and publication.</p>}
@@ -133,10 +179,9 @@ export function RecordSection({ collections, totals, at }: {
   const max = Math.max(1, ...rows.map(row => row.figures?.total ?? 0), ...upcoming.map(item => pagesOf(item)!.value));
   const countries = upcoming.map(item => item.country === "GB" ? "uk" : item.country.toLowerCase());
   return <section class="wrap rec" id="record">
-    <ArtDefs /><ArtSymbols ids={rows.map(row => row.id)} placements={["card"]} />
     <ArtLibrary countries={[...new Set(countries)]} />
     <div class="wall-h"><h2 class="fig-t">Every page, once</h2>
-      <p class="pn-s wall-sub">One cell per measured page, grouped by country and collection. Up to three small collections are enlarged 8×.</p></div>
+      <p class="pn-s wall-sub">One cell per measured page, grouped by country and collection.</p></div>
     {rows.length ? <Wall rows={rows} /> : <p class="pn-s">{collections ? "No collections are open." : gap}</p>}
     <div class="sec"><div class="sec-h"><div><h2>Collection by collection</h2>
       <p>One river per collection, from measured scans to published text. Channel height follows the square root of the page count.</p></div></div>
@@ -146,7 +191,7 @@ export function RecordSection({ collections, totals, at }: {
         {rows.map(({ id, title, country, state, figures: f }) => {
           const primary = primaryOf(id);
           return <div class="rv-row">
-            <span class="cov"><Art id={id} placement="card" /></span>
+            <span class="cov"><Art id={id} placement="card" external /></span>
             <div class="rv-n"><b>{title}</b><span>{[country, primary?.holder, primary?.years, state === "paused" && "paused"].filter(Boolean).join(" · ")}</span></div>
             {f ? <><River values={f.cumulative} max={max} /><div class="rv-f">
               <b>{n(f.total)}</b><span>pages measured</span>
