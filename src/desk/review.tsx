@@ -425,7 +425,7 @@ review.get("/done", async c => {
   return reviewPage(c, <div class="end" data-private>
     <p class="eyebrow">This session</p>
     <h1 class="big"><span class="mono">{format(count)}</span> settled <i>·</i> <span class="mono">{format(points)}</span> points</h1>
-    <p class="bars-k">{chosen} readings chosen · {controls.filter(c => c === "text").length} written · {controls.filter(c => c === "illegible").length} can't read</p>
+    <p class="bars-k">{format(chosen)} {chosen === 1 ? "reading" : "readings"} chosen · {controls.filter(c => c === "text").length} written · {controls.filter(c => c === "illegible").length} can't read</p>
     <div class="btns"><a class="btn btn-primary" href={lineUrl(f.collection, f.sitting, [], f.document)}>Next line</a>
       <a class="btn btn-quiet" href="/take-part">Back to Take part</a></div>
     <div class="end-docs"><h2>Documents this session helped finish</h2>

@@ -1647,6 +1647,10 @@ it("The end state counts what was stored", async () => {
   for (const answer of ["a", "b", "text", "illegible"]) {
     const { fields } = await offer(reviewer.browser, path);
     path = (await settled(reviewer, fields, answer, { text: "faded" })).url.href;
+    if (answer === "a") {
+      const first = visible(await htmlAt(reviewer.browser, "/review/done?sitting=100"));
+      expect(first).toContain("1 reading chosen · 0 written · 0 can't read");
+    }
   }
   for (let i = 0; i < 2; i++) path = link(await htmlAt(reviewer.browser, path), "Skip");
   await db.prepare("INSERT INTO events (at, kind, action, idem_key, document) VALUES (?, 'finished', 'merged', ?, ?)")
