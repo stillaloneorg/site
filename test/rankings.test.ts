@@ -892,7 +892,7 @@ it("Escaped handles, no private fields, no page script, same-origin resources", 
     expect(
       url.startsWith("/") || url.startsWith("#") || url.startsWith("mailto:")
       || url === "https://github.com/stillaloneorg" || url === "https://x.com/stillaloneorg"
-      || url === "https://site.test/progress",
+      || url === "https://www.youtube.com/@stillaloneorg" || url === "https://site.test/progress",
       url,
     ).toBe(true);
   }

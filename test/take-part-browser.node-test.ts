@@ -83,6 +83,7 @@ before(async () => {
       response.writeHead(200, { "Content-Type": types[extname(file)] ?? "application/octet-stream" }).end(readFileSync(file));
       return;
     }
+    if (path === "/favicon.ico") { response.writeHead(204).end(); return; }
     const headers = new Headers();
     for (const [name, value] of Object.entries(request.headers)) if (typeof value === "string") headers.set(name, value);
     const answer = await app.fetch(new Request(origin + request.url, { method: request.method, headers }), env,
@@ -506,6 +507,9 @@ test("Both headers collapse at the same width", async () => {
         assert.equal(await page.evaluate(shown(".compact-menu")), width <= 1100);
         assert.equal(await page.evaluate(shown(".for-you")), signedIn);
         assert.equal(await page.evaluate(`document.querySelector(".hdr-actions").getBoundingClientRect().right <= innerWidth`), true, String(width));
+        if (width === 390) {
+          assert.equal(await page.evaluate(`document.querySelector("footer a[href^='mailto:']").getClientRects().length`), 1);
+        }
         if (signedIn && width === 390) {
           await page.evaluate("document.querySelector('.menu-btn').focus()");
           await press(page, "Enter");

@@ -889,7 +889,7 @@ describe("row 33: tracking and consent", () => {
     const env = trackingEnv();
     const { person, cookie } = await signedInPerson(env, { handle: "masked_one" });
     await fooFighter("masked-agent", person);
-    const lines = vi.spyOn(settle, "personLines").mockResolvedValue({ own: 2, by: { a: 73 } });
+    const lines = vi.spyOn(settle, "personLines").mockResolvedValue({ own: 2, by: { a: 87 } });
     onTestFinished(() => { lines.mockRestore(); });
     await env.DB.batch([
       env.DB.prepare("INSERT INTO events (at, kind, action, idem_key, person) VALUES (unixepoch(), 'work', 'reading', 'masked', ?)").bind(person),
@@ -907,11 +907,12 @@ describe("row 33: tracking and consent", () => {
       const common = ["me:true", "me-id:true", "me-line:true"];
       expect(marked, path).toEqual(path === "/take-part" ? ["for-you:true", ...common, "status mono:true"] : common);
       expect(html).toContain("48,210");
+      if (path === "/take-part") expect(html).toContain(">87</");
       const masked = await new HTMLRewriter().on("[data-private]", { element(el) { el.remove(); } })
         .transform(new Response(html)).text();
       const header = masked.match(/<header[\s\S]*?<\/header>/)?.[0];
       expect(header, path).toBeDefined();
-      expect(header, path).not.toMatch(/masked_one|48,210|\b73\b| pts</);
+      expect(header, path).not.toMatch(/masked_one|48,210|\b87\b| pts</);
       expect(masked, path).not.toContain('class="status mono"');
     }
   });

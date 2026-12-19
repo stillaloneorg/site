@@ -9,7 +9,7 @@ export async function disputePage(c: Context<AccountEnv>) {
   c.header("Cache-Control", "private, no-cache");
   const ref = c.req.param("ref") ?? "";
   const shell = (content: Parameters<typeof Shell>[0]["children"], status: 200 | 404 = 200) => c.html(html`<!DOCTYPE html>${
-    <Shell title={status === 404 ? "Report not found." : "Dispute " + ref} theme={cookieTheme(c)} current="Archive">
+    <Shell title={status === 404 ? "Report not found." : "Dispute " + ref} theme={cookieTheme(c)}>
       <link rel="stylesheet" href="/assets/disputes/v1/disputes.css" /><div class="wrap dispute-public">{content}</div>
     </Shell>}`, status);
   try {

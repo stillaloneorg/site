@@ -2410,7 +2410,7 @@ describe("Home Copy, film and resource contracts", () => {
       if (!value || value.startsWith("mailto:") || value.startsWith("#")) continue;
       if (new URL(value, homeOrigin).origin !== homeOrigin) external.push(value);
     }
-    expect(external.sort()).toEqual(["https://github.com/stillaloneorg", "https://www.youtube.com/watch?v=PUubltjigYo", "https://x.com/stillaloneorg"].sort());
+    expect(external.sort()).toEqual(["https://github.com/stillaloneorg", "https://www.youtube.com/@stillaloneorg", "https://www.youtube.com/watch?v=PUubltjigYo", "https://x.com/stillaloneorg"].sort());
   });
 
   it("Home leaves the shared film component and Roadmap film unchanged", async () => {

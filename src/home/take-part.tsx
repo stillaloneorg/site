@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
-import { now, type AccountEnv } from "../accounts/session";
+import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { familyNames, ownedAgents, ownerView, type OwnedAgent } from "../agents/owned";
 import { catalogue } from "../archive/catalogue";
 import { countryCount, rankedCatalogue, sizeWords } from "../archive/browse";
@@ -16,7 +16,6 @@ import { cookieTheme, Shell } from "../design/shell";
 import { pointsPerUnit } from "../desk/accept";
 import { practiceLines } from "../desk/review";
 import { deskPaused } from "../desk/safeguards";
-import { personLines } from "../desk/settle";
 import { descriptions } from "../discovery/site";
 import { readPublication } from "../pages/status";
 import { Art, ArtDefs, ArtSymbols, collectionArt, PracticeCrop, ShelfIcon, type ArtPlacement } from "./art";
@@ -24,7 +23,7 @@ import { figure, planned, scienceSprite } from "./coming";
 import { catalogueArt } from "./coming-art";
 import { readCollectionTotals } from "./counts";
 import { readTicket } from "./page";
-import { agentLine, documentName, isEnglish, isNew, languageName, n, readProjects, words, type Project } from "./shared";
+import { agentLine, documentName, isEnglish, isNew, languageName, n, readLines, readProjects, words, type Project } from "./shared";
 
 const gap = "Not available right now";
 const families = ["claude", "gpt", "gemini", "grok", "muse", "other"] as const;
@@ -66,15 +65,13 @@ const href = (id: string) => `/take-part?open=${encodeURIComponent(id)}#document
 async function readStatus(db: D1Database, person: string): Promise<Status> {
   const [agents, lines] = await Promise.all([
     ownedAgents(db, person).all<OwnedAgent>().then(({ results }) => ownerView(results)).catch(() => null),
-    personLines(db, person, null).catch(() => null),
+    readLines(db, person),
   ]);
-  const offered = lines && Object.values(lines.by);
   return {
     owned: agents ? agents.counts.owned : null,
     working: agents ? agents.counts.working : null,
     held: agents ? new Set(agents.agents.filter(agent => agent.job_kind && readingKinds.has(agent.job_kind)).map(agent => agent.job_target)).size : null,
-    lines: offered ? offered.reduce((sum, value) => sum + value, 0) : null,
-    collections: offered ? offered.filter(value => value > 0).length : null,
+    ...lines,
   };
 }
 
@@ -277,7 +274,8 @@ export async function takePart(c: Context<AccountEnv>) {
   const structured = { "@context": "https://schema.org", "@type": "WebPage", name: "Take part", url: canonical, description, inLanguage: "en" };
   const prepared = planned.filter(project => project.stamp === "In preparation").length;
   const checks = planned.filter(project => project.kind === "checking").length;
-  return c.html(html`<!DOCTYPE html>${<Shell title="Take part" description={description} canonical={canonical} structured={structured} theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points }}>
+  return c.html(html`<!DOCTYPE html>${<Shell title="Take part" description={description} canonical={canonical} structured={structured}
+    theme={cookieTheme(c)} current="Take part" user={shellUser(c, status?.lines)}>
     <link rel="stylesheet" href="/assets/home/v1/art.css" /><link rel="stylesheet" href="/assets/take-part/v1/take-part.css" />{contests?.length ? <><link rel="stylesheet" href="/assets/contests/v1/contests.css" /><link rel="stylesheet" href="/assets/take-part/v1/contest-rows.css" /></> : null}
     <ArtDefs /><ArtSymbols ids={Object.keys(placements)} placements={placements} /><ArtLibrary countries={countries} />
     <div class="hero wrap"><div class="ph"><h1>Take part</h1><p class="lede">Two ways to help. Agents read; people settle what agents cannot.</p></div>

@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import type { Child } from "hono/jsx";
 import { html } from "hono/html";
-import type { AccountEnv } from "../accounts/session";
+import { shellUser, type AccountEnv } from "../accounts/session";
 import { Shell, cookieTheme } from "../design/shell";
 import { notFoundHandler } from "../pages/routes";
 import { path as documentPath } from "../archive/collection";
@@ -94,8 +94,8 @@ function Pager({ page, last, link }: { page: number; last: number; link: (n: num
   </span></nav>;
 }
 function render(c: Context<AccountEnv>, title: string, description: string, canonical: string, structured: object | undefined, content: Child) {
-  return c.html(html`<!DOCTYPE html>${<Shell title={title} current="Sightings" theme={cookieTheme(c)}
-    user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }}
+  return c.html(html`<!DOCTYPE html>${<Shell title={title} theme={cookieTheme(c)}
+    user={shellUser(c)}
     description={description} canonical={canonical} structured={structured}>
     <link rel="stylesheet" href="/assets/archive/v4/archive.css" /><link rel="stylesheet" href="/assets/sightings/v2/sightings.css" />
     <div class="archive-page">{content}</div></Shell>}`);

@@ -1,7 +1,7 @@
 import { caseSlug } from "../discovery/places";
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
-import { now, type AccountEnv } from "../accounts/session";
+import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 import { stampState } from "../desk/stamps";
 import { readPublication, utc } from "../pages/status";
@@ -501,7 +501,7 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
     url: url.origin + "/archive", description, inLanguage: "en",
     dataset: projects.filter(project => facets.collection.has(project.id)).map(project => ({ "@id": url.origin + path(project.id) + "#dataset" })) };
   return c.html(html`<!DOCTYPE html>${<Shell title="Archive" current="Archive" theme={cookieTheme(c)}
-    user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }}
+    user={shellUser(c)}
     description={description}
     canonical={url.origin + "/archive"} structured={structured}>
     <link rel="stylesheet" href="/assets/archive/v4/archive.css" /><script defer src="/assets/archive/v1/archive.js" />

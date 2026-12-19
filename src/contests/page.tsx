@@ -1,6 +1,6 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { html, raw } from "hono/html";
-import { now, type AccountEnv } from "../accounts/session";
+import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 import { Art, ArtDefs, ArtSymbols, collectionArt } from "../home/art";
 import { notFoundHandler } from "../pages/routes";
@@ -354,8 +354,7 @@ export async function contestPage(c: Context<AccountEnv>) {
   const kitRound = rounds?.find(saved => saved.value.round === selectedRound && saved.value.phase === "scored")?.value ?? strip?.round;
   const kit = kitRound ? await readKit(c.env.DB, id, kitRound.kit_commit) : null;
   const selectedEntry = /^[1-9]\d*$/.test(c.req.query("entry") ?? "") ? Number(c.req.query("entry")) : undefined;
-  const person = c.var.person;
-  return c.html(html`<!DOCTYPE html>${<Shell title={project.data.title} theme={cookieTheme(c)} current="Work" user={person && { handle: "@" + person.handle, points: person.points }}>
+  return c.html(html`<!DOCTYPE html>${<Shell title={project.data.title} theme={cookieTheme(c)} user={shellUser(c)}>
     <link rel="stylesheet" href="/assets/contests/v1/contests.css" /><link rel="stylesheet" href="/assets/home/v1/art.css" />
     <ContestBody project={project} strip={strip} kit={kit} rows={rows} rounds={rounds} history={history} batches={batches} at={now()} selectedRound={selectedRound} selectedEntry={selectedEntry} page={page} />
     <script defer src="/assets/static-pages/v2/pages.js" />

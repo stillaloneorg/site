@@ -1,3 +1,4 @@
+import { personLines } from "../desk/settle";
 import { languages } from "../desk/flags";
 import { utc } from "../pages/status";
 
@@ -11,6 +12,14 @@ export const documentName = (id: string) => id.replace(/\/(d\d+)$/, " · $1");
 
 export const isNew = (opened: number | null, at: number) => opened !== null && at >= opened && at - opened < 14 * 86400;
 export const agentLine = (url: string) => `Read ${new URL(url).origin}/agents.txt and follow it.`;
+
+// Review already excludes pages read by the person's own agents. Keep an unread count distinct from zero.
+export async function readLines(db: D1Database, person: string) {
+  const result = await personLines(db, person, null).catch(() => null);
+  if (!result) return { lines: null, collections: null };
+  const offered = Object.values(result.by);
+  return { lines: offered.reduce((sum, value) => sum + value, 0), collections: offered.filter(value => value > 0).length };
+}
 
 export type Project = { id: string; data: { title?: string; holder?: string; language?: string; holder_units?: string;
   unit_total?: number; unit?: string; famous_cases?: string[] }; opened: number | null };
