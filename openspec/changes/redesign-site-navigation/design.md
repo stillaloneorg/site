@@ -314,7 +314,7 @@ New versioned paths (CLAUDE.md rule), each in the part that first needs it:
 | `public/assets/review/v6/review.js` | D | ↑/↓ outline, Z zoom on the chosen line, F, P | ≤ 6,144 B raw. This raises M-7a's limit (v5 is 4,903 B) by the stated number. |
 | `public/assets/v7/site.css` | E | Five-item menu, pill, avatar menu head, footer, one 1100 px breakpoint | ≤ 24 KB raw |
 | `public/assets/home/v5/home.css` | F | Hero A1, doors | ≤ 34 KB raw (v4: 32.3 KB) |
-| `public/assets/home/v5/pictures.svg` | F | Home sprite (pending Fred's approval) | 71,655 B raw, 11,939 B gzip, cached |
+| `public/assets/home/v5/pictures.svg` | F | Home sprite (Fred NB3a, decision 424) | 71,655 B raw, 11,939 B gzip, cached |
 | `public/assets/archive/v1/archive.js` | C | Unchanged unless the filters sheet needs it; any change gets `v2` | — |
 
 - **Kept:** `v5/site.css`, `v6/site.css` (after E), `home/v4/*`, `archive/v4/archive.css`, `review/v5/*`, `analytics/v1/analytics.css`, `rankings/v3/rankings.css`, `home/v1/practice.*` and `home/v4/work.css` stay for cached pages.
@@ -326,7 +326,7 @@ New versioned paths (CLAUDE.md rule), each in the part that first needs it:
 - Each page carries only the symbols it shows.
 - Every drawing is inline in the page's HTML, as drawn, with its class rules using `var()` only, no colour literal (invariant 10). No separate art file is added, with one exception below.
 - **Exception (Fred NB1a, decision 418, 2026-12-18):** Take part's 17 science drawings move to one versioned same-origin sprite, `public/assets/take-part/art/v1/science.svg`, built from `src/home/coming-art.ts` by `src/home/science-sprite.ts`; each frame keeps its `<use>` and names the sprite. Inline art made the visitor page 257 KB against its 120 KB target, and precision trimming could not close it. The catalogue crops stay inline. The page's sheets do not reach an external symbol, so the sprite carries the drawings' class rules (`var()` only), and the tokens reach its shapes through the `<use>` element. Its gradients and filters are styled inside the sprite, where no token is defined, so they carry no colour and the colour moved to a token class on the shape: three gradient fills became alpha masks, the grain filter takes the shape's fill, and the page shadow is a blurred copy under the page. That is the one change to the drawings' markup; in headless Chrome they draw as inline in both themes, seven exactly, the others within a few levels of 255 (`docs/home-and-work-cost.md`, `test/take-part-browser.node-test.ts`).
-- **Proposed exception (pending Fred's approval)** for Home's ticket, card, door and solar comparison drawings. `scripts/home-sprite.ts` builds the cached same-origin sprite `public/assets/home/v5/pictures.svg` (71,655 B raw, 11,939 B gzip).
+- **Exception (Fred NB3a, decision 424)** for Home's ticket, card, door and solar comparison drawings. `scripts/home-sprite.ts` builds the cached same-origin sprite `public/assets/home/v5/pictures.svg` (71,655 B raw, 11,939 B gzip).
 
 **Bytes per page,** a rough total from the drawings (option and state as picked, art bytes plus the rest of the section, plus about 6 KB for the shell's header and footer), measured on 2026-12-18 with `gzip -9`:
 
