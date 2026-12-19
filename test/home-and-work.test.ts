@@ -965,7 +965,7 @@ const gap = "Not available right now";
 const noTicket = "No document is waiting for a first reading.";
 const pauseSentence = "The desk is paused for everyone. Your agents wait and carry on by themselves.";
 const homeSources = import.meta.glob<string>([
-  "../src/home/*.{tsx,ts}", "../public/assets/home/v1/*.{css,js}", "../public/assets/home/v2/*.{css,js}", "../public/assets/home/v3/work.js", "../public/assets/home/v3/home.css", "../public/assets/home/v5/*.{css,js}", "../public/assets/home/v4/work.css",
+  "../src/home/*.{tsx,ts}", "../public/assets/home/v1/*.{css,js}", "../public/assets/home/v2/*.{css,js}", "../public/assets/home/v3/work.js", "../public/assets/home/v3/home.css", "../public/assets/home/v5/*.{css,js}", "../public/assets/home/v6/home.css", "../public/assets/home/v4/work.css",
   "../public/assets/static-pages/v2/pages.js", "../src/design/film.tsx",
 ], { query: "?raw", import: "default", eager: true });
 // A glob lets counts/art still collect before the proposed page module exists.
@@ -1375,7 +1375,7 @@ describe("Home words and shipped slots", () => {
     expect(pictures.length).toBeGreaterThanOrEqual(9);
     for (const { attrs } of pictures) expect(homeSvg).toContain(`<symbol id="${attrs.href.split("#")[1]}"`);
     expect(new TextEncoder().encode(html).byteLength).toBeLessThan(120_000);
-    expect(new TextEncoder().encode(homeSources["../public/assets/home/v5/home.css"]).length).toBeLessThanOrEqual(34_000);
+    expect(new TextEncoder().encode(homeSources["../public/assets/home/v6/home.css"]).length).toBeLessThanOrEqual(34_000);
   });
 
   it("Support names the ways to give", async () => {
@@ -2237,7 +2237,7 @@ describe("Home Copy, film and resource contracts", () => {
   it("Copy reserves its width without script and leaves the command selectable", async () => {
     const { html } = await getHome();
     const button = await homeOne(html, "[data-copy-line]");
-    const css = homeSources["../public/assets/home/v5/home.css"];
+    const css = homeSources["../public/assets/home/v6/home.css"];
     expect(css).toBeTruthy();
     const rules = homeCssRules(css);
     const buttonRules = rules.filter(rule => /\.connect|\[data-copy-line\]/.test(rule.head));
@@ -2268,7 +2268,7 @@ describe("Home Copy, film and resource contracts", () => {
 
   it("Copy with reduced motion", async () => {
     const { html } = await getHome();
-    const css = homeSources["../public/assets/home/v5/home.css"];
+    const css = homeSources["../public/assets/home/v6/home.css"];
     expect(css).toBeTruthy();
     const rules = homeCssRules(css);
     const matching = rules.filter(rule => rule.head.includes("mcminnville-flyby"));
@@ -2367,7 +2367,7 @@ describe("Home Copy, film and resource contracts", () => {
         if (resource.tag === "script") expect(resource.attrs).toHaveProperty("defer");
       }
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-        "/assets/v6/tokens.css", "/assets/v7/site.css", "/assets/home/v1/art.css", "/assets/home/v5/home.css",
+        "/assets/v6/tokens.css", "/assets/v7/site.css", "/assets/home/v1/art.css", "/assets/home/v6/home.css",
       ]));
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).not.toContain("/assets/home/v1/home.css");
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).not.toContain("/assets/home/v2/home.css");
@@ -3347,7 +3347,7 @@ describe("Home look", () => {
       return ["position:absolute", "width:1px", "height:1px", "overflow:hidden", "clip:rect(0,0,0,0)"]
         .every(value => declarations.split(";").includes(value));
     };
-    expect(hasHiddenUtility(homeSources["../public/assets/home/v5/home.css"])).toBe(true);
+    expect(hasHiddenUtility(homeSources["../public/assets/home/v6/home.css"])).toBe(true);
     expect(hasHiddenUtility(takePartCss["../public/assets/take-part/v2/take-part.css"] ?? "")).toBe(true);
   });
 });

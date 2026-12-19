@@ -525,6 +525,36 @@ test("Archive tiles match their inline originals in both themes", async () => {
 });
 
 // Home uses the same real Worker, local assets and isolated Chrome as Take part.
+// content-visibility changes when a box is drawn, never what is drawn. What it can break is a box's size,
+// so every drawing box keeps its place and size, and the page its height, under v6 as under v5, before and after each box is drawn.
+test("Home keeps every drawing box and the page height of v5 in both themes at 1440 and 390 px", async () => {
+  clearHomeKept();
+  rows = sql => sql.includes("FROM projects p WHERE p.kind = 'collection'")
+    ? ["us-bluebook", "us-fbi-vault", "us-rg615", "us-pursue", "es-defensa"].map(id => ({ id, data: "{}", opened: null }))
+    : [];
+  try {
+    for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
+      await browser(width, false, [{ name: "theme", value: theme }], async page => {
+        assert.equal(await page.evaluate("document.documentElement.dataset.theme"), theme);
+        const boxes = "#skySlot .t-pic,.ap-map,.card-pic,.cat-stack,.sh-pic,.ba-sci,.door-pic";
+        assert.equal(await page.evaluate(`document.querySelectorAll("${boxes}").length`), 29);
+        const layout = `JSON.stringify([document.body.scrollHeight, ...[...document.querySelectorAll("${boxes}")].map(box => { const r = box.getBoundingClientRect(); return [r.x, r.y + scrollY, r.width, r.height].map(Math.round); })])`;
+        const current = await page.evaluate(layout);
+        for (let i = 0; i < 29; i++) {
+          await page.evaluate(`document.querySelectorAll("${boxes}")[${i}].scrollIntoView(); true`);
+          await new Promise(resolve => setTimeout(resolve, 30));
+        }
+        // Scrolling a box into view also scrolls the shelves sideways; put them back so only a real move counts.
+        await page.evaluate("for (const el of document.querySelectorAll('*')) if (el.scrollLeft) el.scrollLeft = 0; scrollTo(0, 0); true");
+        assert.equal(await page.evaluate(layout), current, `v6 boxes move once drawn at ${width} px, ${theme}`);
+        await page.evaluate(`document.querySelector('link[href="/assets/home/v6/home.css"]').href = "/assets/home/v5/home.css"; true`);
+        await new Promise(resolve => setTimeout(resolve, 500));
+        assert.equal(await page.evaluate(layout), current, `v6 boxes differ from v5 at ${width} px, ${theme}`);
+      }, "/");
+    }
+  } finally { rows = () => []; }
+});
+
 test("Home signed out keeps the queue in the first screen", async () => {
   // Take part may still be keeping its empty ticket for this D1 binding.
   clearHomeKept();

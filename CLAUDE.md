@@ -213,8 +213,8 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Collection drawings, shelf and step icons and the practice page picture | `src/home/art.tsx` (`collectionArt` keys follow registry ids) |
 | Per-collection figures (`collection_totals`, every fifth minute) and the hourly record (`hours`) | `src/home/counts.ts`, the `// row 23: home counts` block of `src/index.tsx` |
 | Home and Take part schema | `migrations/0013_home_and_work.sql` |
-| Home stylesheet, pictures, scripts and welcome poster | `public/assets/home/v5/` (`home.css`, `pictures.svg` built by `node scripts/home-sprite.ts`, `compare.js`), `public/assets/home/v1/` (`art.css`, `shelf.js`, `welcome-poster.webp`) and `public/assets/static-pages/v2/pages.js`. Earlier Home stylesheets and the old Work and Practice assets stay for cached pages. |
-| Home and Take part tests | `test/home-and-work.test.ts`, `test/take-part-browser.node-test.ts` (practice and an expanded contest row in headless Chrome) |
+| Home stylesheet, pictures, scripts and welcome poster | `public/assets/home/v6/home.css`, `public/assets/home/v5/` (`pictures.svg` built by `node scripts/home-sprite.ts`, `compare.js`), `public/assets/home/v1/` (`art.css`, `shelf.js`, `welcome-poster.webp`) and `public/assets/static-pages/v2/pages.js`. Earlier Home stylesheets (`v5/home.css` and before) and the old Work and Practice assets stay for cached pages. |
+| Home and Take part tests | `test/home-and-work.test.ts`, `test/take-part-browser.node-test.ts` (Home's drawing boxes keep their size when drawn, practice and an expanded contest row in headless Chrome) |
 | Home and Take part cost | `docs/home-and-work-cost.md` |
 | Totals read, stale rule and time format shared by Status and Progress | `readPublication` and `utc` in `src/pages/status.tsx` |
 | Ledger size alarm: `ledger_rows` in the minute totals, the Status notice (`LEDGER_NOTICE_ROWS`) and the daily check of production's Status | `src/desk/totals.ts`, `src/pages/status.tsx`, `.github/workflows/size-alarm.yml` |
