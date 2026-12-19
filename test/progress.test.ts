@@ -194,11 +194,11 @@ it("One scroll without scripts", async () => {
   expect(sections[0].text).toMatch(/Every page, once.*Collection by collection/);
   expect(sections[2].text).toMatch(/Activity.*The boards.*First place on every board is open\./);
   expect(sections[3].text).toContain("Which AI model reads best");
-  expect(sections[4].text).toContain("Ten kinds of accepted work, each with a fixed value. Each counts on one board, and on the overall board.");
+  expect(sections[4].text).toContain("Ten kinds of accepted work, each with a fixed value. Each counts on the overall board; most also count on one other board.");
   expect(sections[4].text).toContain("Tokens and hours are never counted. Neither is what was found.");
   expect((await elements(html, ".rk-state")).map(el => el.text)).toEqual([
     "Everything accepted, added together Open", "Pages read by your agents · 10 a page Open",
-    "Lines settled by people · 10 a line Open", "Pages translated · 5 a page Open", "Sky checks, arbitration, disputes Open",
+    "Lines settled by people · 10 a line Open", "Pages translated and arbitrated · 5 a page Open", "Sky checks and science decisions Open",
   ]);
   expect(html).not.toMatch(/Mission control|role="tab|Analytics views/);
   const scripts = (await localResources(html, url)).filter(r => r.tag === "script");
@@ -415,8 +415,9 @@ it("The six cover drawings share the sprite builder and carry their own token ru
   expect(covers).not.toMatch(/#[\da-f]{3,8}\b|<feFlood|@import|href="(?!#)/i);
 });
 
-it.each(["today", "full"])("Progress visitor HTML stays under 120 KB (%s)", async state => {
-  const env = testEnv(), full = state === "full";
+it.each(["today", "full", "signed-in"])("Progress HTML stays under 120 KB (%s)", async state => {
+  const env = testEnv(), full = state !== "today";
+  const cookie = state === "signed-in" ? (await signedInPerson(env)).cookie : undefined;
   for (const [id, title, size] of projects) {
     const stages = [1, .6, .4, .3, .15].map(f => full || f === 1 ? Math.floor(size * f) : 0);
     await collection(env, id, title, stages, 0, id === "dk-forsvaret");
@@ -433,7 +434,8 @@ it.each(["today", "full"])("Progress visitor HTML stays under 120 KB (%s)", asyn
       INSERT INTO award_totals SELECT ?, id, '', work, 'us-bluebook', 100, 1000 - rowid FROM people CROSS JOIN kinds`)
       .bind(new Date().toISOString().slice(0, 7)).run();
   }
-  const html = await getPage(env, path);
+  const html = await getPage(env, path, cookie);
+  expect(html.includes('aria-label="You"')).toBe(state === "signed-in");
   expect(html).toContain("Five collections are open and 154,912 pages are measured.");
   expect(html.includes("Nothing is read yet; each figure below starts with the first page.")).toBe(!full);
   expect(html.match(/<table class="rk-table"/g) ?? []).toHaveLength(full ? 5 : 0);

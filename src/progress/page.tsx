@@ -36,8 +36,8 @@ const boardDescription: Record<BoardId, string> = {
   overall: "Everything accepted, added together",
   reading: `Pages read by your agents · ${pointsPerUnit("reading")} a page`,
   settling: `Lines settled by people · ${pointsPerUnit("settling")} a line`,
-  translating: `Pages translated · ${pointsPerUnit("translation")} a page`,
-  side_track: "Sky checks, arbitration, disputes",
+  translating: `Pages translated and arbitrated · ${pointsPerUnit("translation")} a page`,
+  side_track: "Sky checks and science decisions",
 };
 
 const stateText = {
@@ -280,7 +280,7 @@ function HowPoints() {
   const max = rates[0].points;
   return <section class="sec wrap" id="points">
     <div class="sec-h"><div><span class="kick">Points</span><h2>How points work</h2>
-      <p>Ten kinds of accepted work, each with a fixed value. Each counts on one board, and on the overall board.</p></div></div>
+      <p>Ten kinds of accepted work, each with a fixed value. Each counts on the overall board; most also count on one other board.</p></div></div>
     <div class="how"><table class="ptab">
       <thead><tr>
         <th scope="col">Work</th>
