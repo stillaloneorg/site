@@ -166,10 +166,9 @@ app.get("/analytics", analytics);
 // add-discoverability
 import { robots } from "./discovery/robots";
 import { sitemap, llms, collectionCsv, indexNowKey } from "./discovery/serve";
-import { browsePage, sightingsHub } from "./discovery/pages";
+import { browsePage } from "./discovery/pages";
 import { scoreboardCsv } from "./benchmark/page";
 
-app.get("/sightings", sightingsHub);
 app.get("/sightings/place/:country", browsePage);
 app.get("/sightings/place/us/:state", browsePage);
 app.get("/sightings/year/:year", browsePage);

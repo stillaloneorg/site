@@ -12,5 +12,6 @@ export function moved(app: Hono<any>) {
     const open = new URL(c.req.url).searchParams.get("open");
     return to(c, open ? `/take-part?open=${encodeURIComponent(open)}#documents` : "/take-part");
   });
+  app.get("/sightings", c => to(c, "/archive#filters"));
   app.get("/practice", c => to(c, "/take-part#practice"));
 }
