@@ -144,7 +144,7 @@ function PairList({ board }: { board: Board }) {
   </div>;
 }
 
-const cssPath = "/assets/benchmark/v1/benchmark.css";
+const cssPath = "/assets/benchmark/v2/benchmark.css";
 const scriptPath = "/assets/benchmark/v1/benchmark.js";
 
 function chartMarkup(svg: Child) {

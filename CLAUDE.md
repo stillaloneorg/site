@@ -33,7 +33,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Benchmark lab logo symbols | `src/benchmark/labs.tsx` |
 | Benchmark data (aggregate scoreboard and API cost, one refresh per commit) | `src/benchmark/data.json`, prepared for charts in `src/benchmark/board.ts` |
 | Benchmark import | `node scripts/import-benchmark.ts <scoreboard.json> <api-cost.json>` (`scripts/import-benchmark.ts`) |
-| Benchmark page stylesheet and highlighting script | `public/assets/benchmark/v1/benchmark.css`, `public/assets/benchmark/v1/benchmark.js` (`public/assets/v1/benchmark.css` stays for cached pages) |
+| Benchmark page stylesheet and highlighting script | `public/assets/benchmark/v2/benchmark.css`, `public/assets/benchmark/v1/benchmark.js` (`public/assets/benchmark/v1/benchmark.css` and `public/assets/v1/benchmark.css` stay for cached pages) |
 | Benchmark tests | `test/benchmark.test.ts`, `test/benchmark-import.node-test.ts`, `test/benchmark-script.node-test.ts` |
 | Progress (`/progress`), totals, boards, Benchmark and points | `src/progress/page.tsx`, `src/index.tsx` |
 | Progress wall and rivers, sky and activity | `src/progress/record.tsx`, `src/progress/charts.tsx` |
