@@ -357,7 +357,6 @@ p.na,span.na{font:400 12px/1.4 var(--mono);color:var(--text-2);letter-spacing:0;
 .readouts .ro:nth-child(4){padding-left:0;border-left:0}
 }
 @media (max-width:820px){
-.site-header .pts{display:block;font-size:12px;padding:0}
 .hero{padding-top:16px}
 .hero-grid{grid-template-columns:minmax(0,1fr)}
 .hero h1{font-size:40px;margin-bottom:10px}
@@ -431,9 +430,6 @@ p.na,span.na{font:400 12px/1.4 var(--mono);color:var(--text-2);letter-spacing:0;
 .next-cols{grid-template-columns:1fr;gap:24px}
 }
 @media (max-width:380px){
-.is-signed-in .hdr,.is-signed-in .hdr-actions{gap:4px}
-.is-signed-in .brand svg{height:28px}
-.is-signed-in .menu-btn{padding-inline:8px}
 .sheet{grid-template-columns:repeat(2,minmax(0,1fr))}
 .hero h1{font-size:34px}
 }

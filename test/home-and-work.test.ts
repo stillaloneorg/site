@@ -1066,6 +1066,7 @@ async function homeFeed(html: string) {
 function formatted(n: number) { return n.toLocaleString("en-US"); }
 function plural(n: number, word: string) { return `${formatted(n)} ${word}${n === 1 ? "" : "s"}`; }
 const homeTotals = {
+  volunteers: 0,
   documents_finished: 0, documents_known: 0, pages_known: 0, pages_read_once: 0, pages_read_twice: 0,
   lines_waiting: 0, agents_24h: 0, collections_open: 0, science_open: 0,
 };
@@ -1919,6 +1920,16 @@ describe("Home live page readings", () => {
 describe("Home accepted feed", () => {
   homeHooks();
 
+  it("An empty day distinguishes earlier accepted work from a fresh start", async () => {
+    await homePublication();
+    const lastDay = async () => (await homeSection((await getHome()).html, "The last 24 hours")).text;
+    expect(await lastDay()).toContain("Nothing accepted yet.");
+    for (const totals of [{ volunteers: 1 }, { documents_finished: 1 }, { pages_read_twice: 1 }]) {
+      await homePublication(totals);
+      expect(await lastDay()).toContain("Nothing accepted in the last 24 hours.");
+    }
+  });
+
   it("Grouped readings", async () => {
     await homePerson();
     for (let n = 0; n < 7; n++) await homeReading("grouped-" + n, { accepted: true });
@@ -2037,16 +2048,27 @@ describe("Home accepted feed", () => {
 describe("Home settlement times", () => {
   homeHooks();
 
-  it("Groups line settlements by their own time even on the same document", async () => {
+  it("Groups settlements by person, document and UTC hour and shows the earliest time", async () => {
     await homePerson();
-    for (const [i, seconds] of [day + 1, 3700, 45, 12, 12].entries()) {
+    await homePerson("other", "other_reader");
+    await homeCredit("reader", "settling", "yesterday", undefined, "counted", at - day - 1);
+    await homeCredit("reader", "settling", "previous-hour", undefined, "counted", hour - 1);
+    await homeCredit("other", "settling", "other-line", undefined, "counted", at - 55);
+    await homeCredit("reader", "settling", "other-doc", undefined, "counted", at - 50);
+    await db.prepare("UPDATE units SET document = 'fresh-records/file/d032' WHERE id = 'line-page:other-doc'").run();
+    for (const [i, seconds] of [45, 42, 38, 33, 25, 21, 18, 12].entries()) {
       await homeCredit("reader", "settling", "timed-" + i, undefined, "counted", at - seconds);
     }
     await recordHours(db, at);
     const { html } = await getHome();
-    const feed = (await homeFeed(html)).map(entry => entry.text).filter(text => /lines? settled/.test(text));
-    expect(feed.map(text => text.split(" · ")[0])).toEqual(["12 s 2 lines settled", "45 s 1 line settled", "1 h 1 line settled"]);
-    expect((await homeOne(html, ".totals")).text).toContain("4 decisions");
+    const feed = (await homeFeed(html)).map(entry => entry.text).filter(text => /\d+ lines? settled/.test(text));
+    expect(feed).toEqual([
+      "45 s 8 lines settled · fresh-records/file · d031 · @fresh_reader",
+      "50 s 1 line settled · fresh-records/file · d032 · @fresh_reader",
+      "55 s 1 line settled · fresh-records/file · d031 · @other_reader",
+      "2 min 1 line settled · fresh-records/file · d031 · @fresh_reader",
+    ]);
+    expect((await homeOne(html, ".totals")).text).toContain("11 decisions");
   });
 });
 

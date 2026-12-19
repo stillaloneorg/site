@@ -19,5 +19,6 @@ try {
     `<symbol id="${id}" viewBox="${viewBox}">${body.replace(/__art(\d+)__/g, `${id}-detail-$1`)}</symbol>`).join("");
   const sprite = `<svg xmlns="http://www.w3.org/2000/svg"><style>${styles}${movedRules.join("")}</style>`
     + `<defs>${[...keptDefs, ...movedDefs].join("")}</defs>${spriteBody(rough + symbols)}</svg>\n`;
-  writeFileSync("public/assets/home/v5/pictures.svg", sprite);
+  if (process.argv.includes("--stdout")) process.stdout.write(sprite);
+  else writeFileSync("public/assets/home/v5/pictures.svg", sprite);
 } finally { await vite.close(); }

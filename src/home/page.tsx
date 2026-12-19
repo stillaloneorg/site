@@ -29,7 +29,7 @@ const homeSprite = "/assets/home/v5/pictures.svg";
 const solar = planned.find(project => project.id === "solar")!;
 const noTicket = "No document is waiting for a first reading.";
 const fields = ["documents_finished", "documents_known", "pages_known", "pages_read_twice",
-  "lines_waiting", "agents_24h", "collections_open", "science_open"] as const;
+  "lines_waiting", "agents_24h", "collections_open", "science_open", "volunteers"] as const;
 function age(at: number, requested: number) {
   const seconds = Math.max(0, requested - at);
   return seconds < 60 ? `${seconds} s` : seconds < 3600 ? `${Math.floor(seconds / 60)} min`
@@ -98,10 +98,13 @@ async function readFeed(db: D1Database, at: number): Promise<FeedEntry[] | null>
     const { results } = await db.prepare(feedSql).all<FeedRow>();
     const groups = new Map<string, { row: FeedRow; count: number; ids: number[] }>();
     for (const row of results) {
-      // A settlement belongs to the instant it happened, even on a document that is still being settled.
       if (row.at <= at - 86400) continue;
-      const key = JSON.stringify([row.person, row.agent, row.work, row.role, row.document, row.work === "settling" ? row.at : null]);
+      const key = JSON.stringify(row.work === "settling"
+        ? [row.person, row.work, row.document, Math.floor(row.at / 3600)]
+        : [row.person, row.agent, row.work, row.role, row.document]);
       const group = groups.get(key) ?? { row, count: 0, ids: [] };
+      // Keep the newest ledger id for ordering, but date a settlement group by its first line.
+      if (row.work === "settling") group.row.at = Math.min(group.row.at, row.at);
       group.count++;
       group.ids.push(row.id);
       groups.set(key, group);
@@ -438,6 +441,7 @@ export async function home(c: Context<AccountEnv>) {
     return row && at - row.as_of <= 900 ? row.data : null;
   };
   const finished = value("documents_finished");
+  const earlierWork = (value("volunteers") ?? 0) > 0 || (finished ?? 0) > 0 || (value("pages_read_twice") ?? 0) > 0;
   const translationStarted = collections?.some(row => at - row.as_of <= 900 && row.data.pages_translated > 0);
   const command = agentLine(c.req.url);
   const newest = readings?.[0];
@@ -517,7 +521,7 @@ export async function home(c: Context<AccountEnv>) {
     </ol><p class="steps-note">The same care goes to the sky data: every candidate is checked against the ordinary explanations, and the checks are public.</p></section>
     <section class="section wrap last24" aria-labelledby="nowH"><div class="sec-head"><h2 id="nowH" class="h2-live">The last 24 hours <GreenFireball /></h2><Arrow href="/progress">See progress</Arrow></div>
       <div class="now-grid"><StackChart hours={hours} at={at} /><div><h3 class="sr-only">Latest events</h3><ul class="feed" id="feed" aria-live="off">{feed?.map(entry => <li><span class="ev-time">{age(entry.at, at)}</span><span><span class="ev-head">{entry.title}</span> <span class="ev-ids mono">· {entry.text}</span></span></li>)}</ul>
-        {feed === null ? <NA text={gap} /> : feed.length === 0 ? <NA text="Nothing accepted yet." /> : null}<p class="asof mono">as of {time(at)}</p></div></div></section>
+        {feed === null ? <NA text={gap} /> : feed.length === 0 ? <NA text={earlierWork ? "Nothing accepted in the last 24 hours." : "Nothing accepted yet."} /> : null}<p class="asof mono">as of {time(at)}</p></div></div></section>
     <Doors finished={finished} waiting={value("lines_waiting")} twice={value("pages_read_twice")} known={value("pages_known")} />
     <section class="section band" aria-labelledby="nextH"><div class="wrap"><h2 class="h2" id="nextH">What comes next, and how to help</h2><div class="band-grid"><div><h3>Next</h3><div class="next-cols">
       {[["Collections", ["GEIPAN, France", "Library and Archives Canada", "Norway", "Sweden"]], ["The search", ["Radio-telescope archives", "Arecibo asteroid radar", "Weather radar", "3I/ATLAS"]], ["The record", ["Tagging", "An Algorand stamp for every event", "The timeline and the map of connections"]]].map(([title, items]) => <div><h4>{title}</h4><ul>{(items as string[]).map(item => <li>{item}</li>)}</ul></div>)}

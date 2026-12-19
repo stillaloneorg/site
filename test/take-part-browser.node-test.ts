@@ -6,7 +6,7 @@
 // laid out at desktop and phone widths. The 17 science drawings from the sprite draw as their inline originals did, in
 // both themes, at desktop and phone widths (Fred NB1a, decision 418).
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -362,7 +362,17 @@ function compare(a: ReturnType<typeof png>, b: ReturnType<typeof png>) {
   return { max, changed, over, pixels: a.width * a.height };
 }
 
-test("The 17 science drawings draw from the sprite as they did inline, in both themes, at 1440 and 390 px", async () => {
+const homeSprite = "/assets/home/v5/pictures.svg";
+const homeSvg = readFileSync(join(root, "public", homeSprite));
+
+test("The Home sprite matches the generator byte for byte", () => {
+  const generated = execFileSync(process.execPath, ["scripts/home-sprite.ts", "--stdout"], { cwd: root });
+  assert.deepEqual(generated, homeSvg);
+});
+
+test("The 17 science drawings match their originals and both sprites follow the theme at 1440 and 390 px", async () => {
+  const homeIds = [...homeSvg.toString().matchAll(/<symbol id="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(homeIds.length, 14);
   const ids = Object.keys(scienceArt);
   assert.equal(ids.length, 17);
   const inline = `<svg width="0" height="0" class="art-defs" aria-hidden="true" focusable="false"><defs>${ids.map(id =>
@@ -402,10 +412,10 @@ test("The 17 science drawings draw from the sprite as they did inline, in both t
         [["Catalogued", "10px", "10px", "matrix(0.997564, -0.0697565, 0.0697565, 0.997564, 0, 0)"]], `Catalogued at ${width} px`);
       assert.deepEqual(await labels("#science .fr-prep .prep-stamp", ["top", "right", "fontSize", "padding"]),
         [["In preparation", "8px", "8px", "9.5px", "5px 6px 4px"]], `In preparation at ${width} px`);
-      const capture = async () => {
+      const capture = async (selector = "#science .fr-pic svg.art", count = ids.length) => {
         const frames: Buffer[] = [];
-        for (let i = 0; i < ids.length; i++) {
-          const clip = await page.evaluate(`(() => { const svg = document.querySelectorAll("#science .fr-pic svg.art")[${i}];
+        for (let i = 0; i < count; i++) {
+          const clip = await page.evaluate(`(() => { const svg = document.querySelectorAll("${selector}")[${i}];
             svg.scrollIntoView({ block: "center", behavior: "instant" }); const r = svg.getBoundingClientRect();
             return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height, scale: 1 }; })()`);
           await new Promise(resolve => setTimeout(resolve, 60));
@@ -441,13 +451,18 @@ test("The 17 science drawings draw from the sprite as they did inline, in both t
             `${id} against ${other} at ${width} px, ${theme}: ${max} levels, ${over} of ${pixels} pixels over 6`);
         }
       }
-      drawn[theme] = sprite;
+      // Home normally shows only the open collections. Exercise every symbol on a fixed background so
+      // transparent tickets and the checks overlay cannot pass just because the page changes colour.
+      const pictures = homeIds.map(id => `<svg class="home-picture" style="display:block;width:50%;max-width:280px;aspect-ratio:4/3;background:Canvas;color-scheme:light"><use href="${homeSprite}#${id}"/></svg>`).join("");
+      await page.evaluate(`document.body.insertAdjacentHTML("beforeend", ${JSON.stringify(pictures)})`);
+      drawn[theme] = sprite.concat(await capture(".home-picture", homeIds.length));
     });
     // The tokens reach the sprite's shapes: each drawing changes with the theme.
-    for (const [i, id] of ids.entries()) {
+    for (const [i, id] of [...ids, ...homeIds].entries()) {
       const { changed } = compare(png(drawn.light[i].toString("base64")), png(drawn.dark[i].toString("base64")));
       const { width: w, height: h } = png(drawn.light[i].toString("base64"));
-      assert.ok(changed > w * h / 2, `${id} at ${width} px follows the theme (${changed} of ${w * h} pixels change)`);
+      const minimum = id === "checks" ? 0.02 : homeIds.includes(id) ? 0.2 : 0.5;
+      assert.ok(changed > w * h * minimum, `${id} at ${width} px follows the theme (${changed} of ${w * h} pixels change)`);
     }
   }
 });
@@ -482,7 +497,6 @@ test("Home signed out keeps the queue in the first screen", async () => {
         assert.equal(layout.width, width);
         for (const box of layout.boxes) assert.ok(box.visible && box.height > 0 && box.top >= 0 && box.bottom <= layout.height,
           JSON.stringify({ width, signedIn, box }));
-        assert.ok(await page.evaluate('[...document.querySelectorAll(".pts")].every(el => el.checkVisibility())'));
         await page.devtools("Runtime.evaluate", { expression: 'document.querySelector("#skySlot").scrollIntoView({block:"nearest",inline:"end",behavior:"instant"})' });
         assert.ok(await page.evaluate('document.querySelector("#skySlot").getBoundingClientRect().right <= innerWidth'));
         assert.equal(await page.evaluate(`(() => {
@@ -491,10 +505,6 @@ test("Home signed out keeps the queue in the first screen", async () => {
           range.dispatchEvent(new Event("input"));
           return getComputedStyle(range.closest(".ba")).getPropertyValue("--pos").trim();
         })()`), "75%");
-        if (signedIn && width === 390) {
-          await page.devtools("Emulation.setDeviceMetricsOverride", { width: 820, height: 900, deviceScaleFactor: 1, mobile: false });
-          assert.ok(await page.evaluate('[...document.querySelectorAll(".pts")].every(el => el.checkVisibility())'));
-        }
       }, "/");
     }
   } finally { rows = () => []; }
