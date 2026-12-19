@@ -102,6 +102,9 @@ export async function documentState(db: D1Database, document: string): Promise<D
   return stateOf(document, row, publication);
 }
 
+export const publishedSql = `EXISTS (SELECT 1 FROM events e WHERE e.kind = 'finished'
+  AND e.idem_key = 'publication:' || d.document || ':1')`;
+
 export async function fileDocuments(db: D1Database, file: string) {
   try {
     // Publication predicates mirror publicationState: existing E6/publications win,
@@ -110,8 +113,7 @@ export async function fileDocuments(db: D1Database, file: string) {
         SELECT u.document, u.file, ${aggregate} FROM units u WHERE u.file = ?1 GROUP BY u.document
       ) SELECT d.*, f.cut_at, p.state AS project_state, p.kind AS project_kind, p.data ->> '$.language' AS language,
         r.state AS publication, c.state AS copy_state,
-        EXISTS (SELECT 1 FROM events e WHERE e.kind = 'finished'
-          AND e.idem_key = 'publication:' || d.document || ':1') AS published,
+        ${publishedSql} AS published,
         (SELECT count(*) FROM english e WHERE e.document = d.document) AS english_rounds,
         (SELECT count(*) FROM english e WHERE e.document = d.document AND e.ready_at IS NOT NULL) AS english_ready
       FROM files f JOIN projects p ON p.id = f.collection LEFT JOIN documents d ON d.file = f.id
