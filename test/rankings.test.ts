@@ -584,7 +584,7 @@ it("Empty, unopened, failed and as-of have distinct output", async () => {
   for (const id of openBoards) {
     const block = section(html, id);
     expect(block).toContain('data-state="empty"');
-    expect(block).toContain("Nothing accepted here yet for this choice.");
+    expect(block).toContain("<b>Open</b>");
   }
   expect(html).toMatch(/[A-Z][a-z]+ \d{4} · day \d+ of \d+ · closes 00:00 UTC/);
   expect(html).toContain("December 2026 · day 15 of 31 · closes 00:00 UTC");
@@ -658,7 +658,7 @@ it("Collections: admitted, paused, failed read and malformed id", async () => {
   const chosen = await body(await app.request("https://site.test/progress?collection=denmark", undefined, testEnv()));
   const side = section(chosen, "side_track");
   expect(side).toContain('data-state="empty"');
-  expect(side).toContain("Nothing accepted here yet for this choice.");
+  expect(side).toContain("<b>Open</b>");
   expect(side).toContain("Side track counts every project");
 
   clearKept();
@@ -892,11 +892,11 @@ it("Escaped handles, no private fields, no page script, same-origin resources", 
     expect(
       url.startsWith("/") || url.startsWith("#") || url.startsWith("mailto:")
       || url === "https://github.com/stillaloneorg" || url === "https://x.com/stillaloneorg"
-      || url === "https://site.test/progress",
+      || url === "https://www.youtube.com/@stillaloneorg" || url === "https://site.test/progress",
       url,
     ).toBe(true);
   }
-  expect(html).toContain('href="/assets/progress/v1/progress.css"');
+  expect(html).toContain('href="/assets/progress/v2/progress.css"');
 
   const found = await body(await app.request("https://site.test/progress?find=%3Cb%3Ex", undefined, env));
   expect(found).not.toContain("<b>x");
@@ -904,10 +904,10 @@ it("Escaped handles, no private fields, no page script, same-origin resources", 
 
 // Mutation: drop `min-width:0` from `.rk-collection`, and a long collection title widens the page at 390 px.
 it("The collection form may shrink below its longest option", () => {
-  const sheets = import.meta.glob<string>("../public/assets/progress/v1/progress.css", {
+  const sheets = import.meta.glob<string>("../public/assets/progress/v2/progress.css", {
     query: "?raw", import: "default", eager: true,
   });
-  const css = sheets["../public/assets/progress/v1/progress.css"];
+  const css = sheets["../public/assets/progress/v2/progress.css"];
   expect(css).toBeTruthy();
   const rule = Array.from(css.matchAll(/([^{}]+)\{([^{}]*)\}/g))
     .find(([, head]) => head.split(",").map(item => item.trim()).includes(".rk-collection"));

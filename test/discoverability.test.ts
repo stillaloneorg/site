@@ -236,15 +236,15 @@ describe("Site discoverability", () => {
     expect(await response.text()).toMatch(/^(?:<svg|<\?xml)/);
   });
 
-  // Mutation: src/design/shell.tsx main moves Sightings away from Archive or paths points it elsewhere.
-  it("The main and compact menus link Sightings immediately after Archive", async () => {
+  // Mutation: src/design/shell.tsx main brings the retired Sightings link back.
+  it("Both menus lead with Archive, Take part and Progress", async () => {
     const response = await app.request(origin + "/about", undefined, testEnv());
     expect(response.status).toBe(200);
     const html = await response.text();
     for (const selector of ["nav.nav a", 'nav[aria-label="Main (compact)"] a']) {
       const links = await elements(html, selector);
       expect(links.slice(0, 3).map(el => [el.text, el.attrs.href])).toEqual([
-        ["Archive", "/archive"], ["Sightings", "/sightings"], ["Work", "/work"],
+        ["Archive", "/archive"], ["Take part", "/take-part"], ["Progress", "/progress"],
       ]);
     }
   });
@@ -951,7 +951,7 @@ describe("Sightings pages and their incoming links", () => {
   });
 
   // Mutation: sightingsHub treats a missing hub as 404, emits JSON-LD/empty sections, or removes its production noindex.
-  it("The empty hub keeps its approved words and menu link without categories or structured data", async () => {
+  it("The empty hub keeps its approved words without a current menu item, categories or structured data", async () => {
     const response = await onSite("/sightings"), html = await response.text();
     expect(response.status).toBe(200);
     expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
@@ -960,7 +960,7 @@ describe("Sightings pages and their incoming links", () => {
     expect((await elements(html, ".sg-uap"))[0].text).toBe("The files say UFO, and so do most searches. Governments now say UAP, unidentified anomalous phenomena; so does the rest of this site.");
     expect(html).toContain("No documents finished yet.");
     expect(await elements(html, '.archive-page .rr, script[type="application/ld+json"]')).toHaveLength(0);
-    expect(await links(html, '.nav a[aria-current="page"], .menu-panel a[aria-current="page"]')).toEqual(["/sightings", "/sightings"]);
+    expect(await links(html, '.nav a[aria-current="page"], .menu-panel a[aria-current="page"]')).toEqual([]);
   });
 
   // Mutation: archiveBrowse shows the Sightings door without a hub or Cases always links to a checked search.
@@ -978,7 +978,7 @@ describe("Sightings pages and their incoming links", () => {
       expect((await elements(html, 'a.door[href="/sightings"] b'))[0].text).toBe("Sightings by place and year");
       expect(await elements(html, 'a.door[href="/sightings"] small')).toHaveLength(0);
       expect(await links(html, ".wall a.case")).toContain("/cases/levelland-1957");
-      expect((await elements(html, ".nav a")).map(el => el.text).slice(0, 3)).toEqual(["Archive", "Sightings", "Work"]);
+      expect((await elements(html, ".nav a")).map(el => el.text).slice(0, 3)).toEqual(["Archive", "Take part", "Progress"]);
     } finally { mutable.splice(mutable.indexOf(item), 1); }
   });
 

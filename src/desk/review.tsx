@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { html, raw } from "hono/html";
 import type { Child } from "hono/jsx";
 import { postGuards } from "../accounts/routes";
-import { now, randomId, requirePerson, reviewDocument, type AccountEnv } from "../accounts/session";
+import { shellUser, now, randomId, requirePerson, reviewDocument, type AccountEnv } from "../accounts/session";
 import { Card } from "../design/components";
 import { cookieTheme, Shell } from "../design/shell";
 import { disputeScanObject } from "../disputes/read";
@@ -206,8 +206,10 @@ function settlePage(c: Context<AccountEnv>, f: Frame, content: Child, right?: Ch
 function renderReview(c: Context<AccountEnv>, f: Figures, content: Child, right?: Child,
   settle?: Frame, toast?: Child, status: 200 | 404 | 422 = 200, science?: { rail: Child; right?: Child }) {
   const person = c.var.person, disputes = c.req.path === "/review/disputes" || c.req.path.startsWith("/review/disputes/"), flags = !settle;
+  const user = shellUser(c);
+  if (user && settle) user.points += settle.held * rate;
   return c.html(html`<!DOCTYPE html>${
-    <Shell title="Review" current="Review" theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points + (settle?.held ?? 0) * rate }}>
+    <Shell title="Review" current="Review" theme={cookieTheme(c)} user={user}>
       <link rel="stylesheet" href="/assets/review/v5/review.css" />
       {disputes && <link rel="stylesheet" href="/assets/disputes/v1/disputes.css" />}
       {science && <link rel="stylesheet" href="/assets/science/v1/science.css" />}

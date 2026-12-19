@@ -3,7 +3,7 @@ import { readContestSlots } from "../contests/read";
 import { ContestSlotCard } from "../contests/page";
 import { html } from "hono/html";
 import type { Child } from "hono/jsx";
-import { now, type AccountEnv } from "../accounts/session";
+import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 import { GreenFireball, Notice } from "../design/components";
 import { deskPausedSentence } from "../dashboard/page";
@@ -435,7 +435,6 @@ export async function home(c: Context<AccountEnv>) {
     readProjects(db), readCollectionTotals(db, at), readHours(db, at, 744),
     readTicket(db, at), readLive(db, at), readFeed(db, at), person ? readStatus(db, person.id) : null, readContestSlots(db),
   ]);
-  const user = person && { handle: "@" + person.handle, points: person.points, lines: status?.lines ?? undefined };
   const counts = (id: string) => {
     const row = collections?.find(row => row.collection === id);
     return row && at - row.as_of <= 900 ? row.data : null;
@@ -448,7 +447,7 @@ export async function home(c: Context<AccountEnv>) {
   const readCount = newest ? new Set(readings!.filter(row => row.agent === newest.agent && row.document === newest.document).map(row => row.item)).size : 0;
   const origin = new URL(c.req.url).origin;
   return c.html(html`<!DOCTYPE html>${<Shell description={descriptions.home} canonical={origin + "/"} structured={webSite(origin)} title="Open science on UAP" theme={cookieTheme(c)}
-    user={user}>
+    user={shellUser(c, status?.lines)}>
     <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v5/home.css" />
     <ArtDefs />
     <section class="hero wrap" aria-labelledby="q"><div class="hero-grid"><div class="hero-left">

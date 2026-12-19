@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { html } from "hono/html";
-import { now, type AccountEnv } from "../accounts/session";
+import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 import { catalogue } from "./catalogue";
 import cases from "./cases.json";
@@ -190,7 +190,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
       } } : {}),
     }) };
   return c.html(html`<!DOCTYPE html>${<Shell title={file ? file.slice(project.id.length + 1) : data.title} current="Archive" theme={cookieTheme(c)}
-    user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }}
+    user={shellUser(c)}
     description={data.title} canonical={canonical} structured={structured}>
     <link rel="stylesheet" href="/assets/archive/v4/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
     <div class="archive-page"><div class="collection-page wrap"><nav class="crumbs" aria-label="Breadcrumb">{crumbs.map((crumb, i) => <>

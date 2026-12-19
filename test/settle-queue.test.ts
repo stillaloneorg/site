@@ -99,6 +99,17 @@ function link(html: string, label: string) {
   throw new Error("Missing link: " + label);
 }
 
+it("The pill caps its count", async () => {
+  const { reviewer } = await desk();
+  await fooFighter("own-reader", reviewer.person);
+  const readings = (count: number) => one.map(text => Array(count).fill(text).join("\n")) as [string, string];
+  await addPage(1, readings(140), 140);
+  await addPage(2, readings(30), 30, { agents: ["own-reader", readers[1].id] });
+  expect(await personLines(db, reviewer.person, null)).toEqual({ by: { [collection]: 140 }, own: 30 });
+  const html = await htmlAt(reviewer.browser, "/");
+  expect(visible(html.match(/<header[\s\S]*?<\/header>/)?.[0] ?? "")).toContain("100+ lines for you");
+});
+
 function decisionFields(html: string) {
   const fields = {
     line: hidden(html, "line"), decision: hidden(html, "decision"), scan: hidden(html, "scan"),
@@ -485,7 +496,7 @@ it("A visitor sees counts, rules and practice, and no reading, on the start page
   expect(response.headers.get("Cache-Control")).toBe("private, no-store");
   expect(figure(html, "w")).toBe("4");
   expect(figure(html, "today")).toBe("2");
-  expect(html).toContain('<a href="/review" aria-current="page">Review</a>');
+  expect(html).not.toContain('<a href="/review" aria-current="page">Review</a>');
   const rail = html.match(/<aside class="st-left"[\s\S]*?<\/aside>/)?.[0] ?? "";
   expect(rail).toContain('href="' + linePath + '"');
   expect(rail).toContain('href="/review/line?collection=other-slips"');
@@ -2049,8 +2060,8 @@ it("The next line is drawn with the held answers counted and stores nothing", as
   const held = await htmlAt(reviewer.browser, path + "&held=9&held=12"), plain = await htmlAt(reviewer.browser, path);
   expect([figure(held, "n"), figure(held, "p"), figure(held, "w"), figure(held, "pill")]).toEqual(["4", "40", "4", "4"]);
   expect([figure(plain, "n"), figure(plain, "p"), figure(plain, "w"), figure(plain, "pill")]).toEqual(["2", "20", "4", "4"]);
-  expect(visible(held.match(/id="hp"[^>]*>[\s\S]*?<\/span>/)?.[0] ?? "")).toContain("120 pts");
-  expect(visible(plain.match(/id="hp"[^>]*>[\s\S]*?<\/span>/)?.[0] ?? "")).toContain("100 pts");
+  expect(visible(held.match(/id="hp"[^>]*>[\s\S]*?<\/span>/)?.[0] ?? "")).toContain("120 points this month");
+  expect(visible(plain.match(/id="hp"[^>]*>[\s\S]*?<\/span>/)?.[0] ?? "")).toContain("100 points this month");
   expect(held).toContain('data-s="8,10,9,12"');
   expect(held).toContain('<span class="plus"');
   expect(plain).not.toContain('<span class="plus"');

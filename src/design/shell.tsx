@@ -10,23 +10,24 @@ export function cookieTheme(c: Context): Theme {
 }
 
 const paths = new Map([
-  ["Home", "/"], ["Archive", "/archive"], ["Sightings", "/sightings"], ["Work", "/work"], ["Rankings", "/rankings"],
-  ["Benchmark", "/benchmark"], ["Analytics", "/analytics"], ["Roadmap", "/roadmap"],
+  ["Home", "/"], ["Archive", "/archive"], ["Take part", "/take-part"], ["Progress", "/progress"],
+  ["Benchmark", "/benchmark"], ["Roadmap", "/roadmap"],
   ["Docs", "/docs"], ["Support", "/support"], ["About", "/about"], ["Sign in", "/sign-in"],
   ["Dashboard", "/dashboard"], ["Review", "/review"], ["Profile and team", "/account"],
-  ["Agent setup", "/agent-setup"], ["Sign out", "/sign-out"], ["Method", "/about#method"],
+  ["Agent setup", "/agent-setup"], ["Account", "/account#account"], ["Sign out", "/sign-out"], ["Method", "/about#method"],
   ["How to verify a document", "/about#verify"], ["Status", "/status"],
   ["Terms", "/terms"], ["Privacy", "/terms#privacy"], ["Cookie choices", "/terms#cookie-choices"],
   ["Removal requests", "/removal-requests"], ["GitHub", "https://github.com/stillaloneorg"],
-  ["X", "https://x.com/stillaloneorg"], ["firstcontact@stillalone.org", "mailto:firstcontact@stillalone.org"],
+  ["X", "https://x.com/stillaloneorg"], ["YouTube", "https://www.youtube.com/@stillaloneorg"],
+  ["firstcontact@stillalone.org", "mailto:firstcontact@stillalone.org"],
 ]);
-const main = ["Archive", "Sightings", "Work", "Review", "Rankings", "Benchmark", "Analytics", "Roadmap", "Support"];
-const account = ["Dashboard", "Review", "Profile and team", "Agent setup"];
+const main = ["Archive", "Take part", "Progress", "Roadmap", "Support"];
+const account = ["Dashboard", "Review", "Profile and team", "Agent setup", "Account"];
 
 type HeaderProps = {
   theme: Theme;
   current?: string;
-  user?: { handle: string; points: number };
+  user?: { handle: string; points: number; lines?: number };
 };
 
 function navLink(label: string, current?: string, text = label) {
@@ -35,6 +36,7 @@ function navLink(label: string, current?: string, text = label) {
 
 export function Header({ theme, current, user }: HeaderProps) {
   const points = user?.points.toLocaleString("en-US");
+  const lines = user?.lines;
   const mainLinks = main.map(label => navLink(label, current));
   const initials = user?.handle.replace(/^@/, "").split("_").slice(0, 2).map(part => part.charAt(0)).join("").toUpperCase();
   return (
@@ -58,7 +60,9 @@ export function Header({ theme, current, user }: HeaderProps) {
             </button>
             {user ? (
               <>
-                <span class="pts" data-private="" id="hp" data-f="hp" title="Points this month"><b>{points}</b> pts</span>
+                {lines !== undefined && lines > 0 && <a class="for-you" href={paths.get("Review")} data-private="">
+                  <span class="fy-n">{lines >= 100 ? "100+" : lines}</span> <span>line{lines === 1 ? "" : "s"}<span class="fy-l"> for you</span></span>
+                </a>}
                 <details class="me" data-private="">
                   <summary class="me-btn" aria-label="Account menu">
                     <span class="av" aria-hidden="true">{initials}</span>
@@ -68,9 +72,8 @@ export function Header({ theme, current, user }: HeaderProps) {
                     </svg>
                   </summary>
                   <div class="me-menu">
-                    <div class="me-id"><b>{user.handle}</b>{points} pts</div>
-                    {account.map(label => <>{navLink(label, current)}{label === "Profile and team" &&
-                      <a href={"/" + user.handle}>My public page</a>}</>)}
+                    <div class="me-id" data-private=""><b>{user.handle}</b><span id="hp" data-f="hp"><b>{points}</b> points this month</span></div>
+                    {account.map(label => navLink(label, current))}
                     <hr />
                     <form method="post" action={paths.get("Sign out")}><button type="submit">Sign out</button></form>
                   </div>
@@ -95,8 +98,8 @@ export function Header({ theme, current, user }: HeaderProps) {
 function Footer() {
   const columns = [
     ["The project", ["About", "Method", "How to verify a document", "Roadmap", "Support", "Status"]],
-    ["The work", ["Archive", "Work", "Docs", "Rankings", "Benchmark", "Analytics"]],
-    ["Elsewhere", ["GitHub", "X"]],
+    ["The work", ["Archive", "Take part", "Progress", "Benchmark", "Docs"]],
+    ["Elsewhere", ["GitHub", "X", "YouTube"]],
     ["Contact", ["firstcontact@stillalone.org", "Removal requests", "Terms", "Privacy", "Cookie choices"]],
   ] as const;
   return (
@@ -122,7 +125,7 @@ const script = `document.addEventListener('click',event=>{
     document.cookie='theme='+root.dataset.theme+'; Path=/; Max-Age=31536000; SameSite=Lax; Secure';
     document.querySelectorAll('.theme-btn').forEach(button=>button.setAttribute('aria-pressed',String(dark)));
   }
-  document.querySelectorAll('.me[open]').forEach(menu=>{
+  document.querySelectorAll('.site-header details[open]').forEach(menu=>{
     if(!menu.contains(event.target)) menu.open=false;
   });
 });
@@ -159,7 +162,7 @@ export function Shell({ title, theme, current, user, children, description, cano
         {structured !== undefined && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(structured) }} />}
         <link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
         <link rel="stylesheet" href="/assets/v6/tokens.css" />
-        <link rel="stylesheet" href="/assets/v6/site.css" />
+        <link rel="stylesheet" href="/assets/v7/site.css" />
       </head>
       <body>
         <a class="saucer-skip" href="#main">Skip to content</a>

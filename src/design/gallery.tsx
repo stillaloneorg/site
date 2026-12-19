@@ -1,3 +1,4 @@
+import { shellUser } from "../accounts/session";
 import { DecisionCard, DisputeChip, ReviewerEntry } from "../disputes/components";
 import type { Context } from "hono";
 import { ContestGallery } from "../contests/gallery";
@@ -11,7 +12,7 @@ const collections = [
   { country: "Brazil", name: "Fundo OVNI", holder: "Arquivo Nacional", pages: "3,500", waiting: "1,204" },
   { country: "Spain", name: "Expedientes OVNI", holder: "Ministerio de Defensa", pages: "2,000", waiting: "388" },
 ];
-const longHandle = "@marta_r_deliberately_long_handle_to_test_wrapping";
+const longHandle = "marta_r_deliberately_long_handle_to_test_wrapping";
 const longId = "uk-tna/DEFE-24-2086-1/deliberately-long-identifier-without-spaces";
 
 export function gallery(c: Context) {
@@ -25,7 +26,7 @@ export function gallery(c: Context) {
         <h1 class="wrap">Design system</h1>
         <section>
           <h2 class="wrap">Signed-in header</h2>
-          <Header theme={theme} user={{ handle: longHandle, points: 48210 }} current="Agent setup" />
+          <Header theme={theme} user={shellUser({ var: { person: { id: "gallery", handle: longHandle, points: 48210 } } })} current="Agent setup" />
         </section>
         <ContestGallery />
         <section class="wrap">

@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { html } from "hono/html";
-import { now, type AccountEnv } from "../accounts/session";
+import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { familyNames, ownedAgents, ownerView, stateWord, utc, type OwnedAgent } from "../agents/owned";
 import { cookieTheme, Shell } from "../design/shell";
 import { deskPaused } from "../desk/safeguards";
@@ -239,7 +239,7 @@ export async function dashboard(c: Context<AccountEnv>) {
   const hands = listed?.filter(agent => agent.job_kind) ?? [];
   const shell = (
     <Shell title="Dashboard" theme={cookieTheme(c)} current="Dashboard"
-      user={{ handle: "@" + person.handle, points: person.points }}>
+      user={shellUser(c)}>
       <link rel="stylesheet" href="/assets/dashboard/v3/dashboard.css" />
       <div class="wrap dash" data-private="">
         <h1 class="sr-only">Dashboard</h1>

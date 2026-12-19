@@ -86,6 +86,10 @@ const placements: Record<string, Record<ArtPlacement, number>> = {
     "mini": 13
   }
 };
+// One card for each distinct drawing, before the registry aliases below.
+export const coverSprite = "/assets/progress/art/v1/covers.svg";
+export const coverIds = Object.keys(placements);
+
 // Production's ids reuse the drawings made for staging's ids.
 placements["es-defensa"] = placements["es-mde-expovni"];
 placements["us-pursue"] = placements["us-dow-pursue"];
@@ -178,14 +182,15 @@ export function homePictures() {
     .map(index => ({ id: "picture-" + index, ...drawings[index] }));
 }
 
-export function Art({ id, placement, sprite }: { id: string; placement: ArtPlacement; sprite?: string }) {
+export function Art({ id, placement, sprite, external = false }: { id: string; placement: ArtPlacement; sprite?: string; external?: boolean }) {
   const art = picture(id, placement);
   if (!art) return <svg viewBox="0 0 280 204" class="art" aria-hidden="true" focusable="false">
     <rect width="280" height="204" fill="var(--pic-bg)" />
     {raw(shelf[0].replace("<svg ", '<svg x="120" y="82" width="40" height="40" '))}
   </svg>;
+  const cover = external && placement === "card" && coverIds.find(key => placements[key] === placements[id]);
   return <svg viewBox={art.viewBox} class={`art art-${placement}`} preserveAspectRatio={placement === "ticket" ? "xMidYMid meet" : "xMidYMid slice"} aria-hidden="true" focusable="false">
-    <use href={sprite ? `${sprite}#picture-${placements[id][placement]}` : `#${symbolId(id, placement)}`} />
+    <use href={sprite ? `${sprite}#picture-${placements[id][placement]}` : cover ? `${coverSprite}#${symbolId(cover, placement)}` : `#${symbolId(id, placement)}`} />
   </svg>;
 }
 

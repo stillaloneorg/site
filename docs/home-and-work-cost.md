@@ -17,6 +17,8 @@ Measurements for row 23 (`add-home-and-work`), task 5.2. On 2026-12-04 the condu
 
 ## Page views
 
+A cold, signed-out `GET /progress` uses 6 statements (see `test/progress.test.ts`). The collection totals query includes `pages_finished` for pages in finished documents with no held page.
+
 Each view started with every 60-second keep cleared (D-2), so it is the cold cost. A Worker pays it at most once a minute; views within the minute read nothing [measured: `hit()` in `src/home/page.tsx`].
 
 | View | Statements | Rows read | Rows written | Wall |

@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { html } from "hono/html";
 import type { Child } from "hono/jsx";
 import { postGuards } from "../accounts/routes";
-import { now, readCookie, requirePerson, writeCookie, type AccountEnv } from "../accounts/session";
+import { shellUser, now, readCookie, requirePerson, writeCookie, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 import { effectiveTeam } from "../desk/people";
 import { notFoundHandler } from "../pages/routes";
@@ -170,9 +170,8 @@ async function notice(c: Ctx, model: TeamModel): Promise<TeamModel["notice"]> {
   } catch { return { role: why ? "alert" : "status", text: gap }; }
 }
 function render(c: Ctx, title: string, child: Child, account = false, error = false) {
-  const person = c.var.person;
   return c.html(html`<!DOCTYPE html>${<Shell title={(error ? "Error: " : "") + title} theme={cookieTheme(c)}
-    current={account ? "Profile and team" : undefined} user={person && { handle: "@" + person.handle, points: person.points }}>
+    current={account ? "Profile and team" : undefined} user={shellUser(c)}>
     <link rel="stylesheet" href="/assets/teams/v1/teams.css" />{child}
   </Shell>}`);
 }

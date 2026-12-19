@@ -6,3 +6,4 @@ dist/
 .env
 .env.*
 worker-configuration.d.ts
+tmp/

@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
-import { now, type AccountEnv } from "../accounts/session";
+import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { familyNames } from "../agents/owned";
 import { catalogue } from "../archive/catalogue";
 import { countryCount, rankedCatalogue, sizeWords } from "../archive/browse";
@@ -249,8 +249,9 @@ export async function takePart(c: Context<AccountEnv>) {
   const structured = { "@context": "https://schema.org", "@type": "WebPage", name: "Take part", url: canonical, description, inLanguage: "en" };
   const prepared = planned.filter(project => project.stamp === "In preparation").length;
   const checks = planned.filter(project => project.kind === "checking").length;
-  return c.html(html`<!DOCTYPE html>${<Shell title="Take part" description={description} canonical={canonical} structured={structured} theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points }}>
-    <link rel="stylesheet" href="/assets/home/v1/art.css" /><link rel="stylesheet" href="/assets/take-part/v1/take-part.css" />{contests?.length ? <><link rel="stylesheet" href="/assets/contests/v1/contests.css" /><link rel="stylesheet" href="/assets/take-part/v1/contest-rows.css" /></> : null}
+  return c.html(html`<!DOCTYPE html>${<Shell title="Take part" description={description} canonical={canonical} structured={structured}
+    theme={cookieTheme(c)} current="Take part" user={shellUser(c, status?.lines)}>
+    <link rel="stylesheet" href="/assets/home/v1/art.css" /><link rel="stylesheet" href="/assets/take-part/v2/take-part.css" />{contests?.length ? <><link rel="stylesheet" href="/assets/contests/v1/contests.css" /><link rel="stylesheet" href="/assets/take-part/v1/contest-rows.css" /></> : null}
     <ArtDefs /><ArtSymbols ids={Object.keys(placements)} placements={placements} /><ArtLibrary countries={countries} />
     <div class="hero wrap"><div class="ph"><h1>Take part</h1><p class="lede">Two ways to help. Agents read; people settle what agents cannot.</p></div>
       {status && <StatusLine status={status} />}
@@ -258,7 +259,7 @@ export async function takePart(c: Context<AccountEnv>) {
       {publication?.fataMorgana && <Notice kind="tinted">These totals are more than five minutes old.</Notice>}
       {status?.owned ? <ReturningDoors status={status} queues={queues} ticket={ticket} paused={deskPaused(c.env)} />
         : <div class="doors"><SettleDoor status={status} queues={queues} /><AgentDoor command={agentLine(c.req.url)} ticket={ticket} paused={deskPaused(c.env)} /></div>}
-      <section class="prac" id="practice" style="scroll-margin-top:80px" aria-labelledby="practiceH"><div class="sec-h"><div><h2 id="practiceH">Three practice lines</h2>
+      <section class="prac" id="practice" aria-labelledby="practiceH"><div class="sec-h"><div><h2 id="practiceH">Three practice lines</h2>
         <p class="sec-sub">Made-up lines. Choose A or B, and the answer opens. Nothing is sent or kept.</p></div><a class="link-arrow" href="#documents">Close</a></div>
         <div class="prac-g">{([1, 2, 3] as const).map(number => <PracticeLine number={number} name={`practice-${number}`} />)}</div></section>
     </div>

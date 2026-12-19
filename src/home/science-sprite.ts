@@ -22,7 +22,7 @@
 import { scienceArt } from "./coming-art";
 import { planned } from "./coming";
 
-/** The class rules the 17 drawings use, copied verbatim from home/v1/art.css and take-part/v1/take-part.css. */
+/** The class rules the 17 drawings use, copied verbatim from home/v1/art.css and take-part/v2/take-part.css. */
 export const spriteRules = [
   ".pp{fill:var(--paper)}", ".pp2{fill:var(--paper-2)}", ".pp3{fill:var(--paper-3)}",
   ".pedge{fill:none;stroke:var(--paper-edge);stroke-width:.6}",
@@ -93,6 +93,10 @@ export function buildScienceSprite() {
     if (!art) throw new Error(`No drawing for ${project.id}`);
     return `<symbol id="sci-${project.id}" viewBox="${art.viewBox}">${spriteBody(art.body)}</symbol>`;
   });
-  return `<svg xmlns="http://www.w3.org/2000/svg"><style>${[...spriteRules, ...movedRules].join("")}</style>`
-    + `<defs>${[...keptDefs, ...movedDefs].join("")}</defs>${symbols.join("")}</svg>\n`;
+  return spriteFile(symbols.join(""));
+}
+
+export function spriteFile(symbols: string, extraRules: string[] = []) {
+  return `<svg xmlns="http://www.w3.org/2000/svg"><style>${[...spriteRules, ...movedRules, ...extraRules].join("")}</style>`
+    + `<defs>${[...keptDefs, ...movedDefs].join("")}</defs>${symbols}</svg>\n`;
 }
