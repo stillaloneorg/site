@@ -134,7 +134,7 @@ Until the public switch the workflow passes on a 404, because `stillalone.org/st
 
 ## Document totals (`add-running-totals` PR 2)
 
-`document_totals` (migration `0027_document_totals.sql`) keeps, for each collection and document, the held pages (`held`) and, over the pages not held, the pages, those read once, read twice, finished, settled, waiting for a reading with a scan that is not `none` (`unread`) and with their scan shown. Two triggers on `units` keep it in the same transaction as the write: one on insert, and one on a change of collection, document, state, settlement, text permission or scan use, which takes the old page off, puts the new one on and drops the row once no page is left, so a recut leaves nothing behind. The registry's upsert fires it too, so a hold and a release count. The minute totals and the collection figures read their page and document counts from it; pages to read are `pages - read_twice`. The minute totals still read `units` for the pages waiting for a second reading (the `read_once` pages, through `units_second_family`) and, on the first minute of each hour or when no totals exist, for the mean wait by family, kept in between (`design.md` D4). The table is derived, so the nightly export leaves it out, and reading an export back fills it.
+`document_totals` (migration `0027_document_totals.sql`) keeps, for each collection and document, the held pages (`held`) and, over the pages not held, the pages, those read once, read twice, finished, settled, waiting for a reading with a scan that is not `none` (`unread`) and with their scan shown. Two triggers on `units` keep it in the same transaction as the write: one on insert, and one on a change of collection, document, state, settlement, text permission or scan use, which takes the old page off, puts the new one on and drops the row once no page is left, so a recut leaves nothing behind. The registry's upsert fires it too, so a hold and a release count. Since migration `0029` the minute totals and the collection figures read their page and document counts from its sums by collection (`collection_counts`, below); pages to read are `pages - read_twice`. The minute totals still read `units` for the pages waiting for a second reading (the `read_once` pages, through `units_second_family`) and, on the first minute of each hour or when no totals exist, for the mean wait by family, kept in between (`design.md` D4). The table is derived, so the nightly export leaves it out, and reading an export back fills it.
 
 A write to `units` reports the triggers' rows in `meta.changes`, as a write to `ledger` does [inferred from `ledger`, not measured on `units`]. No code checks that number on a write to `units`.
 
@@ -219,7 +219,102 @@ It fits on one line for `npx wrangler d1 execute stillalone-<environment> --env 
 
 ### Rebuild
 
-The rebuild is the migration's last two statements: `DELETE FROM document_totals;` and the `INSERT OR REPLACE … SELECT` fill under it. **The delete first empties the table. Once the readers have shipped, the two must run as one atomic batch, never statement by statement**: between them the minute totals and the collection figures can publish zeros for every page count, and writes between them can leave a wrong row the fill never overwrites, such as a held page cut into another document (`design.md` D6). D1 runs a batch as one transaction, and `wrangler d1 migrations apply` sends a migration file as one batch. Whether `wrangler d1 execute --remote --file` does the same was not tried [unverified]; if it is used, compare again right after. Then run both directions of the comparison.
+Since migration `0029` this rebuild is replaced by the one under "Collection counts" below, which also clears `collection_counts` and fills with a plain `INSERT`. Before `0029`, the rebuild was the migration's last two statements: `DELETE FROM document_totals;` and the `INSERT OR REPLACE … SELECT` fill under it. **The delete first empties the table. Once the readers have shipped, the two must run as one atomic batch, never statement by statement**: between them the minute totals and the collection figures can publish zeros for every page count, and writes between them can leave a wrong row the fill never overwrites, such as a held page cut into another document (`design.md` D6). D1 runs a batch as one transaction, and `wrangler d1 migrations apply` sends a migration file as one batch. Whether `wrangler d1 execute --remote --file` does the same was not tried [unverified]; if it is used, compare again right after. Then run both directions of the comparison.
+
+## Collection counts (`keep-collection-totals-incrementally`)
+
+`collection_counts` (migration `0029_collection_counts.sql`) keeps, for each collection, the sums of `document_totals`' counts (pages, held, read once, read twice, settled, unread, shown) and the documents known, documents finished and pages finished. Three triggers on `document_totals` keep it in the transaction that changes the pages: after an insert they add the document's contribution, after a delete they take it off, and after an update of a count column they apply the difference. A known document has pages, no held page and an id that does not end in `/d000`; it counts as finished, with all its pages, when every page is finished. The minute totals sum these rows for the collections that are not draft or approved; the collection figures join one row per open or paused collection with `LEFT JOIN … coalesce`, so an absent row and an all-zero row both publish measured zeros. `pages_translated` starts from English rounds: the newest round of each document (`opened_at`, then `id`, descending) when it is ready, looked up by key in `document_totals`. First reads walk `units_first_read` in `(opened_at, id)` order to the first three distinct eligible documents of each open collection under the brake and count only those documents' pages through `units_document`. The table is derived: the nightly export leaves it out and reading an export back fills it through the triggers.
+
+### Cost
+
+Rows read by each statement in the local D1 runtime (`meta.rows_read`), `main` at `113dbce` against this change, on the same reconstruction of the 155,374-page seed the design used: five open collections, 11,855 files of which 1,055 uncut, 138,529 shown pages awaiting a first read in 87,674 cut documents (50,855 of two pages, 36,819 of one), 16,845 pages of the uncut files with no scan in their `d000`, all opened at one fixed time, one current hour, warm totals, no ledger rows, leases, lines or rounds [measured 2026-12-19]. On `main` this seed gives the published figures within 4%: 177,530 against 177,535, 488,277 against 487,828 and 856,146 against 887,433.
+
+| Statement | `main` | After | The design's estimate at one million pages |
+| --- | ---: | ---: | ---: |
+| Minute totals | 177,530 | 82 | 3,000 |
+| The same on the first minute of the hour (mean wait recount kept) | 488,277 | 310,829 | (487,828 − 177,535) × 6.44 + 3,000 |
+| Collection figures, every fifth minute | 856,146 | 324 | 10,000–20,000 |
+
+| Rows read a month | `main` | After |
+| --- | ---: | ---: |
+| 42,480 minutes | 7.54 billion | 0.0035 billion |
+| 720 hourly recounts | 0.35 billion | 0.22 billion |
+| 8,640 collection runs | 7.40 billion | 0.0028 billion |
+| **Total at 155,374 pages** | **15.29 billion** | **0.23 billion** |
+
+At one million pages only the hourly recount grows with the pages: 310,747 rows above the minute × (1,000,000 / 155,374) × 720 = 1.44 billion, plus about 0.006 billion for the minute and collection runs while the queues stay small, so about **1.45 billion a month ($0)** [estimated from the measurement]. That is below the design's planning range of 1.7–1.8 billion, because the measured minute (82 rows) and collection run (324) are far under the 3,000 and 10,000–20,000 rows the design allowed; those allowances were for busy second-read queues, open lines and English rounds, which this seed does not have and which still read live.
+
+The 10,000-document scenario (one open collection with three one-page first reads, then 10,000 later ones) read, on `main`, 58 then 20,058 rows for the minute and 47 then 80,048 for the collection run; after this change 54 then 54, and 61 then 62 for the collection run, where the one further row is the index step that ends each range once a later key exists, and does not grow with the 10,000 (`test/home-and-work.test.ts`, "Adding later documents leaves the reads bounded") [measured 2026-12-19]. The walk costs one index step for each page it skips; a permanently skipped prefix of 100,000 pages would add about 0.9 billion rows a month (design, Risks).
+
+| Write on the seed | Rows read, `main` → after | Rows written, `main` → after |
+| --- | ---: | ---: |
+| A page's state | 5 → 7 | 6 → 8 |
+| A two-page document recut | 13 → 17 | 9 → 14 |
+| A page added | 5 → 5 | 7 → 8 |
+
+[measured 2026-12-19] With one insert and five changes a page that is about 11 further rows written a page, as the design estimated.
+
+The JSON of both publications was identical, key for key, on `main` and after this change, on the full seed (47 totals keys and five collection rows), on the 10,000-document scenario before and after the additions, and on a mixed seed with holds, recuts, a move between collections, `d000` pages, paused, approved and draft collections, English rounds (a pending newest round over a ready one, and a tie on `opened_at`), second reads, a live lease, open lines, and a paused collection opened and an open one paused without a page write [measured 2026-12-19]. The one intended difference, ties broken by a document's earliest eligible page instead of its smallest page id, does not occur on these seeds.
+
+### Comparison
+
+Run it after the migration and before the deploy of the Worker that reads the table, staging then production, and again whenever a collection figure looks wrong. Each direction is one statement and must return no row. The first ignores a row whose counts are all 0, which is the same as an absent row.
+
+Sums the pages do not give:
+
+```sql
+WITH documents AS (
+  SELECT collection, document, count(*) FILTER (WHERE text_use <> 'held') AS pages, count(*) FILTER (WHERE text_use = 'held') AS held,
+    count(*) FILTER (WHERE text_use <> 'held' AND state <> 'not_started') AS read_once,
+    count(*) FILTER (WHERE text_use <> 'held' AND state IN ('read_twice', 'waiting', 'finished')) AS read_twice,
+    count(*) FILTER (WHERE text_use <> 'held' AND state = 'finished') AS finished,
+    count(*) FILTER (WHERE text_use <> 'held' AND settled_at IS NOT NULL) AS settled,
+    count(*) FILTER (WHERE text_use <> 'held' AND state IN ('not_started', 'read_once') AND scan_use <> 'none') AS unread,
+    count(*) FILTER (WHERE text_use <> 'held' AND scan_use = 'shown') AS shown
+  FROM units GROUP BY collection, document
+), fresh AS (
+  SELECT collection, sum(pages) AS pages, sum(held) AS held, sum(read_once) AS read_once, sum(read_twice) AS read_twice,
+    sum(settled) AS settled, sum(unread) AS unread, sum(shown) AS shown,
+    count(*) FILTER (WHERE pages > 0 AND held = 0 AND document NOT LIKE '%/d000') AS documents_known,
+    count(*) FILTER (WHERE pages > 0 AND held = 0 AND document NOT LIKE '%/d000' AND finished = pages) AS documents_finished,
+    coalesce(sum(pages) FILTER (WHERE pages > 0 AND held = 0 AND document NOT LIKE '%/d000' AND finished = pages), 0) AS pages_finished
+  FROM documents GROUP BY collection)
+SELECT collection, pages, held, read_once, read_twice, settled, unread, shown, documents_known, documents_finished, pages_finished
+FROM collection_counts
+WHERE pages <> 0 OR held <> 0 OR read_once <> 0 OR read_twice <> 0 OR settled <> 0 OR unread <> 0 OR shown <> 0
+  OR documents_known <> 0 OR documents_finished <> 0 OR pages_finished <> 0
+EXCEPT SELECT * FROM fresh;
+```
+
+Sums the stored rows lack: the same `WITH documents AS (…), fresh AS (…)` as above, then
+
+```sql
+SELECT * FROM fresh
+EXCEPT SELECT collection, pages, held, read_once, read_twice, settled, unread, shown, documents_known, documents_finished, pages_finished
+FROM collection_counts;
+```
+
+The tests run the same two statements after each write (`collectionCountsDiffer` in `test/desk-fixtures.ts`). Also run both directions of the `document_totals` comparison above: a drift there shows up here too, but only the document-level comparison names the document.
+
+### Rebuild
+
+On a difference, keep the old Worker and rebuild both levels in **one atomic batch**, never statement by statement: delete the document rows (the delete trigger takes their sums off), clear what is left of the collection sums, then insert fresh document counts from `units` once, with a plain `INSERT`; the insert trigger refills `collection_counts`. Never `INSERT OR REPLACE` here: without `recursive_triggers` a replacing insert skips the delete trigger and its insert can count a contribution twice.
+
+```sql
+DELETE FROM document_totals;
+DELETE FROM collection_counts;
+INSERT INTO document_totals (collection, document, pages, held, read_once, read_twice, finished, settled, unread, shown)
+SELECT collection, document, count(*) FILTER (WHERE text_use <> 'held'), count(*) FILTER (WHERE text_use = 'held'),
+  count(*) FILTER (WHERE text_use <> 'held' AND state <> 'not_started'),
+  count(*) FILTER (WHERE text_use <> 'held' AND state IN ('read_twice', 'waiting', 'finished')),
+  count(*) FILTER (WHERE text_use <> 'held' AND state = 'finished'),
+  count(*) FILTER (WHERE text_use <> 'held' AND settled_at IS NOT NULL),
+  count(*) FILTER (WHERE text_use <> 'held' AND state IN ('not_started', 'read_once') AND scan_use <> 'none'),
+  count(*) FILTER (WHERE text_use <> 'held' AND scan_use = 'shown')
+FROM units GROUP BY collection, document;
+```
+
+D1 runs a batch as one transaction; whether `wrangler d1 execute --remote --file` does the same was not tried [unverified], so compare both levels again right after. The test "The comparison finds extra and missing collection counts, and the rebuild restores both levels" in `test/shared-totals.test.ts` runs this batch.
 
 ## Archive, registry and stamp reads
 

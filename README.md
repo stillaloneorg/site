@@ -263,7 +263,8 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Board labels, collection titles and ordinals shared with profiles | `src/rankings/page.tsx` |
 | Progress boards, kept rows, opened kinds and the `placing()` lookup | `src/rankings/board.ts` (opened kinds in `openedKinds`) |
 | Award totals behind the boards and the header's points (two triggers on `ledger`), their comparison, rebuild and cost | `migrations/0026_award_totals.sql`, "Award totals" in `docs/d1-size-and-cost.md` |
-| Page counts by document behind the minute totals and the collection figures (two triggers on `units`), their comparison, rebuild and cost | `migrations/0027_document_totals.sql`, "Document totals" in `docs/d1-size-and-cost.md` |
+| Page counts by document (two triggers on `units`), their comparison and cost | `migrations/0027_document_totals.sql`, "Document totals" in `docs/d1-size-and-cost.md` |
+| Page and document sums by collection behind the minute totals and the collection figures (three triggers on `document_totals`), their comparison, the rebuild of both levels and cost | `migrations/0029_collection_counts.sql`, "Collection counts" in `docs/d1-size-and-cost.md` |
 | Progress cover sprite (shared drawings from `src/home/art.tsx`) | `public/assets/progress/art/v1/covers.svg`, built with `node scripts/cover-sprite.ts` |
 | Progress stylesheet | `public/assets/progress/v2/progress.css` (`progress/v1` and the old Rankings and Analytics stylesheets stay for cached pages) |
 | Progress and board tests | `test/progress.test.ts`, `test/rankings.test.ts` |
