@@ -886,7 +886,8 @@ async function readyStatus(options: Options, rows: Row[], main: string, api: str
   const last = query<{ action: string; at: number }>(`SELECT action, at FROM events WHERE kind = 'registry' AND collection = ${projectValue} AND action IN ('draft','approved','open','paused') ORDER BY id DESC LIMIT 1`)[0];
   console.log(`last-state-change ${last?.action ?? "none"} ${last?.at ?? "none"}`);
   // Each refusal carries its time, so a refusal older than the merge being checked can be told apart.
-  const refusals = query<{ path: string; reason: string; at: number }>(`SELECT detail ->> '$.path' AS path, detail ->> '$.reason' AS reason, at FROM events WHERE kind = 'registry' AND collection = ${projectValue} AND action = 'refused' ORDER BY id`);
+  // A refusal a later acceptance of the same path cleared (a recheck, decision 425) is history, not a current refusal.
+  const refusals = query<{ path: string; reason: string; at: number }>(`SELECT r.detail ->> '$.path' AS path, r.detail ->> '$.reason' AS reason, r.at FROM events r WHERE r.kind = 'registry' AND r.collection = ${projectValue} AND r.action = 'refused' AND NOT EXISTS (SELECT 1 FROM events a WHERE a.kind = 'registry' AND a.collection = r.collection AND a.action = 'accepted' AND a.id > r.id AND a.detail ->> '$.path' = r.detail ->> '$.path') ORDER BY r.id`);
   for (const refusal of refusals) console.log(`refused ${refusal.path} ${refusal.reason} ${refusal.at}`);
   if (!options.inventory && !options.pages) return;
 

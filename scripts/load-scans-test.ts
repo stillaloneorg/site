@@ -932,6 +932,7 @@ test("Ready status prints each state and registry evidence without bucket access
     line(result, `cursor ${head} main ${head} equal`);
     line(result, `last-state-change ${state} 100`);
     line(result, `refused ${f.path("refused")} invalid 101`);
+    assert.doesNotMatch(result.stdout, new RegExp(`^refused ${f.path("cleared")} `, "m"), "a refusal a later acceptance cleared is not printed");
     assert.doesNotMatch(result.stdout, /^opening check:/m, "omitting inventory requests status only");
     assert.deepEqual(f.requests, []);
     assert.equal(existsSync(f.marker), false);
