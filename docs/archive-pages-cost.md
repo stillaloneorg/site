@@ -29,13 +29,17 @@ The loader renders each size with one `pdftoppm` call per file over the pages th
 
 ## Page assets
 
+Browse loads `public/assets/archive/v5/archive.css` and the tile sprite `public/assets/archive/art/v1/tiles.svg` (decision 426, measured below). Collection, File, Document and the discovery pages use `public/assets/archive/v4/archive.css`. The two scripts below still use `v1`.
+
+### Original row 16 measurements
+
 | File | Raw | gzip | Design estimate |
 | --- | --- | --- | --- |
 | `public/assets/archive/v1/archive.css` (Archive, Collection, File and Document) | 50,822 B [measured] | 9,689 B | about 14 KB raw, 4 KB gzip |
 | `public/assets/archive/v1/archive.js` (Archive, Collection and File) | 5,986 B [measured] | 1,881 B | about 5 KB raw, 2 KB gzip |
 | `public/assets/archive/v1/document.js` (Document) | 10,889 B [measured] | 3,246 B | none stated |
 
-The stylesheet is above the design's estimate; the budget is the Lighthouse result below, and splitting the file waits for a measured miss (decision 239).
+The original stylesheet exceeded the design's estimate. Decision 239 used the Lighthouse result below as the budget.
 
 ## Lighthouse mobile, local [measured]
 
@@ -68,7 +72,7 @@ Both Review line pages meet the budget with the page copy, so the P204 exception
 | File | the guard and one grouped query for the file's documents [counted] | 1 (the band's citation) |
 | Line address | the guard, one unit read and the document's state; one R2 read only for a published document with a ready copy [counted] | 0 or 1 |
 
-## Reads at 128,733 pages [measured]
+## Original reads at 128,733 pages [measured]
 
 Local D1 (`wrangler` 4.169 platform proxy, no `ANALYZE`), a synthetic seed: 128,733 pages in 1,288 files of 12 open collections, 30% published (5,805 ready copies, 348,300 passages), 1% held, 263,271 events. `meta.rows_read` of each statement before the fix round and after it (`0014`'s two new indexes, `units_held` and `events_kind_id`, `copies_ready` on `(finished_at, document)`, and the query changes).
 

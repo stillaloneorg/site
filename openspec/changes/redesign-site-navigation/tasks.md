@@ -23,7 +23,7 @@
 ## 2. Gate: Fred approves the proposal
 
 - [x] 2.1 (NV1a, NV2a, decision 410) Fred approves the proposal, its eight departures and D-13's targets. The three Open Questions are answered (`design.md`, "Answers to the Open Questions").
-- [ ] 2.2 The science figures follow NQ1a: the integrator writes the 17 figures with their sources in `src/home/coming.ts` in part A, and Fred checks them in that pull request (task 4.2).
+- [x] 2.2 The science figures follow NQ1a: the integrator writes the 17 figures with their sources in `src/home/coming.ts` in part A, and Fred checks them in that pull request (task 4.2, merged in #239).
 
 ## 3. Measurement before part A (D-13)
 
@@ -38,10 +38,10 @@
 - [x] 4.2 `src/home/coming.ts`: the 17 planned projects (D-7) with NQ2a's stamps and the figures and sources of NQ1a; it replaces `preparingScience`, and Home's and Work's callers are updated. Built with the 17 projects, stamps and openers; the 17 figures and their sources are written (2.2, NQ1a) for Fred to check in the part A pull request
 - [x] 4.3 `pagesOf` returns its tier; Archive and Take part print the tier's words (D-7); Progress prints them in part B
 - [x] 4.4 `src/home/take-part.tsx` from `work.tsx` and `practice.tsx` (D-4); move `secondReadWords` and update `test/home-and-work.test.ts`; delete `work.tsx` and `practice.tsx`
-- [ ] 4.5 Art as drawn, inline, with lossless minification only (D-9); Take part's measured bytes and staging Lighthouse result in the pull request, with an exception asked of Fred if over target. Art inline and bytes measured (`docs/home-and-work-cost.md`: visitor 257,213 B, 49,216 B gzipped); Fred's exception NB1a (decision 418, D-9) moved the 17 science drawings to `public/assets/take-part/art/v1/science.svg`, and the visitor page measures 67,672 B (12,809 B gzipped) under a test that holds it below 120,000 B; staging Lighthouse scored 73 on mobile (TBT 1,320 ms, mostly Style & Layout), fix round 2 of #239 put `content-visibility: auto` on the drawing boxes (local CPU ×12: TBT 700–1,150 ms → 363–452 ms, `docs/home-and-work-cost.md`), and staging Lighthouse after it is owed
+- [x] 4.5 Art as drawn, inline, with lossless minification only (D-9); Take part's measured bytes and staging Lighthouse result in the pull request, with an exception asked of Fred if over target. Art inline and bytes measured (`docs/home-and-work-cost.md`: visitor 257,213 B, 49,216 B gzipped); Fred's exception NB1a (decision 418, D-9) moved the 17 science drawings to `public/assets/take-part/art/v1/science.svg`, and the visitor page measures 67,672 B (12,809 B gzipped) under a test that holds it below 120,000 B; staging Lighthouse scored 73 on mobile (TBT 1,320 ms, mostly Style & Layout), fix round 2 of #239 put `content-visibility: auto` on the drawing boxes (local CPU ×12: TBT 700–1,150 ms → 363–452 ms, `docs/home-and-work-cost.md`). SA records the follow-up staging result in 10.2.
 - [x] 4.6 `public/assets/take-part/v1/take-part.css`; `public/assets/v6/site.css` (`v5` plus `.stamp`), linked by the shell
 - [x] 4.7 Routes: `/take-part`; the redirect block before `session` with `/work` and `/practice`; the `/work/<id>` and `/contests/<project>` breadcrumbs; contests' "View checking project" → `/work/<id>`; Home's `joinHref` → `/take-part?open=<id>#documents`; the callers of D-1 that link `/work` or `/practice` (Collection page, Docs, Support); sitemap and indexing rows; the egg table rows of D-9
-- [ ] 4.8 Part checks; pull request; Fred merges
+- [x] 4.8 Part checks and merge (#239).
 
 ## 5. Part B: Progress (`/progress`, 301 from `/analytics` and `/rankings`)
 
@@ -50,7 +50,7 @@
 - [x] 5.3 `src/progress/page.tsx`: totals row, anchor row, wall and rivers SVGs, sky grids, activity, boards (moved from `src/rankings/page.tsx`, which keeps its exports for profiles), Benchmark section (`Card` and `BenchmarkLogo` exported, D-6), points
 - [x] 5.4 `rankingsUrl` returns `/progress?…#people`; update `src/rankings/page.tsx`, `src/teams/views.tsx`, `src/profiles/page.tsx`, `card.tsx`, `images.tsx` and `editor.tsx`; delete `src/analytics/page.tsx`
 - [x] 5.5 `public/assets/progress/v1/progress.css`; `/analytics` and `/rankings` in the redirect block; sitemap and indexing rows; the egg table rows of D-9
-- [ ] 5.6 Part checks; pull request; Fred merges
+- [x] 5.6 Part checks and merge (#249).
 
 ## 6. Part C: Archive filters, atlas band and the Sightings hub
 
@@ -59,7 +59,7 @@
 - [x] 6.3 `src/archive/browse.tsx`: filters (`place`, `year`, `case`, `collection`, `conclusion`, `language`) on one list without `q` and through `searchArchive` with `q`; the catalogue search; `rel="nofollow"` filter links; the atlas band; the being-read and catalogued grids; "Where and when"; the `browse_pages` read
 - [x] 6.4 `src/discovery/pages.tsx`: delete the hub, breadcrumb root "Archive" in the page and `BreadcrumbList`; `/sightings` in the redirect block; `sitemap.ts` (no hub address), `llms.ts`
 - [x] 6.5 `public/assets/archive/v5/archive.css`; `archive.js` only if needed (then `v2`)
-- [ ] 6.6 Part checks; pull request; Fred merges
+- [x] 6.6 Part checks and merge (#251).
 
 ## 7. Part D: The settling screen
 
@@ -68,24 +68,24 @@
 - [x] 7.3 `sitting()` returns each decision's `control` from the same statement (D-10)
 - [x] 7.4 `src/desk/flags.tsx`, `src/disputes/review-page.tsx`, `src/science/review.tsx` in the frame
 - [x] 7.5 `public/assets/review/v6/review.css` and `review.js` (≤ 6,144 B); the egg table row of D-9
-- [ ] 7.6 A test pass on staging by Fred or a volunteer on uneven pages (forms, two-column, short pages): each line found with the outline and ↑/↓ or sent back with F; note the count of F presses in the pull request
-- [ ] 7.7 Part checks; pull request; Fred merges
+- [ ] 7.6 Fred or a volunteer still needs to test uneven pages on staging (forms, two-column, short pages), find each line with the outline and ↑/↓ or send it back with F, and record the count of F presses in #247.
+- [x] 7.7 Part checks and merge (#247).
 
 ## 8. Part E: Shell, menu, pill and footer
 
 - [x] 8.1 Tests first: every scenario of the `site-shell` delta, including the current item on `/take-part` and `/progress`; the `tracking-and-consent` delta's "Personal figures are masked from recordings", to which the header mask test of `test/tracking.test.ts` moves
 - [x] 8.2 `src/design/shell.tsx` (D-2); `shellUser` (D-3) at every call site that passes `user`, with a count from Home and Take part only (D13a)
 - [x] 8.3 `public/assets/v7/site.css` (menu, pill, avatar head, footer, one 1100 px breakpoint); the shell links it
-- [ ] 8.4 Part checks; pull request; Fred merges
+- [x] 8.4 Part checks and merge (#252).
 
 ## 9. Part F: Home
 
 - [x] 9.1 Tests first: "Home signed out keeps the queue in the first screen", "Home signed in shows the status line", "Illustrations are labelled", "Science before any project is open" (Home), and "Empty states fill by themselves" (`test/home-and-work.test.ts`'s "First accepted work after launch" checks Progress's boards in place of Home's top five)
 - [x] 9.2 `src/home/page.tsx` (D-12): hero A1, the signed-in status line (its count passed to the shell), the sky ticket and readout, steps 3 and 4 stamps, before and after labelled, doors; the links of D-1; remove "Where the work is", "Who is doing the work", "In numbers" and `readBoards`
 - [x] 9.3 `public/assets/home/v5/home.css`
-- [ ] 9.4 Part checks; pull request; Fred merges
+- [x] 9.4 Part checks and merge (#253).
 
 ## 10. Knowledge layer and close
 
-- [ ] 10.1 With the part that moves each route: `CLAUDE.md` and `AGENTS.md` ("Where things live", "State", invariant 11's P175 and departure 8), `README.md`, `docs/home-and-work-cost.md`, `docs/discoverability-cost.md`, `docs/launch.md`, `docs/launch-rehearsal.md`, `docs/contest-rounds-cost.md`, `docs/archive-pages-cost.md`, `docs/settle-queue-cost.md`, `scripts/gallery-screenshots.sh`
-- [ ] 10.2 After part F: a full Lighthouse table for Home, Archive, Take part, Progress and the settling screen in the last pull request
+- [x] 10.1 Checked the routes and assets after parts A–F in `CLAUDE.md` and `AGENTS.md` ("Where things live", "State", invariant 11's P175 and departure 8), `README.md`, `docs/home-and-work-cost.md`, `docs/discoverability-cost.md`, `docs/launch.md`, `docs/launch-rehearsal.md`, `docs/contest-rounds-cost.md`, `docs/archive-pages-cost.md`, `docs/settle-queue-cost.md`, `scripts/gallery-screenshots.sh`
+- [x] 10.2 After part F: the full Lighthouse table for Home, Archive, Take part, Progress and the settling screen, run on production's preview host (version d1262c98, mobile, 19/12), is in the last pull request. Home scored 73 (TBT 860 ms, Style & Layout), so it is the one page owed a fix; the other four scored 97 to 99.
