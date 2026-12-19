@@ -1719,7 +1719,7 @@ describe("layout-6", () => {
     expect(settle(layout6, "Navn:\nStilling:", "Navn: — Stilling:")).toBe("Navn:\nStilling:");
   });
 
-  it("A dash moved from one place to another is never kept twice", () => {
+  it("A moved dash blocks insertion even when it is part of a word", () => {
     const pages = [["— Stilling:\nNavn:\nAlder:", "Navn:\n— Alder:"], ["—Stilling:\nNavn:\nAlder:", "Stilling:\nNavn:\n— Alder:"],
       ["— Stilling: lærer\nAlder:", "Stilling: Lærer\n— Alder:"], ["Felt A:\n—\nFelt B:\nSlut", "Felt A:\nFelt B:\n—\nSlut"],
       ["Navn—Stilling:\nAdresse:\nAlder:", "Navn Stilling:\nAdresse:\n— Alder:"],
@@ -1748,6 +1748,51 @@ describe("layout-6", () => {
       }
     }
     for (const [a, b] of pages) expect(thirdOutcome(a, b, b, layout6.compare(a, b).open, layout6), JSON.stringify([a, b])).toEqual([null]);
+  });
+
+  function settleThird(rule: typeof layout5 | typeof layout6, a: string, b: string, c: string) {
+    const { open } = rule.compare(a, b);
+    expect(open).toHaveLength(1);
+    const [answer] = thirdOutcome(a, b, c, open, rule);
+    if (answer === null) {
+      expect(() => settledText(a, b, rule.rule, [])).toThrow("final decision missing");
+      return null;
+    }
+    const closed = [{ ...open[0], status: "decided" as const, answer, text: null }];
+    return { answer, text: settledText(a, b, rule.rule, closed).text };
+  }
+
+  it("The insertion introduces no additional duplication when a third reading settles a moved dash", () => {
+    const a = "— Stilling:\nNavn:\nAlder:", b = "By:\nNavn:\n— Alder:", plain = "By:\nNavn:\nAlder:";
+    for (const [x, y] of [[a, b], [b, a]]) {
+      same(x, y);
+      for (const c of [a, b, plain]) {
+        expect(settleThird(layout6, x, y, c)).toEqual(settleThird(layout5, x, y, c));
+      }
+    }
+    // Both outcomes already occur under layout-5, with no insertion.
+    expect(settleThird(layout5, a, b, plain)).toEqual({ answer: "b", text: plain });
+    expect(settleThird(layout5, b, a, a)).toEqual({ answer: "b", text: "— Stilling:\nNavn:\n— Alder:" });
+  });
+
+  it("An insertion beside an existing dash is refused in either order", () => {
+    for (const [a, b] of [["— Stilling:", "— — Stilling:"], ["—Stilling:", "– —Stilling:"],
+      ["Stilling:—", "Stilling:— -"], ["Felt −", "Felt − —"]]) {
+      for (const [x, y] of [[a, b], [b, a]]) {
+        same(x, y);
+        expect(settle(layout6, x, y)).toBe(x);
+      }
+    }
+  });
+
+  it("A third reading settles the name and keeps a separate field's lone dash in either order", () => {
+    const a = "— Navn: Ole\nBy:\nStilling:", b = "— Navn: Per\nBy:\n— Stilling:";
+    for (const [x, y] of [[a, b], [b, a]]) for (const c of [a, b]) {
+      const answer = c === x ? "a" : "b";
+      const text = c === a ? "— Navn: Ole\nBy:\n— Stilling:" : b;
+      expect(settleThird(layout5, x, y, c)).toEqual({ answer, text: x === a ? text.replace("— Stilling:", "Stilling:") : text });
+      expect(settleThird(layout6, x, y, c)).toEqual({ answer, text });
+    }
   });
 
   it("Words, digits, spacing, hyphens and other signs settle as under layout-5", () => {

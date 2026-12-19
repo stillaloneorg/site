@@ -196,7 +196,7 @@ export function align(a: string, b: string): Item[] {
 
 // D-7 step 7.1
 const checkbox = /[☐☑☒✓✔✗✘]|\[[ \t]*(?:[xX][ \t]*)?\]|\([ \t]*(?:[xX][ \t]*)?\)/;
-type Passage = { part: Token[]; previous?: Token; excluded: boolean; checkbox: boolean; mark: boolean };
+type Passage = { part: Token[]; previous?: Token; next?: Token; excluded: boolean; checkbox: boolean; mark: boolean };
 
 function hasExcludedSign(raw: string, from: number, text: string): boolean {
   // Through the glyph fold. Spans end between whole tokens, and the fold maps signs to signs, keeping a sign
@@ -235,7 +235,7 @@ function spanReader(raw: string, page: Token[]) {
     while (index < page.length && page[index].end <= start) index++;
     const first = index;
     while (index < page.length && page[index].end <= end) index++;
-    return { part: page.slice(first, index), previous: page[first - 1],
+    return { part: page.slice(first, index), previous: page[first - 1], next: page[index],
       excluded: mark || box || hasExcludedSign(raw, from, text), checkbox: box, mark };
   };
 }
@@ -383,11 +383,9 @@ function decision(raw: Passage, other: Passage): "A" | "B" | "open" {
   return leftHyphen ? "A" : "B";
 }
 
-// layout-6: a word made only of dashes that B has where A has no token is put into A's text. The item must be one
-// layout-5 settled to A, its B side that one word with no break and its A side empty. Every word of A that holds a
-// dash or a minus sign, anywhere on the page, must be aligned with a word of B that is the same byte for byte, so a
-// dash moved from one place to another is never kept twice and no line's words lose a dash that an inserted one could
-// stand for. Only the side of such an item changes: no item opens or closes and no line break moves.
+// layout-6: only switch an item already settled to A. Each dash word in A must have its own byte-identical
+// match in B, so a moved dash cannot supply an insertion. Even with an exact match, reject a second dash
+// touching the gap on either side. A break token separates the gap from dashes on other lines.
 const dashWord = /^[-‐‑‒–—―]+$/, dash = /[-‐‑‒–—―−]/;
 
 export function compare(a: string, b: string): { open: Item[]; fromB: Item[] } {
@@ -406,7 +404,8 @@ export function compare(a: string, b: string): { open: Item[]; fromB: Item[] } {
     const inA = readA(item.a_start, item.a_end), inB = readB(item.b_start, item.b_end);
     let side = decision(inA, inB);
     if (side === "A" && exact && !inA.part.length && inB.part.length === 1
-      && !inB.part[0].brk && dashWord.test(inB.part[0].text)) side = "B";
+      && !inB.part[0].brk && dashWord.test(inB.part[0].text)
+      && !dash.test(inA.previous?.text.at(-1) ?? "") && !dash.test(inA.next?.text[0] ?? "")) side = "B";
     if (side === "B") fromB.push(item);
     if (side === "open") open.push(item);
   }
