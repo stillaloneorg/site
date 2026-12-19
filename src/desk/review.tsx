@@ -69,7 +69,7 @@ async function frame(c: Context<AccountEnv>, state: Frame["state"], at: number):
   const person = c.var.person?.id, sitting = sittingTime(c.req.query("sitting"), at);
   const [projects, totals, timing] = await Promise.all([
     openProjects(c.env.DB), readTotals(c.env.DB), person ? readSitting(c.env.DB, person, sitting)
-      : Promise.resolve<Timing>({ seconds: [], controls: [], median: null, count: 0, points: 0 }),
+      : Promise.resolve<Timing>({ controls: [], count: 0, points: 0 }),
   ]);
   // The last held answer can take the person to the empty state, too.
   const held = person && state !== "end" ? (c.req.queries("held") ?? []).filter(v => /^-?\d+$/.test(v)).slice(0, 20).length : 0;
@@ -98,7 +98,7 @@ export async function reviewPage(c: Context<AccountEnv>, content: Child, options
   const toggle = new URL(path === "/review/science/frame" ? "/review/science" : c.req.url, c.req.url);
   toggle.searchParams.set("theme", dark ? "light" : "dark");
   const url = signed && f ? lineUrl(f.collection, f.sitting, f.skip, f.document) : undefined;
-  const pause = f ? lineUrl(f.collection, f.sitting, [], f.document).replace("/line?", "/done?") : "/review/done";
+  const pause = f && lineUrl(f.collection, f.sitting, [], f.document).replace("/line?", "/done?");
   const ref = line ? reference(line) : { short: options.reference, full: options.reference };
   return c.html(html`<!DOCTYPE html>${
     <html lang="en" data-theme={dark ? "dark" : "light"}><head>
@@ -110,7 +110,8 @@ export async function reviewPage(c: Context<AccountEnv>, content: Child, options
       <link rel="stylesheet" href="/assets/review/v6/review.css" />
       {queue === 2 && <link rel="stylesheet" href="/assets/disputes/v1/disputes.css" />}
       {queue === 3 && <link rel="stylesheet" href="/assets/science/v1/science.css" />}
-      {f && <script defer src="/assets/review/v6/review.js" />}
+      {f && <><script defer src="/assets/review/v6/review.js" />
+        <script defer src="/assets/removals/v1/report.js" /></>}
     </head><body>
       <div id="rv" data-state={f?.state ?? ["gate", "flags", "disputes", "science"][queue]} data-u={url}
         data-undone="Undone. The line is back." data-lost="That answer was not recorded.">
@@ -123,7 +124,7 @@ export async function reviewPage(c: Context<AccountEnv>, content: Child, options
             {queues.map(([href, label, , key], i) => <a href={href} aria-current={i === queue ? "page" : undefined}>{label} {(signed || f) && <span class="n">{format(totals.values[key])}</span>}</a>)}
           </nav>
           <div class="fb-r">
-            {signed && <><span class="ctr" aria-live="polite" data-private><b id="s-n" data-f="n">{format(f?.timing.count ?? 0)}</b> <span class="w">settled</span></span>
+            {signed && f && <><span class="ctr" aria-live="polite" data-private><b id="s-n" data-f="n">{format(f.timing.count)}</b> <span class="w">settled</span></span>
               <a class="fbb" id="pause" href={pause} aria-keyshortcuts="P" aria-label="Pause" accesskey="p"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3" width="2.6" height="10" rx="1" fill="currentColor"/><rect x="9.4" y="3" width="2.6" height="10" rx="1" fill="currentColor"/></svg><span class="lbl">Pause</span> <kbd>P</kbd></a></>}
             <button class="fbi" type="button" popovertarget="help" aria-label="Help and keys" aria-keyshortcuts="?"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg></button>
             <a class="theme-btn" href={toggle.pathname + toggle.search} aria-label={dark ? "Light theme" : "Dark theme"}><svg class="sun" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"></path></svg><svg class="moon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path></svg></a>
@@ -134,10 +135,10 @@ export async function reviewPage(c: Context<AccountEnv>, content: Child, options
           <h2>Three rules</h2><ol class="rules">{["The page is the authority: copy what is there, mistakes included.",
             "Nothing from knowledge: if it is cut off, it stays cut off.", "Not sure? Skip. A wrong answer costs more than no answer."].map((rule, i) =>
             <li>{rulePictures[i]}<p>{rule}</p></li>)}</ol>
-          <h2>Keys</h2><dl class="keys"><dt><kbd>1</kbd><kbd>2</kbd></dt><dd>Reading A or B</dd><dt><kbd>3</kbd></dt><dd>Arbiter’s English, on flags</dd><dt><kbd>N</kbd></dt><dd>Neither: write the highlighted part yourself</dd><dt><kbd>I</kbd></dt><dd>Can’t read it</dd><dt><kbd>T</kbd></dt><dd>Write English, on flags</dd><dt><kbd>S</kbd></dt><dd>Skip, no points</dd><dt><kbd>U</kbd></dt><dd>Undo, for 5 s</dd><dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Move the outline a line</dd><dt><kbd>Z</kbd></dt><dd>Zoom on the line</dd><dt><kbd>F</kbd></dt><dd>Can’t find the line</dd><dt><kbd>P</kbd></dt><dd>Pause</dd></dl>
+          <h2>Keys</h2><dl class="keys"><dt><kbd>1</kbd><kbd>2</kbd></dt><dd>Reading A or B</dd><dt><kbd>3</kbd></dt><dd>Arbiter’s English, on flags</dd><dt><kbd>N</kbd></dt><dd>Neither: write the highlighted part yourself</dd><dt><kbd>I</kbd></dt><dd>Can’t read it</dd><dt><kbd>T</kbd></dt><dd>Write English, on flags</dd><dt><kbd>S</kbd></dt><dd>Skip, no points</dd><dt><kbd>U</kbd></dt><dd>Undo, for 5 s</dd><dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Move the outline a line</dd><dt><kbd>Z</kbd></dt><dd>Zoom on the line</dd><dt><kbd>F</kbd></dt><dd>Can’t find the line</dd>{signed && f && <><dt><kbd>P</kbd></dt><dd>Pause</dd></>}</dl>
           {report && <button type="button" popovertarget="scan-report">Report a problem with this scan</button>}
         </div>
-        {report && <><link rel="stylesheet" href="/assets/removals/v2/removals.css" /><script defer src="/assets/removals/v1/report.js" />
+        {report && <><link rel="stylesheet" href="/assets/removals/v2/removals.css" />
           <ReportDialog id="scan-report" reference={scanReference(line)} /></>}
       </div>
       <div id="toast">{f && signed ? <Toast c={c} f={f} /> : toast}</div>

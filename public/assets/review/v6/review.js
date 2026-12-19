@@ -32,9 +32,13 @@ try{doc=doc||await page(url(rv().dataset.u));for(const e of $$('[data-f]')){cons
 async function E(h){
 H=H.filter(x=>x!=h);clearTimeout(h.t);
 h.f.delay.value=Math.min(5,Math.round((Date.now()-h.a)/1000));
-if(!h.old&&rv()===h.r&&h.f.delay.value==5)return h.f.go=1,h.f.requestSubmit(h.b);
+if(!h.old&&rv()===h.r&&h.f.delay.value==5){
+if(h.b.value=='text')h.f.text.value=h.d.get('text');
+return h.f.go=1,h.f.requestSubmit(h.b);
+}
+h.d.set('delay',h.f.delay.value);
 for(const i of[0,1])try{
-const doc=await page(h.f.action,{method:'POST',body:new FormData(h.f,h.b),keepalive:true}),t=doc&&$('#toast [data-refused]',doc);
+const doc=await page(h.f.action,{method:'POST',body:h.d,keepalive:true}),t=doc&&$('#toast [data-refused]',doc);
 if(t)toast(t.innerHTML),F();
 if(t||!doc)return;throw 0;
 }catch(e){}
@@ -62,7 +66,7 @@ d.addEventListener('submit',e=>{
 const b=e.submitter,f=e.target,r=rv();
 if(f.go||b?.name!='answer')return;
 e.preventDefault();if(B||r.dataset.pick)return;B=1;undo=0;
-const h={f,b,r,a:Date.now(),s:Math.round((Date.now()-S)/1000)},sk=$('#skip',r).href;
+const h={f,b,r,d:new FormData(f,b),a:Date.now(),s:Math.round((Date.now()-S)/1000)},sk=$('#skip',r).href;
 r.dataset.pick=b.value;H.push(h);h.t=setTimeout(()=>E(h),W);
 const nx=page(url(sk)).catch(()=>null);
 toast(b.dataset.t,()=>H.at(-1)==h&&(H.pop(),clearTimeout(h.t),back(r,h.old)));

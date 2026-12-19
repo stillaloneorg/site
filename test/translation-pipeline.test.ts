@@ -1550,6 +1550,7 @@ it("A refused written answer keeps the typed text", async () => {
   const html = await response.text();
   expect(hidden(html, "flag")).toBe(flags[0]);
   expect(html).toMatch(/<input[^>]*id="write-english"[^>]*checked/);
+  expect(html).toContain('<label for="write-english" class="btn btn-quiet btn-sm">Cancel</label>');
   let value = "";
   await new HTMLRewriter().on('textarea', { text(chunk) { value += chunk.text; } }).transform(new Response(html)).text();
   expect(value.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&amp;", "&")).toBe(typed);
@@ -1612,7 +1613,7 @@ it("uses ordered word matches rather than word membership and preserves whitespa
   expect(html).toContain('<p class="t">one\t <u>two</u>\nthree</p>');
 });
 
-it("renders read-only cards, outline answers and a checkbox editor with reset Cancel", async () => {
+it("renders read-only cards, outline answers and a checkbox editor with a Cancel label", async () => {
   await flaggedRound();
   const { html } = await flagOffer((await flagReviewer("flag_controls")).browser);
   for (const [value, label] of [["a", "Translation A"], ["b", "Translation B"], ["arbiter", "The arbiter&#39;s English"]]) {
@@ -1622,7 +1623,7 @@ it("renders read-only cards, outline answers and a checkbox editor with reset Ca
   expect(html).toContain('<label class="qb" for="write-english">Write it</label>');
   expect(html).toContain('<div class="edit write"><label for="text">Write English</label>');
   expect(html).toContain('<textarea name="text" id="text" rows="3">Papel cobre English</textarea>');
-  expect(html).toContain('<button class="btn btn-quiet btn-sm" type="reset">Cancel</button>');
+  expect(html).toContain('<label for="write-english" class="btn btn-quiet btn-sm">Cancel</label>');
   expect(html).toContain('name="answer" value="text">Record English</button>');
   const skip = new URL(html.match(/href="([^"]*)">Skip<\/a>/)![1].replaceAll("&amp;", "&"), origin);
   expect(skip.searchParams.get("skipped")).toBe("1");

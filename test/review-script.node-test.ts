@@ -550,19 +550,22 @@ function settling(name: string, body: string) {
     <div id="rv" data-u="?sitting=1" data-undone="Undone. The line is back." data-lost="That answer was not recorded.">
     <b id="s-n" data-f="n">${count}</b>
     <div class="split" data-line="20" data-count="40" style="--f:.4875;--count:40">
-      <div class="paper"><img src="${fullScan}#page" style="width:300px;height:600px"><i class="est-mk"></i></div>
-      <div class="rcol"><div id="scan" class="band-v"><img src="${fullScan}#page" data-full="${fullScan}" style="height:1200px"></div>
+      <div class="lbox"><div class="paper"><img src="${fullScan}#page" style="width:300px;height:600px"><i class="est-mk"></i></div></div>
+      <div class="rcol"><figure class="loupe"><div class="glass"><div id="scan" class="band-v"><img src="${fullScan}#page" data-full="${fullScan}" style="height:1200px"></div></div></figure>
       <span id="offset">at the estimate</span><button id="down" data-mv="1" aria-keyshortcuts="ArrowDown"></button>
       <button id="zoom" aria-keyshortcuts="Z"></button>
       <form id="decide" action="/review/line"><input name="line" value="L${n}"><input name="delay" value="0">
       <input name="decision" value="D${n}aaaaaaaaaaaaaaaaaaaa">
       <button class="reading" name="answer" value="a" aria-keyshortcuts="1" data-t="Settled">A</button>
-      <button class="reading" name="answer" value="b" aria-keyshortcuts="2" data-t="Settled">B</button></form>
+      <button class="reading" name="answer" value="b" aria-keyshortcuts="2" data-t="Settled">B</button>
+      <input type="checkbox" id="neither" aria-keyshortcuts="N">
+      <textarea id="text" name="text">reading A</textarea>
+      <button name="answer" value="text" data-t="Recorded">Save this line</button></form>
       <a id="skip" href="?skip=L${n}" aria-keyshortcuts="S" data-t="Skipped. The line goes to someone else.">Skip</a>
       <a id="find" href="?skip=L${n}" aria-keyshortcuts="F" data-t="Sent back. It never counts against you.">Send back</a>
     </div></div></div><div id="toast"></div></body></html>`;
   const line = page(1, 12);
-  browserScenario(name, body, line, v6Script, { line, next: page(2, 13), next3: page(3, 14), skipnext: page(2, 12),
+  browserScenario(name, body, line, v6Script, { line, layout: line, next: page(2, 13), next3: page(3, 14), skipnext: page(2, 12),
     refused: line.replace('<div id="toast">', '<div id="toast"><span data-refused>Someone settled this line first.</span>') });
 }
 
@@ -579,6 +582,20 @@ test("The outline moves and the zoom follows the chosen line", () => settling("m
   T.ok('crop centered on 22', q('#scan.zoomed') && Math.abs(img.top + img.height * 21.5 / 40 - band.top - band.height / 2) < 1);
   T.ok('both readings visible', [...document.querySelectorAll('.reading')].every(e => e.offsetHeight));
   key('Escape'); T.ok('escape closes zoom', !q('#scan.zoomed'));`));
+
+for (const [path, response, sent] of [
+  ["the next line loads", "P.next", "T.posts.map(p => p.body)"],
+  ["native fallback", "'FAIL'", "T.submits"],
+]) {
+  test("Escape keeps the submitted correction before " + path, () => settling("held correction", `
+    T.next.push(${response});
+    key('n'); const t = q('#text'); t.value = 'my correction';
+    key('Enter', t, { ctrlKey: true }); key('Escape', t);
+    await T.tick(5000);
+    const sent = ${sent};
+    T.ok('Typed text posted once', sent.length === 1 && sent[0].answer === 'text'
+      && sent[0].text === 'my correction' && sent[0].delay === '5');`));
+}
 
 test("Undo or closing the tab during the browser wait sends no POST", () => {
   settling("Undo or closing the tab", `
@@ -679,6 +696,13 @@ test("Disputes blocks page shortcuts and Settle restores them", () => {
 const layoutFrame = `const f = document.createElement('iframe'); f.style.cssText = 'width:390px;height:900px;border:0';
   const loaded = new Promise(resolve => f.onload = resolve); f.srcdoc = P.layout; document.body.append(f); await loaded;
   const doc = f.contentDocument, win = f.contentWindow, el = s => doc.querySelector(s), box = s => el(s).getBoundingClientRect();`;
+
+test("The 390 px loupe holds an 80 px page above the outlined line", () => {
+  settling("mobile page", layoutFrame + `
+    const page = box('.paper img'), band = box('#scan');
+    T.ok('Page in top right', page.width === 80 && page.top === band.top + 10 && page.right === band.right - 10);
+    T.ok('Line unobstructed', page.bottom < band.top + band.height / 2 - 15);`);
+});
 
 test("Empty-state buttons wrap inside the card at 390 px and keep one-line height", () => {
   browserScenario("Empty-state wrapping", layoutFrame + `

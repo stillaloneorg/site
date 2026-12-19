@@ -306,19 +306,20 @@ html:not(.js) :is(.band-ctl,.ins,.lbox-foot),.js .no-script,.pline .lb{display:n
   .reading kbd,.qb kbd,.reading .ok,.zb kbd{display:none!important}
   .reading .tx{font-size:15px}
   .lbox{height:auto;padding:12px;gap:10px}
-  .lbox:has(.paper){padding:6px;display:flex;order:2;justify-content:center}
-  .lbox-foot{display:none}
-  .lbox:has(.paper) .lbox-cap{max-width:none}
+  .split:has(.paper){display:grid;grid-template-columns:minmax(0,1fr)}
+  .split:has(.paper)>*{grid-area:1/1}
+  .lbox:has(.paper){place-self:start end;margin:10px;z-index:2;padding:0;border:0;border-radius:3px;box-shadow:0 0 0 1px var(--paper-edge),0 10px 20px -8px var(--shadow-2)}
+  .lbox-foot,.lbox:has(.paper) .lbox-cap{display:none}
   .lbox-cap,.lbox-foot{position:static}
-  .paper img{max-width:34vw;max-height:110px}
+  .paper img{max-width:80px;max-height:114px}
   .qb-find{margin-top:0}
   .toast{bottom:88px;width:max-content}
   .state-card,.science-page,#flags .orig{min-height:0;padding:16px}
   .flagq{gap:10px;padding:12px}
   .qt h1{font-size:18px}
   .orig-b{padding:0}
-  .band-v{height:128px}
-  .glass .band-v.zoomed,.glass .target:target~.band-v{height:158px}
+  .band-v{height:280px}
+  .glass .band-v.zoomed,.glass .target:target~.band-v{height:312px}
   .split:has(#decide,#skip){padding-bottom:84px}
 }
 @media(min-width:821px) and (max-width:1380px){

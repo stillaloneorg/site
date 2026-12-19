@@ -200,8 +200,15 @@ describe("row 27: removal rule and scan reports", () => {
       expect(response.status).toBe(200);
       return response.text();
     }
+    const script = '<script defer="" src="/assets/removals/v1/report.js"></script>';
+    function copyScript(html: string) {
+      const [head, body] = html.split("</head>");
+      expect(head).toContain(script);
+      expect(body).not.toContain(script);
+    }
     function absent(html: string) {
-      for (const word of ["Report a problem with this scan", "Report a scan problem", "/assets/removals/"])
+      copyScript(html);
+      for (const word of ["Report a problem with this scan", "Report a scan problem", "/assets/removals/v2/removals.css"])
         expect(html).not.toContain(word);
     }
     const shown = await review();
@@ -212,7 +219,7 @@ describe("row 27: removal rule and scan reports", () => {
     expect(shown).toContain("&amp;body=" + encodeURIComponent(fixture.reference));
     expect(shown).not.toContain("paper-kites/paper-kites/");
     expect(shown).toContain('href="/assets/removals/v2/removals.css"');
-    expect(shown).toContain('<script defer="" src="/assets/removals/v1/report.js"></script>');
+    copyScript(shown);
     expect(await review("/review")).toMatch(/id="help"[^>]*>[\s\S]*?popovertarget="scan-report"/);
     absent(await review("/review/line?collection=paper-kites", false));
     await db.prepare("UPDATE units SET scan_use = 'holder_link', holder_url = 'https://holder.example.org/scan' WHERE id = ?")

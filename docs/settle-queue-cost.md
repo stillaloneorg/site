@@ -99,13 +99,13 @@ Plan: `SCAN p`, `SEARCH l USING INDEX lines_people_collection (collection=?)`, `
 
 `/review` and `/review/line` share the offer. The four counts in the queue menu come from the minute totals. The line no longer reads a ranking or the collection rail. The end screen selects `control` in the sitting query and counts the three answer kinds over the same valid decisions it uses for points.
 
-Measured locally with the Workers test fixtures, `wc -c` and `gzip -9`. The HTML sizes exclude scans. The pane and band share the page-copy URL. Where available, the full-size copy loads on the first explicit zoom.
+Measured locally with the Workers test fixtures, `wc -c` and `gzip -9`. The HTML sizes exclude scans. The pane and band share the page-copy URL. On phones the pane sits inside the loupe. The report copy script loads with the frame so it also handles scans shown after a line change. Where available, the full-size copy loads on the first explicit zoom.
 
 | Response | Bytes | Gzip bytes |
 | --- | ---: | ---: |
-| Signed-in line, 23 lines on page 7 of 14 | 16,733 | 4,733 |
-| Same line signed out | 11,775 | 3,574 |
-| Empty, including the Solar images drawing | 21,049 | 5,706 |
-| End, one reading chosen | 8,357 | 2,759 |
-| `review/v6/review.css` | 25,302 | 6,253 |
-| `review/v6/review.js` | 5,237 | 2,464 |
+| Signed-in line, 23 lines on page 7 of 14 | 16,733 | 4,736 |
+| Same line signed out | 11,802 | 3,578 |
+| Empty, including the Solar images drawing | 21,111 | 5,720 |
+| End, one reading chosen | 8,419 | 2,773 |
+| `review/v6/review.css` | 25,489 | 6,296 |
+| `review/v6/review.js` | 5,330 | 2,505 |

@@ -157,7 +157,7 @@ function flagContent(offer: Offer, lang: string, skip: string[], editor?: { text
       </div>
       <div class="edit write"><label for="text">Write English</label>
         <textarea name="text" id="text" rows={3}>{editor?.text ?? offer.arbiter.text}</textarea>
-        <div class="edit-row"><span class="sp" /><button class="btn btn-quiet btn-sm" type="reset">Cancel</button>
+        <div class="edit-row"><span class="sp" /><label for="write-english" class="btn btn-quiet btn-sm">Cancel</label>
           <button class="btn btn-primary btn-sm" type="submit" name="answer" value="text">Record English</button></div>
       </div>
     </form></div></div>

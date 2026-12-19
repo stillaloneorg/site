@@ -121,7 +121,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Private seed export and Fred's hold (SQL builder) | `src/desk/pool.ts` |
 | Seed, verify, hold, release and report commands and their smoke test | `scripts/pool.ts`, `scripts/pool-test.ts` (run `node --test scripts/pool-test.ts`) |
 | Seed and hold tests | `test/hidden-tests.test.ts` |
-| Settling screen, shared Review frame, routes and scan access | `src/desk/review.tsx` |
+| Settling screen, shared Review frame, routes and scan access | `src/desk/review.tsx` (only Lines shows the sitting count and Pause) |
 | Line choice, eligibility, sitting timing and the settled original | `src/desk/settle.ts` (`settledText` lives in each rule's file and `rules.ts` picks it by the page's rule, so the Node seed can import it) |
 | Review decision: typed text, guards, named refusals | `decideLine` in `src/desk/reading.ts` |
 | Settle queue schema | `migrations/0008_settle_queue.sql` |

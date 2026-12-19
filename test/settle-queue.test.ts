@@ -3,7 +3,7 @@ import { hash, now, randomId } from "../src/accounts/session";
 import { agreedText, compare, type Choice, type Item } from "../src/desk/compare";
 import { decideLine, recordReading } from "../src/desk/reading";
 import { finishedDocuments, nextLine, openProjects, personLines, publicLine, publicScanObject, scanObject,
-  settledDocument, settledPage, settledText, sitting, unreadPages, type Closed } from "../src/desk/settle";
+  settledDocument, settledPage, settledText, sitting, type Closed } from "../src/desk/settle";
 import { app } from "../src/index";
 import { clearKept } from "../src/rankings/board";
 import { translationFixtures } from "./translation-fixtures";
@@ -1115,7 +1115,7 @@ it("Early held answers record three seconds of delay and reject out-of-range del
   clock.mockReturnValue((t + 12) * 1000);
   const { event } = await settled(reviewer, fields, "a", { delay: "3" });
   expect(event.detail).toMatchObject({ seconds: 12, delay: 3, served_at: t, sitting: t });
-  expect(await sitting(db, reviewer.person, t)).toEqual({ median: 9, count: 1, points: 10, seconds: [9], controls: ["a"] });
+  expect(await sitting(db, reviewer.person, t)).toEqual({ count: 1, points: 10, controls: ["a"] });
 });
 
 it("Skipped, undone and repeated decisions do not enter the session count", async () => {
@@ -1423,38 +1423,15 @@ describe("Review reads", () => {
     expect(results.filter(row => /^(SCAN|SEARCH) pending\b/.test(row.detail))).toHaveLength(2);
   });
 
-  it("Unread pages count publishable first and second reads in open collections", async () => {
-    await desk();
-    await addPage(1, [one[0], null], 0);
-    await addPage(2, [one[0], null], 0);
-    await addPage(3, [one[0], null], 0);
-    await addPage(4, [one[0], null], 0);
-    await addPage(5, one, 1);
-    await db.exec(`UPDATE units SET state = 'not_started', reading_a = NULL WHERE holder_page IN (1, 3, 4)`);
-    await db.exec("UPDATE units SET text_use = 'held' WHERE holder_page = 3");
-    await db.exec("UPDATE units SET scan_use = 'none' WHERE holder_page = 4");
-    const prepared = vi.spyOn(db, "prepare");
-    expect(await unreadPages(db, collection)).toBe(2);
-    const sql = prepared.mock.calls[0][0];
-    const { results } = await db.prepare("EXPLAIN QUERY PLAN " + sql).bind(collection).all<{ detail: string }>();
-    const plan = results.map(row => row.detail).join("\n");
-    expect(plan).toMatch(/SEARCH u USING INDEX units_first_read \(collection=\?\)/);
-    expect(plan).toMatch(/SEARCH u USING INDEX units_second_pair \(collection=\?\)/);
-    expect(await unreadPages(db, "missing-collection")).toBe(0);
-    await db.prepare("UPDATE projects SET state = 'paused' WHERE id = ?").bind(collection).run();
-    expect(await unreadPages(db, collection)).toBe(0);
-  });
-
-  it("Sitting seconds stay in decision order while the median uses a sorted copy", async () => {
+  it("Sitting totals and controls exclude decisions served before the sitting", async () => {
     const { reviewer } = await desk();
     const sheet = await addPage(1, three, 3);
-    // Equal event times also pin the id tie-break, independently of the seconds.
-    for (const [i, seconds] of [30, 2, 9].entries()) {
+    for (const [i, served_at] of [120, 99, 141].entries()) {
+      const answer = i === 0 ? "a" : "b";
       await decideLine(db, { line: sheet.lines[i].id, decision: "ordered-time-" + i, person: reviewer.person,
-        answer: "a", at: 150, review: { control: "a", scan: sheet.sha, sitting: 100,
-          served_at: 150 - seconds, delay: 0 } });
+        answer, at: 150, review: { control: answer, scan: sheet.sha, sitting: 100, served_at, delay: 0 } });
     }
-    expect(await sitting(db, reviewer.person, 100)).toEqual({ median: 9, count: 3, points: 30, seconds: [30, 2, 9], controls: ["a", "a", "a"] });
+    expect(await sitting(db, reviewer.person, 100)).toEqual({ count: 2, points: 20, controls: ["a", "b"] });
   });
 
   it("Finished documents belong to the person's sitting and finished no earlier than its start", async () => {
@@ -1601,6 +1578,13 @@ async function timed(person: string, line: string, sha: string, start: number, s
 function figure(html: string, name: string) {
   return visible(html.match(new RegExp('data-f="' + name + '"[^>]*>([\\s\\S]*?)<\\/[^>]+>'))?.[1] ?? "");
 }
+
+it.each(["/review/flags", "/review/disputes", "/review/science"])("No sitting counter or Pause on %s", async path => {
+  const { reviewer } = await desk();
+  const html = await htmlAt(reviewer.browser, path);
+  expect(html).toContain('class="fb"');
+  expect(html).not.toMatch(/id="s-n"|id="pause"|href="\/review\/done/);
+});
 
 it("The bare screen on a line", async () => {
   const { reviewer } = await desk(), sheet = await addPage(1, three, 3);

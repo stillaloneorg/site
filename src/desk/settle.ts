@@ -65,22 +65,6 @@ export async function personLines(db: D1Database, person: string, collection: st
   return { own: results.reduce((sum, row) => sum + row.own, 0), by: Object.fromEntries(results.map(row => [row.id, row.n])) };
 }
 
-export async function unreadPages(db: D1Database, collection: string): Promise<number> {
-  // UNION ALL streams both seeks through one LIMIT, including the overflow sentinel.
-  // units_second_pair also visits excluded pages: its partial predicate is only read_once.
-  return (await db.prepare(`SELECT count(*) AS n FROM (
-      SELECT 1 FROM projects p CROSS JOIN units u INDEXED BY units_first_read ON u.collection = p.id
-      WHERE p.id = ?1 AND p.kind = 'collection' AND p.state = 'open'
-        AND u.state = 'not_started' AND u.text_use = 'publish' AND u.scan_use <> 'none'
-      UNION ALL
-      SELECT 1 FROM projects p CROSS JOIN units u INDEXED BY units_second_pair ON u.collection = p.id
-      WHERE p.id = ?1 AND p.kind = 'collection' AND p.state = 'open'
-        AND u.state = 'read_once' AND u.text_use = 'publish' AND u.scan_use <> 'none'
-      LIMIT 1001
-    )`)
-    .bind(collection).first<number>("n"))!;
-}
-
 // Work in code points so neither the marks nor the shared hint split a letter's surrogate pair.
 export function difference(left: string, right: string) {
   const a = Array.from(left), b = Array.from(right);
@@ -337,7 +321,7 @@ export async function settledDocument(db: D1Database, scans: R2Bucket, document:
   return pages;
 }
 
-export async function sitting(db: D1Database, person: string, sitting: number): Promise<{ median: number | null; count: number; points: number; controls: string[]; seconds: number[] }> {
+export async function sitting(db: D1Database, person: string, sitting: number): Promise<{ count: number; points: number; controls: string[] }> {
   const { results } = await db.prepare(`SELECT CASE WHEN (e.detail ->> '$.served_at') BETWEEN ?2 AND e.at
       THEN (e.detail ->> '$.seconds') - (e.detail ->> '$.delay') END AS seconds, e.detail ->> '$.control' AS control, coalesce(l.points, 0) AS points
     FROM events e INDEXED BY events_decision_person
@@ -345,12 +329,7 @@ export async function sitting(db: D1Database, person: string, sitting: number): 
     WHERE e.person = ?1 AND e.at >= ?2 AND e.kind = 'decision' AND e.detail ->> '$.sitting' = ?2
     ORDER BY e.at, e.id`).bind(person, sitting).all<{ seconds: number | null; control: string; points: number }>();
   const valid = results.filter(row => row.seconds !== null && row.seconds >= 0 && row.seconds <= 3600);
-  const times = valid.map(row => row.seconds!);
-  const sorted = [...times].sort((a, b) => a - b);
-  const count = times.length;
-  const middle = (count - 1) / 2;
-  const median = count ? Number(((sorted[Math.floor(middle)] + sorted[Math.ceil(middle)]) / 2).toFixed(1)) : null;
-  return { median, count, seconds: times, controls: valid.map(row => row.control), points: valid.reduce((sum, row) => sum + row.points, 0) };
+  return { count: valid.length, controls: valid.map(row => row.control), points: valid.reduce((sum, row) => sum + row.points, 0) };
 }
 
 export async function finishedDocuments(db: D1Database, person: string, sitting: number): Promise<string[]> {
