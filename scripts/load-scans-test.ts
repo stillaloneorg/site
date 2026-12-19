@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { parse, stringify } from "yaml";
 import { effectivePage, validatePageList } from "../src/registry/validate.ts";
 import { editDatabase, file, fixture, holdHeads, fixturePdf, header, jpeg, listPath, objectPrefix, pageList, ready,
-  inlineMask, readyDatabase, renderPdf, root, sha256, stencilPdf, white, type Fixture, type Result, type Row } from "./load-scans-fixtures.ts";
+  inlineMask, readyDatabase, renderPdf, root, sha256, stencilPdf, tiny, white, type Fixture, type Result, type Row } from "./load-scans-fixtures.ts";
 import { visibleDrawing } from "./load-scans.ts";
 
 test("A production apply with a shown page asks for the production credential only", async t => {
@@ -1242,6 +1242,30 @@ test("--render leaves an extractable page extracted and counts rendered pages pe
   assert.deepEqual(f.objects.get(f.key("mixed", 1))!.body, jpeg);
   assert.deepEqual(pngSize(f.objects.get(f.key("mixed", 2))!.body), [300, 600]);
   assert.equal(f.objects.has(f.key("mixed", 4)), false, "a held page is neither rendered nor uploaded");
+});
+
+test("--render reports tiny stencils as the reason even when the page has no other image, a JPEG 2000 or JBIG2 one, or two", async t => {
+  const f = await fixture(t);
+  const kinds = ["none", "jpx", "jbig2", "multiple"] as const;
+  for (const kind of kinds) writeFileSync(join(f.dir, kind + ".pdf"), renderPdf(kind, tiny));
+  execFileSync("pdfunite", [...kinds, "combined"].map(name => join(f.dir, name + ".pdf")));
+  const row = { file: "combined", source: join(f.dir, "combined.pdf"), pages: kinds.length };
+  const result = await f.batch([row], ["--render", "150", "--apply"]);
+  ok(result);
+  line(result, `rendered combined pages=4 multiple-images=0 jpx-jbig2=0 no-image=0 tiny-stencil=4 dpi=150 pdftoppm=${poppler}`);
+  const yaml = readFileSync(join(f.checkout, f.path("combined")), "utf8");
+  for (const page of [1, 2, 3, 4]) {
+    assert.match(yaml, new RegExp(`- page: ${page} # rendered by pdftoppm \\S+ at 150 dpi: tiny stencils of at most 16 samples$`, "m"));
+  }
+});
+
+test("--render still refuses tiny stencils over an image that does not cover its page", async t => {
+  const f = await fixture(t);
+  const pdf = stencilPdf("q 72 0 0 144 0 0 cm /J Do Q " + tiny);
+  for (const flags of [[], ["--render", "300"]]) {
+    refused(f, await f.batch([{ file: "small", source: f.source("small.pdf", pdf), pages: 1 }], flags), "small",
+      /^row 1 \(small\): page 1: image does not cover its page within 3%\n$/);
+  }
 });
 
 test("--render still refuses a page with one stencil of more than 16 samples beside tiny ones", async t => {

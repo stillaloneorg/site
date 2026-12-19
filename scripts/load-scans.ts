@@ -256,7 +256,8 @@ type Stencil = { width: number; height: number; fill: boolean; render: string[] 
 // With --render, a page refused for one of these reasons is stored as the whole page rendered (decision 419).
 type Reason = "multiple-images" | "jpx-jbig2" | "no-image" | "tiny-stencil";
 const reasons: Reason[] = ["multiple-images", "jpx-jbig2", "no-image", "tiny-stencil"];
-// The largest stencil --render draws over a page's image: 16 samples hold no legible mark, and FAA's and DIA's are at most that.
+// The largest stencil --render draws over a page's image: FAA's and DIA's are at most 16 samples, and the whole-page
+// render keeps whatever mark they paint.
 const tinyStencil = 16;
 type PageScan = { name: string } | Stencil | { reason: Reason; note: string };
 // Poppler's version, read once, goes into the dry run's report, each rendered page's list comment and a refusal.
@@ -289,7 +290,9 @@ function inspectPage(page: number, rows: string[][], size: [number, number] | un
   const stencils = rows.filter(columns => columns[2] === "stencil");
   const tiny = render && stencils.length > 0 && stencils.every(columns => Number(columns[3]) * Number(columns[4]) <= tinyStencil);
   const renderable = render && (!stencils.length || tiny);
-  const refuse = (reason: Reason, note: string, message: string): PageScan => renderable ? { reason, note } : fail(message);
+  // A rendered page's one reason: tiny stencils set aside come first, whatever else the page would be refused for.
+  const refuse = (reason: Reason, note: string, message: string): PageScan => !renderable ? fail(message)
+    : tiny ? { reason: "tiny-stencil", note: `tiny stencils of at most ${tinyStencil} samples` } : { reason, note };
   // Extent in points along the image's own axes; a quarter turn shows as the swapped pairing.
   const extent = (columns: string[]) => [Number(columns[3]) / Number(columns.at(-4)) * 72, Number(columns[4]) / Number(columns.at(-3)) * 72];
   const covers = ([across, down]: number[], [width, height]: number[]) => Math.abs(across - width) <= .03 * width && Math.abs(down - height) <= .03 * height;
@@ -321,7 +324,7 @@ function inspectPage(page: number, rows: string[][], size: [number, number] | un
   }
   if (!image) return refuse("no-image", "no embedded image", `page ${page}: missing embedded image`);
   // Extracting the image alone would drop what the tiny stencils paint over it, so the page is drawn whole.
-  if (tiny) return { reason: "tiny-stencil", note: `tiny stencils of at most ${tinyStencil} samples` };
+  if (tiny) return refuse("tiny-stencil", "", "");
   return { name: image.name };
 }
 function visibleDrawing(svg: string, stencil?: Stencil) {

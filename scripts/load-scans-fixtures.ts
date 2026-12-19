@@ -86,7 +86,8 @@ export function stencilPdf(content: string, { box = [144, 288], rotate = 0, mask
 export const inlineMask = (width: number, height: number, matrix: string) =>
   `q ${matrix} cm BI /IM true /W ${width} /H ${height} /BPC 1 ID ${"\x00".repeat(Math.ceil(width / 8) * height)} EI Q `;
 // The pages `--render` takes: two images, a JPEG 2000 or a JBIG2 image, no image (born-digital drawing), or the JPEG
-// under tiny inline stencils (a 1×1 box and a 4×4 square, as on FAA's and DIA's pages), on 144 x 288 pt.
+// under tiny inline stencils (a 1×1 box and a 4×4 square, as on FAA's and DIA's pages), on 144 x 288 pt. `extra` is
+// drawn after the page's own content, so `tiny` adds those stencils to another kind.
 // The JBIG2 stream is a page information segment and an all-white MMR generic region, the stencil's G4 rows.
 function jbig2() {
   const segment = (number: number, type: number, data: Buffer) => {
@@ -101,15 +102,16 @@ function jbig2() {
   for (let i = 0; i < bits.length; i++) if (bits[i] === "1") g4[i >> 3] |= 128 >> (i & 7);
   return Buffer.concat([segment(0, 48, page), segment(1, 39, Buffer.concat([region, g4]))]);
 }
-export function renderPdf(kind: "multiple" | "jpx" | "jbig2" | "none" | "tiny") {
-  if (kind === "tiny") return stencilPdf("q 144 0 0 288 0 0 cm /J Do Q 0 g " + inlineMask(1, 1, "40 0 0 10 20 30") + inlineMask(4, 4, "40 0 0 40 60 120"));
-  if (kind === "multiple") return stencilPdf("q 144 0 0 288 0 0 cm /J Do Q " + white("72 0 0 72 36 108"));
-  if (kind === "none") return stencilPdf("0 g 10 10 50 50 re f 2 w 0 0 m 144 288 l S");
+export const tiny = "0 g " + inlineMask(1, 1, "40 0 0 10 20 30") + inlineMask(4, 4, "40 0 0 40 60 120");
+export function renderPdf(kind: "multiple" | "jpx" | "jbig2" | "none" | "tiny", extra = "") {
+  if (kind === "tiny") return stencilPdf("q 144 0 0 288 0 0 cm /J Do Q " + tiny + extra);
+  if (kind === "multiple") return stencilPdf("q 144 0 0 288 0 0 cm /J Do Q " + white("72 0 0 72 36 108") + extra);
+  if (kind === "none") return stencilPdf("0 g 10 10 50 50 re f 2 w 0 0 m 144 288 l S " + extra);
   const image = kind === "jpx" ? stream("/Type /XObject /Subtype /Image /Width 16 /Height 12 /Filter /JPXDecode", grayJp2)
     : stream("/Type /XObject /Subtype /Image /Width 16 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /JBIG2Decode", jbig2());
   return pdfFile(["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 144 288] /Contents 4 0 R /Resources << /XObject << /X 5 0 R >> >> >>",
-    stream("", Buffer.from("q 144 0 0 288 0 0 cm /X Do Q")), image]);
+    stream("", Buffer.from("q 144 0 0 288 0 0 cm /X Do Q " + extra, "latin1")), image]);
 }
 
 export type Stored = { body: Buffer; hash: string; contentType: string; holderHash?: string };
