@@ -86,8 +86,9 @@ const placements: Record<string, Record<ArtPlacement, number>> = {
     "mini": 13
   }
 };
-// One card for each distinct drawing, before the registry aliases below.
+// One card and tile for each distinct drawing, before the registry aliases below.
 export const coverSprite = "/assets/progress/art/v1/covers.svg";
+export const tileSprite = "/assets/archive/art/v1/tiles.svg";
 export const coverIds = Object.keys(placements);
 
 // Production's ids reuse the drawings made for staging's ids.
@@ -185,12 +186,15 @@ export function homePictures() {
 export function Art({ id, placement, sprite, external = false }: { id: string; placement: ArtPlacement; sprite?: string; external?: boolean }) {
   const art = picture(id, placement);
   if (!art) return <svg viewBox="0 0 280 204" class="art" aria-hidden="true" focusable="false">
-    <rect width="280" height="204" fill="var(--pic-bg)" />
-    {raw(shelf[0].replace("<svg ", '<svg x="120" y="82" width="40" height="40" '))}
+    {external && placement === "tile" ? <use href={tileSprite + "#art-tile-fallback"} /> : <>
+      <rect width="280" height="204" fill="var(--pic-bg)" />
+      {raw(shelf[0].replace("<svg ", '<svg x="120" y="82" width="40" height="40" '))}
+    </>}
   </svg>;
-  const cover = external && placement === "card" && coverIds.find(key => placements[key] === placements[id]);
+  const file = external && (placement === "card" ? coverSprite : placement === "tile" ? tileSprite : "");
+  const original = file && coverIds.find(key => placements[key] === placements[id]);
   return <svg viewBox={art.viewBox} class={`art art-${placement}`} preserveAspectRatio={placement === "ticket" ? "xMidYMid meet" : "xMidYMid slice"} aria-hidden="true" focusable="false">
-    <use href={sprite ? `${sprite}#picture-${placements[id][placement]}` : cover ? `${coverSprite}#${symbolId(cover, placement)}` : `#${symbolId(id, placement)}`} />
+    <use href={sprite ? `${sprite}#picture-${placements[id][placement]}` : `${file || ""}#${symbolId(original || id, placement)}`} />
   </svg>;
 }
 

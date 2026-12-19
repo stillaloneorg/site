@@ -12,6 +12,10 @@ import { publishTotals, readTotals } from "../src/desk/totals";
 import { catalogue, kindLabels } from "../src/archive/catalogue";
 import { descriptionColumns, readDescription } from "../src/archive/descriptions";
 import projects from "../src/archive/projects.json";
+import { illustrations } from "../src/archive/art";
+import { coverIds, tileSprite } from "../src/home/art";
+import { buildArchiveSprite } from "../src/home/cover-sprite";
+import tiles from "../public/assets/archive/art/v1/tiles.svg?raw";
 import { crashTestDummy, db, fooFighter, page, rows, thirdChecked } from "./desk-fixtures";
 import { FakeArchive } from "./archive-github-fake";
 import { registryEnv } from "./registry-github-fake";
@@ -517,6 +521,19 @@ describe("migration 0014", () => {
   });
 });
 
+it("Archive tiles match the generator and resolve their styles, filters and text paths locally", () => {
+  expect(tiles).toBe(buildArchiveSprite());
+  const ids = [...tiles.matchAll(/ id="([^"]+)"/g)].map(match => match[1]);
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(tiles.match(/<symbol id="art-tile-/g)).toHaveLength(coverIds.length + 1);
+  for (const id of [...coverIds, "fallback"]) expect(ids).toContain("art-tile-" + id);
+  for (const key of Object.keys(illustrations)) expect(ids).toContain("ca-" + key);
+  expect(tiles.match(/id="art-def-grain"/g)).toHaveLength(1);
+  for (const [, ref] of tiles.matchAll(/(?:url\(#|href="#)([^")]+)/g)) expect(ids).toContain(ref);
+  for (const [, name] of tiles.matchAll(/ class="([^"]+)"/g)) expect(tiles).toContain("." + name + "{");
+  expect(tiles).not.toMatch(/#[\da-f]{3,8}\b|<feFlood|@import|href="(?!#)/i);
+});
+
 it("The committed catalogue totals match its 56 countries and project mappings resolve", () => {
   expect(catalogue.meta.countries).toBe(56);
   expect(Object.keys(catalogue.countries)).toHaveLength(56);
@@ -976,7 +993,7 @@ describe("Archive Browse and results", () => {
     const html = await request(), cards = results(html);
     expect(html).toContain('id="filters"');
     expect(text(html)).toContain("Brazil");
-    expect(html).toContain('id="ca-us"');
+    expect(html).toContain(`href="${tileSprite}#ca-us"`);
     expect(text(cards)).toContain("Being read");
     expect(text(cards)).toContain("0 of 12 pages published");
     expect(html).toContain("/assets/archive/v5/archive.css");
@@ -991,7 +1008,7 @@ describe("Archive Browse and results", () => {
     expect(filters.match(/0 of 12 pages published/g)).toHaveLength(3);
   });
 
-  it("Bounds launch HTML with one and five open collections and shares the drawing filters", async () => {
+  it("Bounds launch HTML with one, five, six and eight open collections", async () => {
     await db.prepare("UPDATE projects SET state='draft' WHERE id='br-an'").run();
     const projects = [
       ["us-bluebook", "Project Blue Book", "US National Archives", "en", 128730],
@@ -999,21 +1016,32 @@ describe("Archive Browse and results", () => {
       ["us-fbi-vault", "UFO (FBI Records, The Vault)", "Federal Bureau of Investigation", "en", 1616],
       ["us-pursue", "PURSUE Releases 01–08", "US Department of War", "en", 12856],
       ["us-rg615", "UAP Records Collection, RG 615", "US National Archives", "en", 9369],
+      ["dk-forsvaret", "Flyvevåbnets UFO-arkiv", "Forsvaret", "da", 308],
+      ["br-an", "Fundo OVNI", "Arquivo Nacional", "pt", 10000],
+      ["uk-tna", "MoD files", "The National Archives", "en", 12000],
     ] as const;
-    for (const [id, title, holder, language, pages_known] of projects) {
-      await project(id);
-      await db.prepare("UPDATE projects SET data = ? WHERE id = ?").bind(JSON.stringify({ title, holder, language }), id).run();
+    for (const [index, [id, title, holder, language, pages_known]] of projects.entries()) {
+      if (id !== "br-an") await project(id);
+      await db.prepare("UPDATE projects SET state='open', data = ? WHERE id = ?").bind(JSON.stringify({ title, holder, language }), id).run();
       await db.prepare("INSERT INTO collection_totals (collection, as_of, data) VALUES (?, ?, ?)")
         .bind(id, at, JSON.stringify({ pages_known, pages_finished: 0, pages_scan_shown: id === "us-pursue" ? 0 : 1 })).run();
-      if (id !== "us-bluebook" && id !== "us-rg615") continue;
+      const count = index + 1;
+      if (![1, 5, 6, 8].includes(count)) continue;
       const html = await request();
-      expect(html.match(/class="ocard"/g)).toHaveLength(id === "us-bluebook" ? 1 : 5);
-      expect(html.match(/id="art-def-grain"/g)).toHaveLength(1);
+      expect(html.match(/class="ocard"/g)).toHaveLength(count);
+      expect(html).not.toMatch(/<symbol |id="art-def-/);
+      const refs = [...html.matchAll(/<use href="([^"]+)#(art-tile-[^"]+)"/g)];
+      expect(refs).toHaveLength(count);
+      for (const [, file, symbol] of refs) {
+        expect(file).toBe(tileSprite);
+        expect(symbol).not.toBe("art-tile-fallback");
+        expect(tiles).toContain(`<symbol id="${symbol}"`);
+      }
       for (const [, ref] of html.matchAll(/url\(#([^)]+)\)/g)) expect(html.includes('id="' + ref + '"'), ref).toBe(true);
       const map = html.split('id="circles"')[1].split("</svg>")[0];
       expect(map).not.toMatch(/Largest:|Open now|(?:cx|cy|r)="[\d-]+\.\d{2}/);
       expect(map).toContain("catalogued. 1 being read.");
-      expect(new TextEncoder().encode(html).byteLength).toBeLessThanOrEqual(id === "us-bluebook" ? 110_000 : 136_000);
+      expect(new TextEncoder().encode(html).byteLength).toBeLessThan(count === 1 ? 110_000 : 120_000);
     }
   });
 
@@ -1064,7 +1092,7 @@ describe("Archive Browse and results", () => {
     expect(spy.mock.calls.filter(([sql]) => sql.includes("FROM browse_pages"))).toHaveLength(1);
     expect(ids(html)).toEqual(["d002", "d001"]);
     expect(html).toContain("Held in");
-    expect(html).not.toContain('id="ca-us"');
+    expect(html).not.toContain(`href="${tileSprite}#ca-us"`);
     expect(text(results(html))).toContain("2 documents");
     expect(html).toContain('name="place" value="us-nm"');
     const search = await request(path + "&q=Roswell");
@@ -1401,7 +1429,10 @@ describe("Archive Browse and results", () => {
     expect(text(html)).toContain(`${catalogue.meta.primaries} collections · ${Object.keys(catalogue.countries).filter(code => code !== "INT").length} countries · international bodies · 1 being read`);
     expect(html.match(/class="hseg"/g)).toHaveLength(9);
     expect(html.match(/class="ct-row"/g)).toHaveLength(10);
-    expect(html).toContain('<feFlood flood-color="var(--grain-ink)"');
+    expect(html).toContain(`href="${tileSprite}#art-tile-br-an"`);
+    expect(tiles).toContain(".grn{fill:var(--grain-ink)}");
+    const brazil = tiles.split('<symbol id="art-tile-br-an"')[1].split("</symbol>")[0];
+    expect(brazil).toContain('class="grn" filter="url(#art-def-grain)"');
     await db.prepare("INSERT INTO files (id, collection, opened_at) VALUES ('br-an/older', 'br-an', ?)").bind(at - 15 * 86400).run();
     expect(await request()).not.toContain('class="chip">new</span>');
     expect(text(await request())).not.toContain("Text only");
