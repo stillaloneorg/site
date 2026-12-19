@@ -545,7 +545,7 @@ for (const [name, body] of Object.entries(scenarios)) {
 
 const v6Script = new URL("../public/assets/review/v6/review.js", import.meta.url);
 function settling(name: string, body: string) {
-  const styles = readFileSync(new URL("../public/assets/review/v7/review.css", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../public/assets/review/v6/review.css", import.meta.url), "utf8");
   const page = (n: number, count: number) => `<html><head><style>${styles}</style></head><body>
     <div id="rv" data-u="?sitting=1" data-undone="Undone. The line is back." data-lost="That answer was not recorded.">
     <b id="s-n" data-f="n">${count}</b>

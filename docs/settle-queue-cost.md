@@ -107,5 +107,5 @@ Measured locally with the Workers test fixtures, `wc -c` and `gzip -9`. The HTML
 | Same line signed out | 11,802 | 3,578 |
 | Empty, including the Solar images drawing | 21,111 | 5,720 |
 | End, one reading chosen | 8,419 | 2,773 |
-| `review/v7/review.css` | 25,637 | 6,370 |
+| `review/v6/review.css` | 25,637 | 6,370 |
 | `review/v6/review.js` | 5,330 | 2,505 |

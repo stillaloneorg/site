@@ -523,7 +523,7 @@ it("A visitor looks at a waiting line read only", async () => {
     for (const text of ["<form", 'name="decision"', 'name="answer"', 'id="neither"', 'id="skip"', 'id="more"',
       "Hidden saffron", "Hidden violet", "/l/", "/pair", "/dashboard", ...readers.flatMap(r => Object.values(r)), ...owners.map(o => o.person)])
       expect(html).not.toContain(text);
-    expect(html).toContain('href="/assets/review/v7/review.css"');
+    expect(html).toContain('href="/assets/review/v6/review.css"');
     expect(html).toContain('defer="" src="/assets/review/v6/review.js"');
   }
   for (const [url, status] of [[shown.scanUrl, 200], [holder.scanUrl, 404], [held.scanUrl, 404],
@@ -1853,14 +1853,14 @@ it("The line page carries every hook of the supplied script's markup contract", 
 });
 
 const reviewAssets = import.meta.glob<string>([
-  "../public/assets/review/v{1,2,3,4,5,6,7}/*", "../public/assets/v{2,3}/tokens.css",
+  "../public/assets/review/v{1,2,3,4,5,6}/*", "../public/assets/v{2,3}/tokens.css",
 ], { query: "?raw", import: "default", eager: true });
 
 it("Versioned Review assets fit their budgets and preserve the cached assets", async () => {
   const bytes = (path: string) => new TextEncoder().encode(reviewAssets["../public/assets/" + path]).byteLength;
   expect(bytes("review/v6/review.js")).toBeGreaterThan(0);
   expect(bytes("review/v6/review.js")).toBeLessThanOrEqual(6144);
-  expect(bytes("review/v7/review.css")).toBeLessThanOrEqual(26000);
+  expect(bytes("review/v6/review.css")).toBeLessThanOrEqual(26000);
   expect(bytes("review/v5/review.js")).toBeLessThanOrEqual(4950);
   expect(bytes("review/v5/review.css")).toBeLessThanOrEqual(23950);
   for (const [path, digest] of [

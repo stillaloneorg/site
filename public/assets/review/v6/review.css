@@ -111,8 +111,9 @@ mark{background:var(--hl-bg);color:var(--hl-fg);border-radius:2px;box-shadow:ins
 .paper{position:relative;width:fit-content;height:fit-content;cursor:crosshair;filter:drop-shadow(0 1px 1px var(--shadow)) drop-shadow(0 22px 26px var(--shadow-2))}
 .paper img{display:block;max-height:624px;max-width:460px}
 .est-mk,.glass:after{position:absolute;left:1%;right:1%;top:calc(var(--f)*100%);height:calc(100% / var(--count));transform:translateY(-50%);border:2px dashed var(--action);background:color-mix(in srgb,var(--action) 7%,transparent);pointer-events:none}
-.band-v{position:relative;overflow:auto hidden;background:var(--paper);height:150px;scrollbar-width:thin}
-.band-v img{display:block;position:relative;top:50%;transform:translateY(calc(-100% * var(--f)));width:150%;max-width:none}
+/* Match the outline's centre even when a horizontal scrollbar reduces the scrollable viewport. */
+.band-v{position:relative;overflow:auto hidden;background:var(--paper);--band-h:150px;height:var(--band-h);scrollbar-width:thin}
+.band-v img{display:block;position:relative;top:calc(var(--band-h) / 2);transform:translateY(calc(-100% * var(--f)));width:150%;max-width:none}
 .glass{position:relative}
 .glass:after{content:"";top:50%;height:1.8em}
 .tag{inset:auto 10px 10px auto}
@@ -121,7 +122,7 @@ mark{background:var(--hl-bg);color:var(--hl-fg);border-radius:2px;box-shadow:ins
 .target[data-step="-1"]:target~.band-v{--step:-1}
 .target[data-step="1"]:target~.band-v{--step:1}
 .target[data-step="2"]:target~.band-v{--step:2}
-.band-v.zoomed,.target:target~.band-v{height:210px}
+.band-v.zoomed,.target:target~.band-v{--band-h:210px}
 .band-v.zoomed img,.target:target~.band-v img{width:300%;transform:translateY(calc(-100% * (var(--f) + var(--step,0) / var(--count))))}
 .glass:has(.zoomed,:target):after{height:3.6em}
 .glass:not(:has(.zoomed,:target)) .tag span+span,.glass:has(.zoomed,:target) .tag span:first-child,#zoom[aria-pressed=false] span+span,#zoom[aria-pressed=true] span:first-of-type{display:none}
@@ -318,8 +319,8 @@ html:not(.js) :is(.band-ctl,.ins,.lbox-foot),.js .no-script,.pline .lb{display:n
   .flagq{gap:10px;padding:12px}
   .qt h1{font-size:18px}
   .orig-b{padding:0}
-  .band-v{height:280px}
-  .glass .band-v.zoomed,.glass .target:target~.band-v{height:312px}
+  .band-v{--band-h:280px}
+  .glass .band-v.zoomed,.glass .target:target~.band-v{--band-h:312px}
   .split:has(#decide,#skip){padding-bottom:84px}
 }
 @media(min-width:821px) and (max-width:1380px){

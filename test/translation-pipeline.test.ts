@@ -1567,7 +1567,7 @@ it("selects the flag queue on both pages and leaves a gap after a failed totals 
     expect(html).toContain('href="/review/flags" aria-current="page">Translation flags <span class="n">1</span>');
     expect(html).toContain("TRANSLATION FLAG");
     expect(html).not.toMatch(/<header|<footer|<script|class="tabs"/);
-    expect(html).toContain('/assets/review/v7/review.css');
+    expect(html).toContain('/assets/review/v6/review.css');
     expect(html).not.toContain('/assets/review/v1/');
     expect(html).not.toMatch(/\/assets\/review\/v[12]\/review\.js/);
     const flagMarkup = html.match(/<section\b[^>]*\bid="flags"[^>]*>[\s\S]*?<\/section>/)![0];

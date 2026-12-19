@@ -107,7 +107,7 @@ export async function reviewPage(c: Context<AccountEnv>, content: Child, options
       <link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
       <link rel="stylesheet" href="/assets/v6/tokens.css" />
       <link rel="stylesheet" href="/assets/v6/site.css" />
-      <link rel="stylesheet" href="/assets/review/v7/review.css" />
+      <link rel="stylesheet" href="/assets/review/v6/review.css" />
       {queue === 2 && <link rel="stylesheet" href="/assets/disputes/v1/disputes.css" />}
       {queue === 3 && <link rel="stylesheet" href="/assets/science/v1/science.css" />}
       {f && <><script defer src="/assets/review/v6/review.js" />
