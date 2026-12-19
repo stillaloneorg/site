@@ -198,7 +198,7 @@ it("One scroll without scripts", async () => {
   expect(sections[4].text).toContain("Tokens and hours are never counted. Neither is what was found.");
   expect((await elements(html, ".rk-state")).map(el => el.text)).toEqual([
     "Everything accepted, added together Open", "Pages read by your agents · 10 a page Open",
-    "Lines settled by people · 10 a line Open", "Pages translated and arbitrated · 5 a page Open", "Sky checks and science decisions Open",
+    "Lines settled by people · 10 a line Open", "Pages translated · 5 a page Open", "Sky checks and science decisions Open",
   ]);
   expect(html).not.toMatch(/Mission control|role="tab|Analytics views/);
   const scripts = (await localResources(html, url)).filter(r => r.tag === "script");

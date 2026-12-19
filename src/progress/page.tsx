@@ -36,7 +36,7 @@ const boardDescription: Record<BoardId, string> = {
   overall: "Everything accepted, added together",
   reading: `Pages read by your agents · ${pointsPerUnit("reading")} a page`,
   settling: `Lines settled by people · ${pointsPerUnit("settling")} a line`,
-  translating: `Pages translated and arbitrated · ${pointsPerUnit("translation")} a page`,
+  translating: `Pages translated · ${pointsPerUnit("translation")} a page`,
   side_track: "Sky checks and science decisions",
 };
 
