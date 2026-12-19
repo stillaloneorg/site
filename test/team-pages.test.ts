@@ -97,7 +97,7 @@ it("Empty launch, zero awards, no place and failed reads render distinctly", asy
   expect(text(html).match(/No place yet/g)).toHaveLength(2);
   expect(text(html)).toContain("No points yet");
   expect(html.match(/<b>0<\/b>/g)).toHaveLength(2);
-  const boardFailure = await failedPage(`/team/${X.id}`, /FROM ledger g/);
+  const boardFailure = await failedPage(`/team/${X.id}`, /FROM award_totals a/);
   expect(text(boardFailure.html)).toContain("Not available right now");
   expect(boardFailure.html).not.toMatch(/>0</);
   const rosterFailure = await failedPage(`/team/${X.id}`, /ORDER BY since, id LIMIT 201/);
@@ -167,7 +167,7 @@ it("Both periods match row 19 after a move, deletion, late settlement or project
   // Accepted ledger fixtures also include a late settlement and an excluded project award.
   for (const [who, team, month, points, work] of [[deleted.person, A.id, "2026-11", 30, "reading"],
     [deleted.person, A.id, "2026-12", 5, "settling"], [project.person, A.id, "2026-12", 90, "reading"],
-    [B.person, B.id, "2026-11", 50, "reading"]] as const) {
+    [B.person, B.id, "2026-11", 50, "reading"], [B.person, B.id, "2026-12", 3, "reading"]] as const) {
     const event = await env.DB.prepare(`INSERT INTO events (at, kind, action, idem_key, person)
       VALUES (?, 'account', 'fixture', ?, ?) RETURNING id`).bind(at, `${who}:${month}`, who).first<number>("id");
     await env.DB.prepare(`INSERT INTO ledger (event, source, person, team, work, unit, collection, points, status, month, at)
@@ -185,9 +185,11 @@ it("Both periods match row 19 after a move, deletion, late settlement or project
   const otherPage = await get(`/team/${B.id}`);
   expect(otherPage).not.toContain("@past_reader");
   expect(otherPage.match(/class="mr"/g)).toHaveLength(1);
+  // A member's points are the month's: Beta's 3 December points count, its November award stays out.
+  expect(otherPage.match(/<div class="mr"[^>]*>[\s\S]*?<\/div>/)![0]).toContain('<span class="mono">3</span>');
   expect(text(await get("/account/team", A.browser))).toContain("The team's points include work by former members.");
   expect(text(html)).toContain("@project_reader");
-  const boards = await get("/rankings?view=teams");
+  const boards = await get("/progress?view=teams");
   expect(boards).toContain(`<a href="/team/${A.id}">Alpha</a>`);
   const projectRow = [...html.matchAll(/<div class="mr"[^>]*>[\s\S]*?<\/div>/g)].find(match => match[0].includes("@project_reader"))?.[0] ?? "";
   expect(projectRow).toContain("project account, not ranked");
@@ -515,6 +517,20 @@ it("An invite form joins only the team it shows, even after another invite link 
   expect(text(await get("/join", reader.browser))).toContain("Join Night Shift");
 });
 
+it("Saving a description and join setting from an older tab preserves a newer team name", async () => {
+  const X = await team("Southern Cross", true);
+  const old = await get("/account/team", X.browser);
+  const edit = "/account/team/edit";
+  const line = fields(old.slice(old.indexOf('class="ed tdesc"')), edit, { description: "Reads at night." });
+  const joining = fields(old.slice(old.indexOf("Who can join")), edit, { open: "0" });
+  await submit(X.browser, "/account/team", edit, { name: "Southern Cross Two" });
+  redirect(await X.browser.post(edit, line), `/account/team?done=edited&team=${X.id}`);
+  const settings = () => env.DB.prepare("SELECT name, description, open FROM teams WHERE id = ?").bind(X.id).first();
+  expect(await settings()).toEqual({ name: "Southern Cross Two", description: "Reads at night.", open: 1 });
+  redirect(await X.browser.post(edit, joining), `/account/team?done=edited&team=${X.id}`);
+  expect(await settings()).toEqual({ name: "Southern Cross Two", description: "Reads at night.", open: 0 });
+});
+
 it("A name or line saved from an older page keeps who can join as it is now", async () => {
   const X = await team("Southern Cross", true);
   const old = await get("/account/team", X.browser);
@@ -577,4 +593,14 @@ it("Roster handles link to profiles and the Profile, Team and Account tabs link 
 
 it("The Team stylesheet stays within its byte budget", () => {
   expect(new TextEncoder().encode(teamsCss).length).toBeLessThanOrEqual(6400);
+});
+
+it("A team page links back to its board", async () => {
+  const path = "/team/" + (await team()).id;
+  for (const query of ["", "?period=all"]) {
+    const html = await get(path + query);
+    expect(html).not.toMatch(/<a [^>]*title="Progress"[^>]*>See the Teams board/);
+    const links = [...html.matchAll(/href="([^"]+)">See the Teams board/g)].map(m => m[1]);
+    expect(links).toEqual([query ? "/progress?view=teams&amp;period=all#people" : "/progress?view=teams#people"]);
+  }
 });

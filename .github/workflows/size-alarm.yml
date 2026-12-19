@@ -1,0 +1,29 @@
+name: Size alarm
+
+# Reads Status once a day and fails when it shows the ledger notice, stale totals, a failed totals run,
+# no publication, or an answer other than 200. A failed scheduled run emails the person who last changed
+# the schedule, so Fred makes that commit (add-running-totals, design.md D5).
+
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read Status
+        shell: bash
+        run: |
+          set -euo pipefail
+          code="$(curl -sS --retry 3 -m 60 -o status.html -w '%{http_code}' https://stillalone.org/status)"
+          # Remove this line in the "Switch to public" pull request: after the switch a 404 or a 302 is an outage.
+          # Before it, 302 is Cloudflare Access in front of the apex (docs/launch.md S0).
+          if [ "$code" = 404 ] || [ "$code" = 302 ]; then echo "Not public yet"; exit 0; fi
+          [ "$code" = 200 ]
+          grep -q "Totals last published" status.html
+          # Keep this line last: bash -e ignores a negated command anywhere else.
+          ! grep -oE "more than five minutes old|last totals run failed|ledger has passed [0-9,]+ rows" status.html

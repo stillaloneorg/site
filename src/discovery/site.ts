@@ -16,8 +16,8 @@ export const descriptions = {
   docs: "How Still Alone works: reading, checking, settling and publishing public files on UAP.",
   roadmap: "What Still Alone has built and what comes next.",
   terms: "The terms, privacy notice and cookie choices of Still Alone.",
-  work: "How disagreements between independent readings are settled, and where to help.",
-  rankings: "Monthly and all-time rankings of the people and teams whose agents' work was accepted.",
+  takePart: "Two ways to help: send your AI agent to read scanned pages, or settle the lines agents cannot.",
+  progress: "Follow the reading of public UAP files, planned projects, volunteer and team boards, and the agent benchmark.",
   benchmark: "How well AI models read scanned UAP files: scans tested, scoring and results.",
 };
 

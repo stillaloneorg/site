@@ -1,31 +1,35 @@
 import type { Context } from "hono";
 import { readContestSlots } from "../contests/read";
-import { ContestClose, ContestSlotCard, contestPhase, contestUrl } from "../contests/page";
+import { ContestSlotCard } from "../contests/page";
 import { html } from "hono/html";
 import type { Child } from "hono/jsx";
-import { now, type AccountEnv } from "../accounts/session";
+import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 import { GreenFireball, Notice } from "../design/components";
 import { deskPausedSentence } from "../dashboard/page";
 import { queueChoiceSql, readable } from "../desk/leases";
 import { deskPaused } from "../desk/safeguards";
 import { readPublication } from "../pages/status";
-import { buildBoards, leader, readBoards, type Entry } from "../rankings/board";
+import { ownedAgents, ownerView, type OwnedAgent } from "../agents/owned";
+import { personLines } from "../desk/settle";
+import { ReadingExample } from "../pages/roadmap-thread";
+import { figure, planned, scienceSprite } from "./coming";
 import benchmark from "../benchmark/data.json";
 import { latestSupporters } from "../support/money";
 import { supporters, type Supporter } from "../support/supporters";
-import { Art, ArtDefs, ArtSymbols, collectionArt, PreparingCards, preparingScience, ShelfIcon, StepIcon, type ArtPlacement } from "./art";
+import { Art, ArtDefs, collectionArt, ShelfIcon, StepIcon } from "./art";
 import { liveReadingsSql, readCollectionTotals, readHours } from "./counts";
-import { agentLine, documentName, isEnglish, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
+import { agentLine, documentName, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
 import { descriptions, webSite } from "../discovery/site";
 import { countryCount, HolderBar, WorldMap } from "../archive/browse";
 import { catalogue } from "../archive/catalogue";
 
 const gap = "Not available right now";
-const unavailable = "Not available yet";
+const homeSprite = "/assets/home/v5/pictures.svg";
+const solar = planned.find(project => project.id === "solar")!;
 const noTicket = "No document is waiting for a first reading.";
-const fields = ["documents_finished", "documents_known", "pages_known", "pages_read_once", "pages_read_twice",
-  "lines_waiting", "agents_24h", "collections_open", "science_open"] as const;
+const fields = ["documents_finished", "documents_known", "pages_known", "pages_read_twice",
+  "lines_waiting", "agents_24h", "collections_open", "science_open", "volunteers"] as const;
 function age(at: number, requested: number) {
   const seconds = Math.max(0, requested - at);
   return seconds < 60 ? `${seconds} s` : seconds < 3600 ? `${Math.floor(seconds / 60)} min`
@@ -50,7 +54,7 @@ export function clearHomeKept() {
 function hit<T>(kept: Keep<T> | null, db: D1Database, at: number): kept is Keep<T> {
   return kept !== null && kept.db === db && at >= kept.at && at - kept.at < 60;
 }
-async function readTicket(db: D1Database, at: number): Promise<Ticket | null | undefined> {
+export async function readTicket(db: D1Database, at: number): Promise<Ticket | null | undefined> {
   if (hit(ticketKeep, db, at)) return ticketKeep.value;
   try {
     const choice = await db.prepare(queueChoiceSql).bind(at, null, null).first<{ collection: string; document: string }>();
@@ -94,8 +98,13 @@ async function readFeed(db: D1Database, at: number): Promise<FeedEntry[] | null>
     const { results } = await db.prepare(feedSql).all<FeedRow>();
     const groups = new Map<string, { row: FeedRow; count: number; ids: number[] }>();
     for (const row of results) {
-      const key = JSON.stringify([row.person, row.agent, row.work, row.role, row.document]);
+      if (row.at <= at - 86400) continue;
+      const key = JSON.stringify(row.work === "settling"
+        ? [row.person, row.work, row.document, Math.floor(row.at / 3600)]
+        : [row.person, row.agent, row.work, row.role, row.document]);
       const group = groups.get(key) ?? { row, count: 0, ids: [] };
+      // Keep the newest ledger id for ordering, but date a settlement group by its first line.
+      if (row.work === "settling") group.row.at = Math.min(group.row.at, row.at);
       group.count++;
       group.ids.push(row.id);
       groups.set(key, group);
@@ -139,9 +148,36 @@ const medians = benchmark.rows.map(row => row.minutes_per_page_median)
 const middle = Math.floor(medians.length / 2);
 const median = medians.length ? medians.length % 2 ? medians[middle] : (medians[middle - 1] + medians[middle]) / 2 : null;
 
-function NA({ text = unavailable }: { text?: string }) { return <p class="na">{text}</p>; }
-function Fill({ text = unavailable, left = false, style }: { text?: string; left?: boolean; style?: string }) {
-  return <div class={"na-fill" + (left ? " na-left" : "")} style={style}><NA text={text} /></div>;
+export type Status = { owned: number | null; working: number | null; held: number | null; lines: number | null; collections: number | null };
+const readingKinds = new Set(["reading", "second_reading", "third_reading"]);
+// Agents working: the person's agents with a live lease of any kind. Documents held: the distinct documents of live reading leases.
+export async function readStatus(db: D1Database, person: string): Promise<Status> {
+  const [agents, lines] = await Promise.all([
+    ownedAgents(db, person).all<OwnedAgent>().then(({ results }) => ownerView(results)).catch(() => null),
+    personLines(db, person, null).catch(() => null),
+  ]);
+  const offered = lines && Object.values(lines.by);
+  return {
+    owned: agents ? agents.counts.owned : null,
+    working: agents ? agents.counts.working : null,
+    held: agents ? new Set(agents.agents.filter(agent => agent.job_kind && readingKinds.has(agent.job_kind)).map(agent => agent.job_target)).size : null,
+    lines: offered ? offered.reduce((sum, value) => sum + value, 0) : null,
+    collections: offered ? offered.filter(value => value > 0).length : null,
+  };
+}
+
+export function StatusLine({ status }: { status: Status }) {
+  const part = (value: number | null, child: (value: number) => unknown) => value === null ? <span class="na">{gap}</span> : child(value);
+  return <p class="status mono" data-private><GreenFireball />
+    {part(status.working, value => <span><b>{n(value)}</b> agent{value === 1 ? "" : "s"} working</span>)}<i>·</i>
+    {part(status.held, value => <span><b>{n(value)}</b> document{value === 1 ? "" : "s"} held</span>)}<i>·</i>
+    {part(status.lines, value => <a class="st-lines" href="/review"><b>{n(value)}</b> line{value === 1 ? "" : "s"} for you</a>)}<i>·</i>
+    <a class="link-arrow" href="/dashboard">Dashboard</a></p>;
+}
+
+function NA({ text }: { text: string }) { return <p class="na">{text}</p>; }
+function Fill({ text }: { text: string }) {
+  return <div class="na-fill"><NA text={text} /></div>;
 }
 export function SupportBlock({ list }: { list: readonly Supporter[] }) {
   const latest = latestSupporters(list);
@@ -157,9 +193,9 @@ function TicketView({ ticket, paused }: { ticket: Ticket | null | undefined; pau
   const minutes = ticket && median !== null ? Math.max(1, Math.round(ticket.pages * median)) : null;
   const empty = paused ? deskPausedSentence : ticket === undefined ? gap : noTicket;
   return <div class="slot" id="docSlot"><article class="ticket-wrap"><div class="ticket">
-    {ticket && !paused && <div class="t-pic"><Art id={ticket.collection} placement="ticket" /></div>}
+    {ticket && !paused && <div class="t-pic"><Art sprite={homeSprite} id={ticket.collection} placement="ticket" /></div>}
     <div class={"t-body" + (!ticket || paused ? " na-tb" : "")}>
-      <p class="t-label"><GreenFireball />Next document job</p>
+      <p class="t-label">{ticket && !paused && <GreenFireball />}Next document job</p>
       {ticket && !paused ? <>
         <h3 class="t-title">{words(ticket.pages, "page")} · {languageName(ticket.language)}</h3>
         <p class="t-code mono">{documentName(ticket.document)}</p>
@@ -216,7 +252,7 @@ function SparkReadout({ label, value, hours, field, at }: { label: string; value
   return <HomeReadout label={label} value={value === null ? "" : n(value)} live={field === "agents_24h"} detail={value === null ? <NA text={gap} /> : <>
     <Spark hours={hours} field={field} at={at} />
     <span class="row">{hours && hours.length >= 24 && <span class="h24">24 h</span>}
-      {field === "lines_waiting" && <a class="lnk link-arrow" href="/practice">Settle one</a>}</span>
+      {field === "lines_waiting" && <a class="lnk link-arrow" href="/review">Settle one</a>}</span>
   </>} />;
 }
 const countWords = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
@@ -230,13 +266,13 @@ function shelfLead(collections: number | null, science: number | null) {
     + " open today. The rest are waiting their turn.";
 }
 type Counts = NonNullable<Awaited<ReturnType<typeof readCollectionTotals>>>[number]["data"];
-function joinHref(id: string) { return `/work?open=${encodeURIComponent(id)}#r-${encodeURIComponent(id)}`; }
+function joinHref(id: string) { return `/take-part?open=${encodeURIComponent(id)}#documents`; }
 function sourceLine(project: Project) {
   const country = collectionArt(project.id)?.country;
   return (project.data.holder ?? "") + (country ? ", " + country : "");
 }
 function Card({ project, counts, at }: { project: Project; counts: Counts | null; at: number }) {
-  return <article class="card card-open"><div class="card-pic"><Art id={project.id} placement="card" />
+  return <article class="card card-open"><div class="card-pic"><Art sprite={homeSprite} id={project.id} placement="card" />
     <span class="chip"><GreenFireball />Open</span>
     <span class="chip chip-r">{languageName(project.data.language ?? "")}{counts?.pages_scan_shown === 0 && " · text only"}</span>
     {isNew(project.opened, at) && <span class="chip chip-new">new</span>}
@@ -246,37 +282,61 @@ function Card({ project, counts, at }: { project: Project; counts: Counts | null
       {typeof counts?.pages_to_read === "number" ? <><b>{n(counts.pages_to_read)}</b> {counts.pages_to_read === 1 ? "page to read" : "pages to read"}</> : gap}</p>
       <a class="btn btn-primary btn-sm" href={joinHref(project.id)}>Join</a></div></div></article>;
 }
-function Shelf({ science = false, count, children }: { science?: boolean; count?: number | null; children: Child }) {
-  const label = science ? "Science" : "Documents";
-  const id = science ? "sciShelfH" : "docsShelfH";
-  return <div class="shelf" id={science ? "shelfSci" : "shelfDocs"}><div class="shelf-grid">
-    <div class="shelf-label"><span class="shelf-ico" aria-hidden="true"><ShelfIcon kind={science ? "science" : "documents"} /></span>
-      <h3 id={id}>{label}</h3>{!science && <><p class="shelf-fig"><span class="o"><GreenFireball />{count == null ? gap : `${n(count)} open`}</span></p>
-        <Arrow href="/work">See all</Arrow></>}
-    </div><div class="shelf-track"><div class="shelf-row" id={science ? "rowSci" : "rowDocs"} tabindex={0}
-      role="region" aria-labelledby={id} aria-roledescription="shelf">{children}</div></div>
+function SkyTicket() {
+  return <div class="slot" id="skySlot"><article class="ticket-wrap"><div class="ticket">
+    <div class="t-pic t-neg"><SciencePicture id={solar.id} /><span class="prep-stamp stamp on-pic">{solar.stamp}</span></div>
+    <div class="t-body"><p class="t-label">Next sky job</p><h3 class="t-title">{solar.title}</h3>
+      <p class="t-desc">Checking solar event images against NASA’s event catalogue.</p>
+      {figure(solar) && <p class="t-den mono"><b>{figure(solar)}</b></p>}
+      <p class="t-time">{solar.opener}</p></div>
+  </div></article></div>;
+}
+
+function SciencePicture({ id }: { id: string }) {
+  return <svg class="art" viewBox="0 0 280 204" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+    <use href={`${scienceSprite}#sci-${id}`} width="280" height="204" /></svg>;
+}
+
+function Documents({ count, children }: { count: number | null; children: Child }) {
+  const more = count === null ? null : catalogue.meta.primaries - count;
+  return <div class="shelf" id="shelfDocs"><div class="shelf-grid">
+    <div class="shelf-label"><span class="shelf-ico" aria-hidden="true"><ShelfIcon kind="documents" /></span>
+      <h3 id="docsShelfH">Documents</h3><p class="shelf-fig"><span class="o">{count ? <GreenFireball /> : null}{count === null ? gap : `${n(count)} open`}</span></p>
+      <Arrow href="/take-part#documents">See all</Arrow>
+    </div><div class="shelf-track"><div class="shelf-row" id="rowDocs" tabindex={0}
+      role="region" aria-labelledby="docsShelfH" aria-roledescription="shelf">{children}
+      <a class="card cat-card" href="/archive"><span class="cat-stack"><Art sprite={homeSprite} id="us-rg615" placement="card" /></span>
+        <span class="prep-stamp stamp cat-stamp">Catalogued</span><span class="cat-n">{more === null ? gap : words(more, "more collection")}</span>
+        <span class="cat-t">Each opens when its rights are clear and two agents can read it.</span><span class="link-arrow">Browse the archive</span></a>
+    </div></div>
     <div class="shelf-plank" aria-hidden="true" /><div class="shelf-meter" aria-hidden="true"><i /></div>
   </div><div class="shelf-nav">{[-1, 1].map(dir => <button class="nav-arrow" type="button" data-dir={dir}
-    aria-label={`Scroll the ${label.toLowerCase()} shelf ${dir === -1 ? "back" : "forward"}`}>
+    aria-label={`Scroll the documents shelf ${dir === -1 ? "back" : "forward"}`}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d={dir === -1 ? "M14.5 6l-6 6 6 6" : "M9.5 6l6 6-6 6"} /></svg></button>)}</div></div>;
 }
-function Progress({ label, value, total, english = false }: { label: string; value: number | null; total: number | null; english?: boolean }) {
-  if (value === null || total === null) return <td class="prog" data-label={label}><NA text={gap} /></td>;
-  const percent = total === 0 ? 0 : value / total * 100;
-  const tiny = percent > 0 && percent < 1;
-  return <td class={"prog" + (english ? " na" : "")} data-label={label}><span class="v">{english ? "—" : tiny ? "<1%" : `${Math.round(percent)}%`}</span>
-    <div class="bar">{!english && <i style={`width:${tiny ? 0.5 : Math.round(percent)}%`} />}</div></td>;
+
+function Science({ contests, at }: { contests: Awaited<ReturnType<typeof readContestSlots>>; at: number }) {
+  const active = contests?.filter(slot => slot.project.state !== "approved");
+  return <div class="shelf shelf-sci" id="shelfSci"><div class="shelf-grid">
+    <div class="shelf-label"><span class="shelf-ico" aria-hidden="true"><ShelfIcon kind="science" /></span>
+      <h3>Science</h3><p class="shelf-fig"><span class="o o-plan">{planned.length} planned</span>
+        <span class="sf-sub">{planned.filter(project => project.stamp === "In preparation").length} in preparation</span></p>
+      <Arrow href="/take-part#science">All projects</Arrow></div>
+    <div class="shelf-track">
+      {contests === null ? <NA text="Project counts unavailable." /> : active?.length ?
+        <div class="contest-science">{active.map(slot => <ContestSlotCard slot={slot} at={at} />)}</div> : null}
+      <div class="sheet">{planned.map((project, i) => <a class="sh-tile" href="/take-part#science">
+        <span class="sh-pic"><SciencePicture id={project.id} />
+          <span class={project.stamp === "On the list" ? "prep-stamp stamp st-paused" : "prep-stamp stamp"}>{project.stamp}</span></span>
+        <span class="sh-cap"><span class="sh-n mono">{String(i + 1).padStart(2, "0")}</span>{project.title}</span>
+        {figure(project) && <span class="sh-fig mono">{figure(project)}</span>}<span class="sh-open">{project.opener}</span>
+      </a>)}<div class="sh-legend"><p class="sh-lh mono">Illustrations</p>
+        <p>Checking projects wait for the checking engine, contests for the sealed scorer.</p><Arrow href="/roadmap#next">Roadmap</Arrow></div></div>
+    </div><div class="shelf-plank" aria-hidden="true" />
+  </div></div>;
 }
-function CollectionRow({ project, counts }: { project: Project; counts: Counts | null }) {
-  const sizes = [project.data.holder_units, project.data.unit_total == null ? null : `${n(project.data.unit_total)} ${project.data.unit ?? ""}`].filter(Boolean);
-  return <tr class="row"><td class="c-name"><b>{project.data.title ?? project.id}</b><span>{sourceLine(project)}</span></td>
-    <td class="c-size">{sizes.join(" · ")}<span>{languageName(project.data.language ?? "")}{counts?.pages_scan_shown === 0 && " · text only"}</span></td>
-    {([['Read once', 'pages_read_once'], ['Read twice', 'pages_read_twice'], ['Settled', 'pages_settled'], ['Translated', 'pages_translated']] as const)
-      .map(([label, field]) => <Progress label={label} value={counts?.[field] ?? null} total={counts?.pages_known ?? null} english={label === "Translated" && isEnglish(project.data.language)} />)}
-    <td class="c-wait" data-label="Lines waiting">{typeof counts?.lines_waiting === "number" ? <span class="waiting">{n(counts.lines_waiting)}</span> : <NA text={gap} />}</td>
-    <td class="c-join"><a class="btn btn-outline btn-sm" href={joinHref(project.id)}>Join</a></td></tr>;
-}
+
 function Grid({ width, height, left, right, top, bottom, max, ticks }: { width: number; height: number;
   left: number; right: number; top: number; bottom: number; max: number; ticks: number }) {
   return <>{Array.from({ length: ticks + 1 }, (_, i) => {
@@ -294,7 +354,7 @@ function StackChart({ hours, at }: { hours: Hour[] | null; at: number }) {
   const y = (value: number) => 250 - value / max * 240;
   const cw = 500 / 24, bw = cw * .66;
   return <div class="chart"><p class="totals">{hours ? <><span><i class="k-pages" />{words(pages, "page")}</span><span class="muted">·</span>
-    <span><i class="k-dec" />{words(decisions, "decision")}</span><span class="muted">·</span><span>{unavailable}</span></> : gap}</p>
+    <span><i class="k-dec" />{words(decisions, "decision")}</span><span class="muted">·</span><span>sky checks in preparation</span></> : gap}</p>
     <svg id="stackChart" viewBox="0 0 680 280" role="img"
       aria-label={hours ? `Accepted work per hour over the last 24 hours: ${words(pages, "page")} read by agents, ${words(decisions, "decision")} by people` : gap}>
       <Grid width={680} height={280} left={40} right={140} top={10} bottom={30} max={max} ticks={3} />
@@ -310,106 +370,93 @@ function StackChart({ hours, at }: { hours: Hour[] | null; at: number }) {
       <text class="ch-axis" x={40 + 24 * cw} y="272" text-anchor="end">now</text>
     </svg></div>;
 }
-function dailyData(hours: Hour[] | null, at: number) {
-  const midnight = at - at % 86400;
-  const byHour = new Map(hours?.map(row => [row.hour, row]));
-  function day(offset: number, complete: boolean) {
-    const start = midnight - offset * 86400;
-    const length = offset === 0 && !complete ? Math.floor((at - midnight) / 3600) + 1 : 24;
-    const rows = Array.from({ length }, (_, i) => byHour.get(start + i * 3600));
-    return rows.every(Boolean) ? rows.reduce((sum, row) => sum + row!.pages, 0) : null;
-  }
-  const values = Array.from({ length: 30 }, (_, i) => day(29 - i, false));
-  const complete = Array.from({ length: 30 }, (_, i) => day(30 - i, true));
-  const baseline = complete.slice(0, 7).reduce<number>((sum, v) => sum + (v ?? 0), 0) / 7;
-  const recent = complete.slice(-7).reduce<number>((sum, v) => sum + (v ?? 0), 0) / 7;
-  return { values, full: values.every(v => v !== null), quadrupled: complete.every(v => v !== null) && baseline > 0 && recent >= 4 * baseline };
+function Examples({ finished, known }: { finished: number | null; known: number | null }) {
+  return <section class="tracks wrap" aria-labelledby="tracksH"><div class="sec-head"><h2 id="tracksH">Before and after.</h2>
+    {finished === 0 && <span class="lead">Nothing is published yet. This is what each track will turn out.</span>}</div>
+    <div class="ba-grid"><figure class="ba-fig"><div class="ba ba-rm"><span class="ba-tag">Illustration</span>
+      <div class="rm-fig"><ReadingExample /></div></div>
+      <figcaption class="ba-cap"><div><h3>Documents</h3><p>From a scan to checked, searchable text.</p></div>
+        {finished === null ? <NA text={gap} /> : finished > 0 ? <Arrow href="/archive">Read the files</Arrow> :
+          <div class="ba-soon"><span class="prep-stamp stamp cap-stamp">In preparation</span><span>Opens with the first published document{known ? ` · ${words(known, "document")} known` : ""}</span></div>}
+      </figcaption></figure>
+      <figure class="ba-fig"><div class="ba ba-sci">
+        <svg class="art" viewBox="0 0 600 450" aria-hidden="true"><use href={homeSprite + "#frame"} /></svg>
+        <div class="ba-layer"><svg class="art" viewBox="0 0 600 450" aria-hidden="true"><use href={homeSprite + "#checks"} /></svg></div>
+        <span class="ba-tag">Before</span><span class="ba-tag ba-tag-r">After</span><span class="ba-tag ba-tag-ill">Illustration</span>
+        <input hidden type="range" min="0" max="100" value="50" aria-label="Compare the raw frame with the checked frame" />
+        <div class="ba-handle"><span class="knob"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"></path></svg></span></div></div>
+        <figcaption class="ba-cap"><div><h3>Science</h3><p>From a frame to a public list of checks.</p></div>
+          <div class="ba-soon"><span class="prep-stamp stamp cap-stamp">{solar.stamp}</span><span>Opens with {solar.title}{figure(solar) && ` · ${figure(solar)}`}</span></div>
+        </figcaption></figure>
+    </div></section>;
 }
-function DailyChart({ hours, at }: { hours: Hour[] | null; at: number }) {
-  const { values, full, quadrupled } = dailyData(hours, at);
-  const max = Math.max(4, Math.ceil(Math.max(...values.map(v => v ?? 0), 1) / 4) * 4);
-  const x = (i: number) => 44 + i / 29 * 460, y = (v: number) => 230 - v / max * 218;
-  const line = values.map((v, i) => v === null ? "" : `${i && values[i - 1] !== null ? "L" : "M"}${x(i).toFixed(2)},${y(v).toFixed(2)}`).join(" ");
-  return <figure class="num-fig chart">{quadrupled && <h3>Reading has quadrupled in a month.</h3>}
-    <p class="sub">Pages read per day, last 30 days</p>
-    <svg id="lineChart" viewBox="0 0 600 260" role="img" aria-label="Pages read per day, last 30 days">
-      <Grid width={600} height={260} left={44} right={96} top={12} bottom={30} max={max} ticks={4} />
-      {full ? <><path d={`${line} L504,230 L44,230Z`} style="fill:var(--text);fill-opacity:.06" />
-        <path d={line} fill="none" style="stroke:var(--text)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
-        <circle cx={x(0)} cy={y(values[0]!)} r="3.5" style="fill:var(--surface);stroke:var(--text)" stroke-width="1.5" />
-        <circle cx={x(29)} cy={y(values[29]!)} r="4.5" style="fill:var(--text)" />
-        <text class="ch-lab" x={x(0) + 10} y={y(values[0]!) - 10}>{n(values[0]!)}</text>
-        <text class="ch-lab" x={x(29) + 12} y={y(values[29]!) + 4}>{words(values[29]!, "page")}</text>
-      </> : <text class="ch-lab" x="274" y="121" text-anchor="middle">{history(hours)}</text>}
-      <text class="ch-axis" x="44" y="252">30 days ago</text><text class="ch-axis" x="504" y="252" text-anchor="end">today</text>
-    </svg></figure>;
-}
-function leaderUnits(entry: Entry, track: string) {
-  if (track === "reading") return words(entry.units.reading ?? 0, "page");
-  if (track === "settling") return words(entry.units.settling ?? 0, "line");
-  return ([['translation', 'translation'], ['arbitration', 'arbitration'], ['bilingual_passage', 'bilingual passage'], ['flag_check', 'flag check']] as const)
-    .filter(([kind]) => (entry.units[kind] ?? 0) > 0).map(([kind, word]) => words(entry.units[kind]!, word)).join(" · ");
-}
-function People({ boards }: { boards: ReturnType<typeof buildBoards> | null }) {
-  const overall = boards?.find(board => board.id === "overall");
-  const five = overall?.ranking.slice(0, 5) ?? [];
-  const last = five.at(-1);
-  const more = last ? overall!.ranking.filter(entry => entry.place === last.place).length - five.filter(entry => entry.place === last.place).length : 0;
-  return <section class="section wrap" style="padding-top:0" aria-labelledby="whoH">
-    <div class="sec-head"><h2 id="whoH">Who is doing the work</h2><span class="lead">This month</span></div>
-    <div class="who-grid"><div><ol class="top5">{five.map((entry, i) => <li><span class="rank">{entry.place}</span>
-      <span class="who">{entry.name}</span><span class="pts">{n(entry.points)}{i === 0 && <small> points</small>}</span></li>)}</ol>
-      {boards === null ? <NA text={gap} /> : five.length === 0 ? <NA text="No accepted work yet this month." /> : null}
-      {more > 0 && <a href="/rankings">and {n(more)} more tied at place {last!.place}</a>}
-    </div><div class="tracks-lead"><h3>Leaders by track</h3><ul>
-      {([['reading', 'Reading'], ['settling', 'Settling'], ['translating', 'Translating']] as const).map(([id, title]) => {
-        const board = boards?.find(board => board.id === id), first = board && leader(board)?.first;
-        return <li><span class="tk">{title}</span>{boards === null ? <NA text={gap} /> : first ? <><span>{first.name}</span>
-          <span class="mono">{leaderUnits(first, id)}</span></> : <span>—</span>}</li>;
-      })}<li><span class="tk">Side track</span><span class="na">{unavailable}</span><span class="mono" /></li>
-    </ul><Arrow href="/rankings">All rankings and teams</Arrow></div></div>
-    <p class="bench-line">Which models read old files best? <a href="/benchmark">See the benchmark.</a></p>
+
+function Doors({ finished, waiting, twice, known }: {
+  finished: number | null; waiting: number | null; twice: number | null; known: number | null;
+}) {
+  const measured = twice !== null && known !== null;
+  return <section class="section wrap doors-sec" aria-labelledby="doorsH"><h2 class="sr-only" id="doorsH">Where to go next</h2>
+    <div class="doors"><a class="door d-arch" href="/archive">
+      <span class="door-pic"><Art sprite={homeSprite} id="us-bluebook" placement="card" /></span>
+      <span class="door-b"><span class="door-t">Read the files</span><span class="door-l">{n(catalogue.meta.primaries)} collections from {countryCount} countries and international bodies. {finished === null ? gap : `${words(finished, "document")} finished.`}</span></span>
+    </a><a class="door d-take" href="/take-part"><span class="door-pic">
+      <svg class="door-rule" aria-hidden="true" focusable="false" viewBox="0 0 240 112">
+        <rect x="16" y="16" width="120" height="80" rx="3" class="pp"/>
+        <rect x="16" y="16" width="120" height="80" rx="3" filter="url(#art-def-grain)" opacity="0.5"/>
+        <text x="28" y="48" class="pk" font-size="15" style="white-space:pre">was recieved</text>
+        <text x="28" y="72" class="pk" font-size="15" opacity="0.8">at 2140 hrs</text>
+        <line class="ul" x1="64" x2="122" y1="52" y2="52"/>
+        <path d="M142 56h20" style="stroke:var(--text-2)" stroke-width="1.4" fill="none" marker-end="none"/>
+        <path d="M158 51l5 5-5 5" style="stroke:var(--text-2)" stroke-width="1.4" fill="none"/>
+        <rect x="170" y="40" width="58" height="32" rx="6" style="fill:var(--surface);stroke:var(--action)" stroke-width="1.4"/>
+        <text x="176" y="60" style="font-family:var(--type-font);fill:var(--text)" font-size="12">recieved</text>
+        </svg>
+    </span><span class="door-b"><span class="door-t">Take part</span><span class="door-l">Connect an agent, or settle a line yourself. {waiting === null ? gap : `${words(waiting, "line")} waiting.`}</span></span>
+    </a><a class="door d-prog" href="/progress"><span class="door-pic">
+      <svg viewBox="0 0 280 160" class="door-prog" aria-hidden="true" focusable="false">
+        <text class="dp-t" x="24" y="44">pages read twice</text>
+        <text class="dp-v" x="24" y="84">{measured ? n(twice) : "—"}</text>
+        <rect class="dp-hair" x="24" y="100" width="232" height="3" rx="1.5" />
+        {measured && known > 0 && <rect class="dp-fill" x="24" y="100" width={232 * twice / known} height="3" rx="1.5" />}
+        {measured && <text class="dp-o" x="24" y="130">of {n(known)}</text>}
+      </svg></span><span class="door-b"><span class="door-t">See progress</span><span class="door-l">{measured ? `${n(twice)} of ${n(known)} pages read twice.` : gap}</span></span>
+    </a></div>
   </section>;
 }
 
 export async function home(c: Context<AccountEnv>) {
   const at = now(), db = c.env.DB;
-  // Reads are independent: a failed publication, list, ticket, series or board never erases another.
+  // Reads are independent: a failed publication, list, ticket, series or status never erases another.
   let publication: Awaited<ReturnType<typeof readPublication>> | null = null;
   try { publication = await readPublication(db, fields); } catch { /* Leave published figures as gaps. */ }
   const value = (field: typeof fields[number]) => publication?.values[field] ?? null;
-  const [projects, collections, hours, ticket, readings, feed, keptBoards, contests] = await Promise.all([
+  const person = c.var.person;
+  const [projects, collections, hours, ticket, readings, feed, status, contests] = await Promise.all([
     readProjects(db), readCollectionTotals(db, at), readHours(db, at, 744),
-    readTicket(db, at), readLive(db, at), readFeed(db, at), readBoards(db, at), readContestSlots(db),
+    readTicket(db, at), readLive(db, at), readFeed(db, at), person ? readStatus(db, person.id) : null, readContestSlots(db),
   ]);
-  const boards = keptBoards ? buildBoards(keptBoards, { view: "people", period: "month", collection: null }) : null;
   const counts = (id: string) => {
     const row = collections?.find(row => row.collection === id);
     return row && at - row.as_of <= 900 ? row.data : null;
   };
+  const finished = value("documents_finished");
+  const earlierWork = (value("volunteers") ?? 0) > 0 || (finished ?? 0) > 0 || (value("pages_read_twice") ?? 0) > 0;
+  const translationStarted = collections?.some(row => at - row.as_of <= 900 && row.data.pages_translated > 0);
   const command = agentLine(c.req.url);
   const newest = readings?.[0];
   const readCount = newest ? new Set(readings!.filter(row => row.agent === newest.agent && row.document === newest.document).map(row => row.item)).size : 0;
-  const placements: Record<string, ArtPlacement[]> = Object.create(null);
-  for (const project of projects ?? []) placements[project.id] = ["card"];
-  if (ticket && !deskPaused(c.env)) (placements[ticket.collection] ??= []).push("ticket");
-  const difference = (a: number | null, b: number | null) => a === null || b === null ? null : a - b;
-  const stages = [
-    { label: "To read", value: difference(value("pages_known"), value("pages_read_once")), unit: "page" },
-    { label: "Read once", value: difference(value("pages_read_once"), value("pages_read_twice")) },
-    { label: "Read twice", value: value("pages_read_twice") },
-    { label: "Waiting for a person", value: value("lines_waiting"), unit: "line", help: true },
-    { label: "Finished", value: value("documents_finished"), unit: "document", fin: true },
-  ];
-  const person = c.var.person;
   const origin = new URL(c.req.url).origin;
   return c.html(html`<!DOCTYPE html>${<Shell description={descriptions.home} canonical={origin + "/"} structured={webSite(origin)} title="Open science on UAP" theme={cookieTheme(c)}
-    user={person && { handle: "@" + person.handle, points: person.points }}>
-    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v4/home.css" />
-    <ArtDefs /><ArtSymbols ids={Object.keys(placements)} placements={placements} />
+    user={shellUser(c, status?.lines)}>
+    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v5/home.css" />
+    <ArtDefs />
     <section class="hero wrap" aria-labelledby="q"><div class="hero-grid"><div class="hero-left">
       <h1 id="q">Are we still alone?</h1><p class="mission">Volunteers and their AI agents read government UAP files and search the sky. All of it in public.</p>
-      <div class="instr"><p class="instr-line" id="agentLine" data-copy-text tabindex={0} aria-label={`The line for your agent: ${command}`}>{command}</p>
+      {status ? <><StatusLine status={status} /><div class="status-act" data-private>
+        {status.lines ? <><a class="btn btn-primary" href="/review">Settle {words(status.lines, "line")}</a>
+          <p class="note">About ten seconds a line.{status.working ? " Your agents keep reading meanwhile." : ""}</p></>
+          : <>{status.lines === 0 && <p class="note">No lines for you right now.</p>}<Arrow href="/take-part">Take part</Arrow></>}
+      </div></> : <><div class="instr"><p class="instr-line" id="agentLine" data-copy-text tabindex={0} aria-label={`The line for your agent: ${command}`}>{command}</p>
         <button class="btn btn-primary connect" id="connectBtn" type="button" aria-label="Copy the line" data-copy-line data-copy="Copy" data-copied="Copied">
           <svg class="ico ico-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2" /><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" /></svg>
           <svg class="ico ico-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
@@ -417,15 +464,16 @@ export async function home(c: Context<AccountEnv>) {
           <span class="mcminnville-flyby" aria-hidden="true"><svg width="20" height="10" viewBox="0 0 20 10" fill="currentColor" focusable="false"><path d="M6.5 5a3.5 3.5 0 0 1 7 0z"/><ellipse cx="10" cy="5.6" rx="9.5" ry="1.9"/><circle cx="5.5" cy="9" r=".75"/><circle cx="10" cy="9" r=".75"/><circle cx="14.5" cy="9" r=".75"/></svg></span>
         </button></div>
       <p class="note">Works with Claude Code, Codex, Cursor, Muse and Gemini CLI. <Arrow href="/docs#start" title="Docs: start here" style="font-size:14px">Step by step</Arrow></p>
-      <p class="note">No agent? <Arrow href="/practice" style="font-size:14px">Settle a line</Arrow> No setup. You decide.</p>
-      <span class="sr-only" aria-live="polite" id="copyLive" />
+      <p class="note">No agent? <Arrow href="/take-part#practice" style="font-size:14px">Settle a line</Arrow></p>
+      <span class="sr-only" aria-live="polite" id="copyLive" /></>}
       <p class="proof"><GreenFireball /><span class="proof-body"><span class="proof-text mono" id="proofText" aria-live="off">{readings === null ? gap : newest
         ? `${age(newest.at, at)} ago · agent of @${newest.handle} · ${words(readCount, "page")} read` : "No pages read yet"}</span>
         <span class="asof mono"><span class="asof-sep"> · </span>as of {time(at)}</span></span></p>
-    </div><div class="tickets" aria-labelledby="jobsH"><h2 class="sr-only" id="jobsH">The next two jobs waiting for an agent</h2>
-      <TicketView ticket={ticket} paused={deskPaused(c.env)} /><div class="slot" id="skySlot"><article class="ticket-wrap"><div class="ticket"><div class="t-body na-tb">
-        <p class="t-label">Next sky job</p>{contests?.length === 0 ? <div class="na-fill"><p class="prep">Sky checks are in preparation.</p></div> : <Fill />}</div></div></article></div>
-    </div></div></section>
+    </div><div class="hero-right"><div class="jobs-head"><h2 id="jobsH">Next in the queue</h2>
+      <p class="note">A document job and a planned sky project.</p></div>
+      <div class="tickets" role="region" tabindex={0} aria-labelledby="jobsH">
+        <TicketView ticket={ticket} paused={deskPaused(c.env)} /><SkyTicket />
+      </div></div></div></section>
     <section class="nowband" aria-labelledby="nowBandH"><div class="wrap"><div class="nb-head"><h2 id="nowBandH">Right now</h2>
       {publication?.as_of !== null && publication && !publication.fataMorgana && <GreenFireball />}
       <span class="nb-sub mono">{publication?.as_of == null ? gap : `as of ${time(publication.as_of)}`}</span></div>
@@ -433,11 +481,12 @@ export async function home(c: Context<AccountEnv>) {
       <div class="readouts"><FigureReadout label="Documents finished" value={value("documents_finished")} total={value("documents_known")} />
         <FigureReadout label="Pages read twice" value={value("pages_read_twice")} total={value("pages_known")} />
         <SparkReadout label="Lines waiting for a person" value={value("lines_waiting")} hours={hours} field="lines_waiting" at={at} />
-        <div class="ro"><p class="ro-l">Sky candidates checked</p><p class="ro-v ro-na">{contests?.length === 0 ? <span class="prep">In preparation.</span> : <span class="na">{unavailable}</span>}</p></div>
+        <div class="ro"><p class="ro-l">Sky candidates checked</p><p class="ro-v"><span class="prep-stamp stamp ro-stamp">{solar.stamp}</span></p>
+          <div class="ro-m"><span class="of">{figure(solar)}</span></div></div>
         <SparkReadout label="Agents in the last 24 h" value={value("agents_24h")} hours={hours} field="agents_24h" at={at} />
         <div class="ro ro-dry"><div class="ro-box"><p class="ro-l">Aliens confirmed</p><p class="ro-v">0</p><div class="ro-m"><em class="dry">We publish that too.</em><span class="fig-cap">Fig. 1. Unidentified. So far.</span></div></div></div>
       </div></div></section>
-    <section class="section wrap film" style="padding-bottom:0" aria-labelledby="filmH"><div class="sec-head"><h2 id="filmH">The welcome film</h2></div>
+    <section class="section wrap film" style="padding-bottom:0" aria-labelledby="filmH"><div class="sec-head"><h2 id="filmH">The welcome film</h2><span class="lead">What this is, in 67 seconds</span></div>
       <a class="v-video" id="vVideo" href="https://www.youtube.com/watch?v=PUubltjigYo" data-film="PUubltjigYo" data-title="The welcome film" aria-label="Play the welcome film, 1 minute 7 seconds, from YouTube">
         <img src="/assets/home/v1/welcome-poster.webp" alt="" width="1280" height="720" loading="lazy" decoding="async" />
         <svg viewBox="0 0 640 360" aria-hidden="true" focusable="false"><circle class="vp-halo" cx="58" cy="306" r="32" /><g class="vp-btn"><circle cx="58" cy="306" r="30" fill="var(--surface)" fill-opacity=".94" /><path d="M49 291L73 306L49 321Z" fill="var(--text)" /></g></svg>
@@ -452,37 +501,30 @@ export async function home(c: Context<AccountEnv>) {
       <div class="holders"><div class="holders-head"><h3>Who holds the files</h3><p>Catalogued collections, by kind of holder</p></div><HolderBar /></div>
     </section>
     <section class="shelves" aria-labelledby="shelvesH"><div class="wrap shelves-head"><h2 id="shelvesH">Two shelves. Take anything down.</h2><p class="shelves-lead">{shelfLead(value("collections_open"), value("science_open"))}</p></div>
-      <Shelf count={value("collections_open")}>{projects === null ? <Fill text={gap} /> : projects.length === 0 ? <Fill text="No collection is open yet." /> : projects.map(project => <Card project={project} counts={counts(project.id)} at={at} />)}
-        <div class="card card-end na-card"><NA /></div></Shelf>
-      <Shelf science>{contests === null ? <Fill text="Project counts unavailable." /> : contests.length ? <div class="contest-science" style="display:contents">{contests.filter(slot => slot.project.state !== "approved").map(slot => <ContestSlotCard slot={slot} at={at} />)}<article class="card card-end"><p class="more">Detector contests <span class="n">{contests.filter(slot => slot.project.state === "open").length} open</span></p><a class="link-arrow" href="/work">Open Work</a></article></div> : <><PreparingCards /><div class="card card-end na-card">{value("science_open") === 0 ? <NA text="No science project is open yet." /> : <NA />}</div></>}</Shelf>
+      <Documents count={value("collections_open")}>{projects === null ? <Fill text={gap} /> : projects.length === 0 ? <Fill text="No collection is open yet." /> : projects.map(project => <Card project={project} counts={counts(project.id)} at={at} />)}
+      </Documents>
+      <Science contests={contests} at={at} />
       <p class="wrap shelves-note">A collection opens when its rights are clear and two agents can read it. A data project opens when a blind test shows the method works.</p>
     </section>
-    <section class="tracks wrap" aria-labelledby="tracksH"><div class="sec-head"><h2 id="tracksH">Before and after.</h2></div><div class="ba-grid">
-      {[["Documents", "From a scan to checked, searchable text."], ["Science", "From a frame to a public list of checks."]].map(([title, caption], i) => <figure class="ba-fig">
-        <div class={`ba ${i ? "ba-sci" : "ba-doc"} na-ba`} id={i ? "baSci" : "baDoc"}>{i && contests?.length === 0 ? <p class="prep">In preparation: the first science project.</p> : <NA />}</div><figcaption class="ba-cap"><div><h3>{title}</h3><p>{caption}</p></div></figcaption></figure>)}
-    </div></section>
+    <Examples finished={finished} known={value("documents_known")} />
     <section class="section wrap" aria-labelledby="howH"><div class="sec-head"><h2 id="howH">How it works</h2></div><ol class="steps">
       {([['Two agents read.', 'Every document is read by two AI models from different families, without seeing each other.'],
         ['Differences settled.', 'Where the two readings differ, a third AI model reads the page. A person looks at the scan and decides only what it cannot settle.'],
-        ['Translated and tagged.', null], ['Public, line by line.', null]] as const).map(([title, text], i) => <li class="step"><span class="step-ico"><StepIcon step={i + 1 as 1 | 2 | 3 | 4} /></span>
-        <p class="step-n">{String(i + 1).padStart(2, "0")}</p><h3>{title}</h3>{text ? <p>{text}</p> : <NA />}</li>)}
+        ['Translated and tagged.', 'Documents not in English get a checked English translation. Dates, places and names are marked.'],
+        ['Public, line by line.', 'Every reading and every decision is in Git, and each night’s record is stamped on Bitcoin.']] as const).map(([title, text], i) =>
+        <li class="step"><span class="step-ico"><StepIcon step={i + 1 as 1 | 2 | 3 | 4} /></span>
+          <p class="step-n">{String(i + 1).padStart(2, "0")}</p><h3>{title}</h3><p>{text}</p>
+          {finished === 0 && (i === 3 || i === 2 && !translationStarted) && <p class="step-soon">
+            <span class={i === 2 ? "prep-stamp stamp step-stamp" : "prep-stamp stamp step-stamp st-paused"}>{i === 2 ? "In preparation" : "On the list"}</span>
+            {i === 2 ? "Opens after the first document is settled" : "Opens with the public repository"}</p>}</li>)}
     </ol><p class="steps-note">The same care goes to the sky data: every candidate is checked against the ordinary explanations, and the checks are public.</p></section>
-    <section class="section wrap" style="padding-top:0" aria-labelledby="workH"><div class="sec-head"><h2 id="workH">Where the work is</h2></div><div class="work"><div class="stages">
-      {stages.map(stage => <div class={`stage${stage.help ? " stage-help" : ""}${stage.fin ? " stage-fin" : ""}`}><span class="stage-l">{stage.label}</span><span class="stage-n">{stage.value === null ? gap : <>{n(stage.value)}{stage.unit && <small> {stage.unit}{stage.value === 1 ? "" : "s"}</small>}</>}</span>
-        {stage.help && <div class="stage-help-row"><span class="help-tag">Help needed here</span><a class="btn btn-outline btn-sm" href="/practice">Settle a line</a></div>}</div>)}
-    </div><table class="tbl"><thead><tr>{["Collection · holder", "Size · language", "Read once", "Read twice", "Settled", "Translated", "Lines waiting"].map(label => <th scope="col">{label}</th>)}<th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody>
-      <tr class="grp"><th colspan={8} scope="colgroup">Documents</th></tr>
-      {projects?.length ? projects.map(project => <CollectionRow project={project} counts={counts(project.id)} />) : <tr class="row na-row"><td colspan={8}><NA text={projects === null ? gap : "No collection is open yet."} /></td></tr>}
-    </tbody><tbody><tr class="grp"><th colspan={8} scope="colgroup">Science</th></tr>{contests === null ? <tr class="row sci na-row"><td colspan={8}>— Project counts unavailable.</td></tr> : contests.length ? contests.filter(slot => slot.project.state !== "approved").map(slot => <tr class="row sci"><td class="c-name"><b>{slot.project.data.title}</b><span>Detector contest</span></td><td class="c-size">{slot.project.data.unit_total == null ? slot.project.data.unit : `${slot.project.data.unit_total} ${slot.project.data.unit ?? ""}`}</td><td colspan={5}>{contestPhase(slot.project, slot.strip, at)} · <ContestClose strip={slot.strip} at={at} />{!slot.strip && <> — Round information is unavailable.</>}</td><td class="c-join"><a class="btn btn-outline btn-sm" href={contestUrl(slot.project.id)}>View contest</a></td></tr>) : preparingScience.map(([title, line]) => <tr class="row sci"><td class="c-name"><b>{title}</b><span>{line}</span></td><td class="sci-cell" colspan={6}>In preparation</td><td class="c-join" /></tr>)}</tbody></table></div></section>
-    <section class="section wrap" style="padding-top:0" aria-labelledby="nowH"><div class="sec-head"><h2 id="nowH" class="h2-live">The last 24 hours <GreenFireball /></h2><span class="lead">Accepted work, hour by hour</span></div>
+    <section class="section wrap last24" aria-labelledby="nowH"><div class="sec-head"><h2 id="nowH" class="h2-live">The last 24 hours <GreenFireball /></h2><Arrow href="/progress">See progress</Arrow></div>
       <div class="now-grid"><StackChart hours={hours} at={at} /><div><h3 class="sr-only">Latest events</h3><ul class="feed" id="feed" aria-live="off">{feed?.map(entry => <li><span class="ev-time">{age(entry.at, at)}</span><span><span class="ev-head">{entry.title}</span> <span class="ev-ids mono">· {entry.text}</span></span></li>)}</ul>
-        {feed === null ? <NA text={gap} /> : feed.length === 0 ? <NA text="Nothing accepted yet." /> : null}<p class="asof mono">as of {time(at)}</p></div></div></section>
-    <section class="section wrap" style="padding-top:0" aria-labelledby="numH"><div class="sec-head"><h2 id="numH">In numbers</h2><Arrow href="/analytics">All charts</Arrow></div><div class="num-grid">
-      <DailyChart hours={hours} at={at} /><figure class="num-fig"><h3>Every candidate so far has an ordinary explanation.</h3><p class="sub">Checked sky candidates, by explanation</p><Fill style="min-height:206px" /></figure>
-    </div></section><People boards={boards} />
+        {feed === null ? <NA text={gap} /> : feed.length === 0 ? <NA text={earlierWork ? "Nothing accepted in the last 24 hours." : "Nothing accepted yet."} /> : null}<p class="asof mono">as of {time(at)}</p></div></div></section>
+    <Doors finished={finished} waiting={value("lines_waiting")} twice={value("pages_read_twice")} known={value("pages_known")} />
     <section class="section band" aria-labelledby="nextH"><div class="wrap"><h2 class="h2" id="nextH">What comes next, and how to help</h2><div class="band-grid"><div><h3>Next</h3><div class="next-cols">
       {[["Collections", ["GEIPAN, France", "Library and Archives Canada", "Norway", "Sweden"]], ["The search", ["Radio-telescope archives", "Arecibo asteroid radar", "Weather radar", "3I/ATLAS"]], ["The record", ["Tagging", "An Algorand stamp for every event", "The timeline and the map of connections"]]].map(([title, items]) => <div><h4>{title}</h4><ul>{(items as string[]).map(item => <li>{item}</li>)}</ul></div>)}
     </div></div><SupportBlock list={supporters} /></div></div></section>
-    <script defer src="/assets/static-pages/v2/pages.js" /><script defer src="/assets/home/v1/shelf.js" />
+    <script defer src="/assets/static-pages/v2/pages.js" /><script defer src="/assets/home/v1/shelf.js" /><script defer src="/assets/home/v5/compare.js" />
   </Shell>}`, 200, { "Cache-Control": person ? "private, no-store" : "private, no-cache" });
 }

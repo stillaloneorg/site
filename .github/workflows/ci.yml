@@ -1,9 +1,13 @@
 name: CI
 
+# Pull requests only (Fred C19a, 19/12): main is merged pinned to a head that already passed here,
+# and Deploy staging builds every push to main. A newer push to the same pull request cancels the older run.
 on:
   pull_request:
-  push:
-    branches: [main]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

@@ -3,7 +3,7 @@ import { caseSlug, countryName, usStates } from "../discovery/places";
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
 import { parse as yaml } from "yaml";
-import type { AccountEnv } from "../accounts/session";
+import { shellUser, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 import { archiveFor, needsEnglish } from "../desk/publication";
 import { stampState, type StampState } from "../desk/stamps";
@@ -336,7 +336,7 @@ export async function archiveDocument(c: Context<AccountEnv>) {
       } : {}),
     } };
   return c.html(html`<!DOCTYPE html>${<Shell title={title} current="Archive" theme={cookieTheme(c)}
-    user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }} description={description.summary || title} canonical={canonical} structured={structured}>
+    user={shellUser(c)} description={description.summary || title} canonical={canonical} structured={structured}>
     <link rel="stylesheet" href="/assets/archive/v4/archive.css" /><script defer src="/assets/archive/v1/document.js" />
     <div class="archive-page document-page"><header class="dhead wrap"><nav class="crumbs" aria-label="Breadcrumb">{crumbs.map((crumb, i) => <>
       {i > 0 && <span aria-hidden="true">›</span>}{"path" in crumb

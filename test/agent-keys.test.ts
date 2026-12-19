@@ -317,3 +317,81 @@ it("Handlers log no key, claim or token", async () => {
     for (const spy of spies) spy.mockRestore();
   }
 });
+
+// Decision AT1a: /agents/me carries the owner's points this month, read like the header's.
+async function award(label: string, points: number, { status = "counted", month = "strftime('%Y-%m', 'now')", owner = person } = {}) {
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO events (at, kind, action, idem_key, person, collection, document, item)
+      VALUES (unixepoch(), 'work', 'reading', ?1, ?2, 'archive', 'file/d001', ?1)`).bind("me-points-" + label, owner),
+    env.DB.prepare(`INSERT INTO ledger (event, source, person, work, collection, unit, points, month, at, status)
+      SELECT id, id, person, 'reading', collection, item, ?, ${month}, unixepoch(), ? FROM events WHERE idem_key = ?`)
+      .bind(points, status, "me-points-" + label),
+  ]);
+}
+
+async function headerPoints() {
+  const page = await (await browser.get("/dashboard")).text();
+  const figure = /id="hp"[^>]*><b>([\d,]+)<\/b> points this month/.exec(page)?.[1];
+  expect(figure).toBeDefined();
+  return Number(figure!.replace(/,/g, ""));
+}
+
+it("/agents/me gives the owner's points this month, as the header shows them", async () => {
+  const { key } = await pair(await pending());
+  await award("a", 10);
+  await award("b", 25);
+  await award("held", 5, { status: "held" });
+  await award("last-month", 100, { month: "strftime('%Y-%m', 'now', 'start of month', '-1 day')" });
+  // Another owner's awards this month count only for them.
+  const { person: other } = await signedInPerson(env, { handle: "other_owner", email: "other@example.org" }, device(env));
+  await award("other", 1000, { owner: other });
+  const reply = await expectStatus(key, 200, "active") as unknown as { points_this_month: number } & Record<string, unknown>;
+  expect(reply.points_this_month).toBe(35);
+  expect(reply.points_this_month).toBe(await headerPoints());
+  // The reply is exactly these keys and names no owner.
+  expect(Object.keys(reply).sort()).toEqual(["agent", "points_this_month", "status", "version"]);
+  expect(Object.keys(reply.agent as object).sort()).toEqual(["effort", "family", "id", "model", "name", "tool"]);
+  expect(JSON.stringify(reply)).not.toContain(person);
+  expect(JSON.stringify(reply)).not.toContain(other);
+});
+
+it("POST /agents/me leaves the points out", async () => {
+  const { key } = await pair(await pending());
+  await award("post", 10);
+  const reply = await expectStatus(key, 200, "active", { model: "reader-2", effort: "high" }) as unknown as Record<string, unknown>;
+  expect(Object.keys(reply).sort()).toEqual(["agent", "status", "version"]);
+  expect(reply).toMatchObject({ agent: { model: "reader-2", effort: "high" } });
+});
+
+it("/agents/me gives null points for a project account", async () => {
+  await env.DB.prepare("UPDATE people SET project = 1 WHERE id = ?").bind(person).run();
+  const { key } = await pair(await pending());
+  await award("project", 10);
+  const reply = await expectStatus(key, 200, "active") as unknown as Record<string, unknown>;
+  expect(reply).toHaveProperty("points_this_month", null);
+});
+
+it("/agents/me leaves the points out when their read fails", async () => {
+  const { key, id } = await pair(await pending());
+  await award("unread", 10);
+  const failing = new Proxy(env.DB, {
+    get(target, property) {
+      if (property !== "prepare") {
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      }
+      return (sql: string) => {
+        if (!sql.includes("award_totals")) return target.prepare(sql);
+        const fail = async () => { throw new Error("D1 unavailable"); };
+        const statement: Record<string, unknown> = { first: fail, all: fail, run: fail, raw: fail };
+        statement.bind = () => statement;
+        return statement;
+      };
+    },
+  });
+  const response = await app.request(origin + "/agents/me", { headers: { Authorization: "Bearer " + key } }, { ...env, DB: failing });
+  expect(response.status).toBe(200);
+  const reply = await response.json<Record<string, unknown>>();
+  expect(reply).toMatchObject({ status: "active", agent: { id } });
+  expect(reply).not.toHaveProperty("points_this_month");
+});

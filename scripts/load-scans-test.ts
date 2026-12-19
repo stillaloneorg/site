@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { parse, stringify } from "yaml";
 import { effectivePage, validatePageList } from "../src/registry/validate.ts";
 import { editDatabase, file, fixture, holdHeads, fixturePdf, header, jpeg, listPath, objectPrefix, pageList, ready,
-  readyDatabase, root, sha256, stencilPdf, white, type Fixture, type Result, type Row } from "./load-scans-fixtures.ts";
+  inlineMask, readyDatabase, renderPdf, root, sha256, stencilPdf, tiny, white, type Fixture, type Result, type Row } from "./load-scans-fixtures.ts";
 import { visibleDrawing } from "./load-scans.ts";
 
 test("A production apply with a shown page asks for the production credential only", async t => {
@@ -716,11 +716,13 @@ test("Other stencil layouts stay refused with today's messages", async t => {
     ["half-with-fill", white("144 0 0 288 0 0") + "0 g q 0 144 -72 0 72 0 cm /M Do Q", {}, "multiple embedded images"],
     ["flate", white(turned) + `0 g q ${turned} cm /M Do Q`, { flate: true }, "image does not cover its page within 3%"],
     ["beside-jpeg", `0 g q ${turned} cm /M Do Q q 144 0 0 288 0 0 cm /J Do Q`, {}, "unsupported stencil encoding ccitt"],
-    ["turned-jpeg", `q ${turned} cm /J Do Q`, {}, "image does not cover its page within 3%"],
     ["late-fill", `0 g q ${turned} cm /M Do Q ` + white(turned), {}, "unsupported stencil encoding ccitt"],
     ["damaged", stencilPage, { damaged: true }, "pdftoppm reported an error rendering the stencil: Syntax Error \\(\\d+\\): CCITTFax row is wrong length \\(\\d+\\)"],
   ] as const) {
-    refused(f, await f.batch([{ file: name, source: f.source(name + ".pdf", stencilPdf(content, options)), pages: 1 }]), name, new RegExp(`^row 1 \\(${name}\\): page 1: ${reason}\\n$`));
+    // --render takes no stencil layout the stencil rule refuses (decisions 360 and 419), so each message stays.
+    for (const flags of [[], ["--render", "300"]]) {
+      refused(f, await f.batch([{ file: name, source: f.source(name + ".pdf", stencilPdf(content, options)), pages: 1 }], flags), name, new RegExp(`^row 1 \\(${name}\\): page 1: ${reason}\\n$`));
+    }
   }
 });
 
@@ -930,6 +932,7 @@ test("Ready status prints each state and registry evidence without bucket access
     line(result, `cursor ${head} main ${head} equal`);
     line(result, `last-state-change ${state} 100`);
     line(result, `refused ${f.path("refused")} invalid 101`);
+    assert.doesNotMatch(result.stdout, new RegExp(`^refused ${f.path("cleared")} `, "m"), "a refusal a later acceptance cleared is not printed");
     assert.doesNotMatch(result.stdout, /^opening check:/m, "omitting inventory requests status only");
     assert.deepEqual(f.requests, []);
     assert.equal(existsSync(f.marker), false);
@@ -1173,4 +1176,379 @@ test("Holding a shown page removes its reading and display digests and preserves
   assert.deepEqual(held.pages, [{ page: 1, scan: "none", text: "held" }]);
   assert.deepEqual(f.requests, []);
   assert.equal(existsSync(f.marker), false);
+});
+
+// --render (decision 419): a page refused for two images, a JPEG 2000 or JBIG2 image, no image or tiny stencils over its
+// image is stored as the whole page rendered, only when the operator asks.
+const poppler = /^pdftoppm version (\S+)/.exec(spawnSync("pdftoppm", ["-v"], { encoding: "utf8" }).stderr)![1];
+const renderCases = [["multiple", "multiple embedded images", "multiple-images", "multiple embedded images"],
+  ["jpx", "unsupported image encoding jpx", "jpx-jbig2", "jpx image"], ["jbig2", "unsupported image encoding jbig2", "jpx-jbig2", "jbig2 image"],
+  ["none", "missing embedded image", "no-image", "no embedded image"],
+  ["tiny", "multiple embedded images", "tiny-stencil", "tiny stencils of at most 16 samples"]] as const;
+
+test("Without --render, pages with two images, JPEG 2000, JBIG2, no image or tiny stencils keep today's refusals", async t => {
+  const f = await fixture(t);
+  for (const [kind, reason] of renderCases) {
+    refused(f, await f.batch([{ file: kind, source: f.source(kind + ".pdf", renderPdf(kind)), pages: 1 }], ["--apply"]), kind,
+      new RegExp(`^row 1 \\(${kind}\\): page 1: ${reason}\\n$`));
+  }
+});
+
+for (const [kind, , reason, note] of renderCases) {
+  test(`--render stores a ${kind} page as the page rendered at that resolution`, async t => {
+    const f = await fixture(t);
+    const row = { file: kind, source: f.source(kind + ".pdf", renderPdf(kind)), pages: 1 };
+    const dry = await f.batch([row], ["--render", "300"]);
+    f.cleanDryRun("");
+    ok(dry);
+    const counts = { "multiple-images": 0, "jpx-jbig2": 0, "no-image": 0, "tiny-stencil": 0, coverage: 0, [reason]: 1 };
+    line(dry, `rendered ${kind} pages=1 multiple-images=${counts["multiple-images"]} jpx-jbig2=${counts["jpx-jbig2"]} no-image=${counts["no-image"]} ` +
+      `tiny-stencil=${counts["tiny-stencil"]} coverage=${counts.coverage} dpi=300 pdftoppm=${poppler}`);
+    // The whole page is the scan, so drawing on it is not flagged.
+    assert.doesNotMatch(dry.stdout, /^flagged /m);
+    ok(await f.batch([row], ["--render", "300", "--apply"]));
+    const stored = f.objects.get(f.key(kind))!;
+    assert.equal(stored.contentType, "image/png");
+    assert.deepEqual(pngSize(stored.body), [600, 1200]);
+    // The pixels are the page's: an independent render matches, and every page but the all-white JBIG2 one has ink and paper.
+    execFileSync("pdftoppm", ["-png", "-r", "300", "-cropbox", "-singlefile", row.source, join(f.dir, kind + "-reference")]);
+    const pixels = await grey(stored.body), reference = await grey(readFileSync(join(f.dir, kind + "-reference.png")));
+    assert.ok(pixels.equals(reference), "the stored scan is the page's render");
+    if (kind !== "jbig2") assert.ok(pixels.some(value => value < 64) && pixels.some(value => value > 160), "a blank page would fail here");
+    const entry = validList(f, kind).pages[0];
+    assert.equal(entry.sha256, sha256(stored.body));
+    assert.equal(entry.page_sha256, f.objects.get(f.key(kind) + ".page")!.hash);
+    assert.equal(entry.small_sha256, f.objects.get(f.key(kind) + ".small")!.hash);
+    const yaml = readFileSync(join(f.checkout, f.path(kind)), "utf8");
+    assert.match(yaml, new RegExp(`- page: 1 # rendered by pdftoppm ${poppler.replace(/\./g, "\\.")} at 300 dpi: ${note}$`, "m"));
+    // The render is byte-identical on the reload, so it uploads nothing and keeps the list.
+    f.commit();
+    f.requests.length = 0;
+    const again = await f.batch([row], ["--render", "300", "--apply"]);
+    ok(again);
+    assert.match(again.stdout, /uploaded=0 skipped=1 copies=0/);
+    assert.equal(readFileSync(join(f.checkout, f.path(kind)), "utf8"), yaml);
+  });
+}
+
+test("--render leaves an extractable page extracted and counts rendered pages per file", async t => {
+  const f = await fixture(t);
+  writeFileSync(join(f.dir, "a.pdf"), fixturePdf(["jpeg"]));
+  for (const kind of ["none", "multiple"] as const) writeFileSync(join(f.dir, kind + ".pdf"), renderPdf(kind));
+  execFileSync("pdfunite", ["a.pdf", "none.pdf", "multiple.pdf", "none.pdf", "mixed.pdf"].map(name => join(f.dir, name)));
+  const result = await f.batch([{ file: "mixed", source: join(f.dir, "mixed.pdf"), pages: 4, held: "4" }], ["--render", "150", "--apply"]);
+  ok(result);
+  line(result, `rendered mixed pages=2 multiple-images=1 jpx-jbig2=0 no-image=1 tiny-stencil=0 coverage=0 dpi=150 pdftoppm=${poppler}`);
+  assert.deepEqual(f.objects.get(f.key("mixed", 1))!.body, jpeg);
+  assert.deepEqual(pngSize(f.objects.get(f.key("mixed", 2))!.body), [300, 600]);
+  assert.equal(f.objects.has(f.key("mixed", 4)), false, "a held page is neither rendered nor uploaded");
+});
+
+test("--render reports tiny stencils as the reason even when the page has no other image, a JPEG 2000 or JBIG2 one, or two", async t => {
+  const f = await fixture(t);
+  const kinds = ["none", "jpx", "jbig2", "multiple"] as const;
+  for (const kind of kinds) writeFileSync(join(f.dir, kind + ".pdf"), renderPdf(kind, tiny));
+  execFileSync("pdfunite", [...kinds, "combined"].map(name => join(f.dir, name + ".pdf")));
+  const row = { file: "combined", source: join(f.dir, "combined.pdf"), pages: kinds.length };
+  const result = await f.batch([row], ["--render", "150", "--apply"]);
+  ok(result);
+  line(result, `rendered combined pages=4 multiple-images=0 jpx-jbig2=0 no-image=0 tiny-stencil=4 coverage=0 dpi=150 pdftoppm=${poppler}`);
+  const yaml = readFileSync(join(f.checkout, f.path("combined")), "utf8");
+  for (const page of [1, 2, 3, 4]) {
+    assert.match(yaml, new RegExp(`- page: ${page} # rendered by pdftoppm \\S+ at 150 dpi: tiny stencils of at most 16 samples$`, "m"));
+  }
+});
+
+test("--render reports tiny stencils as the reason over an image that does not cover its page", async t => {
+  const f = await fixture(t);
+  const row = { file: "small", source: f.source("small.pdf", stencilPdf("q 72 0 0 144 0 0 cm /J Do Q " + tiny)), pages: 1 };
+  refused(f, await f.batch([row]), "small", /^row 1 \(small\): page 1: image does not cover its page within 3%\n$/);
+  const result = await f.batch([row], ["--render", "300", "--apply"]);
+  ok(result);
+  line(result, `rendered small pages=1 multiple-images=0 jpx-jbig2=0 no-image=0 tiny-stencil=1 coverage=0 dpi=300 pdftoppm=${poppler}`);
+});
+
+// Decision 421: an image that does not cover its page is no loss once the page is drawn whole at its CropBox.
+test("--render draws a page whose only refusal is an image not covering it, at the CropBox", async t => {
+  const f = await fixture(t);
+  const cases = [
+    // FAA's and Australia's layout: one JPEG covering the MediaBox, around a CropBox 6 pt in on each side.
+    ["cropped", stencilPdf("q 144 0 0 288 0 0 cm /J Do Q", { crop: [6, 6, 138, 282] }), [550, 1150]],
+    ["half", stencilPdf("q 144 0 0 144 0 0 cm /J Do Q"), [600, 1200]],
+    ["turned-jpeg", stencilPdf(`q ${turned} cm /J Do Q`), [600, 1200]],
+  ] as const;
+  const rows = cases.map(([name, pdf]) => ({ file: name, source: f.source(name + ".pdf", pdf), pages: 1 }));
+  for (const row of rows) refused(f, await f.batch([row], ["--apply"]), row.file, /^row 1 \(\S+\): page 1: image does not cover its page within 3%\n$/);
+  const result = await f.batch(rows, ["--render", "300", "--apply"]);
+  ok(result);
+  for (const [[name, , size], row] of cases.map((item, i) => [item, rows[i]] as const)) {
+    line(result, `rendered ${name} pages=1 multiple-images=0 jpx-jbig2=0 no-image=0 tiny-stencil=0 coverage=1 dpi=300 pdftoppm=${poppler}`);
+    const stored = f.objects.get(f.key(name))!;
+    assert.deepEqual(pngSize(stored.body), size, name);
+    execFileSync("pdftoppm", ["-png", "-r", "300", "-cropbox", "-singlefile", row.source, join(f.dir, name + "-reference")]);
+    const pixels = await grey(stored.body), reference = await grey(readFileSync(join(f.dir, name + "-reference.png")));
+    assert.ok(pixels.equals(reference), `${name}: the stored scan is the page's render`);
+    assert.ok(pixels.some(value => value < 64) && pixels.some(value => value > 160), `${name}: a blank page would fail here`);
+    assert.match(readFileSync(join(f.checkout, f.path(name)), "utf8"),
+      new RegExp(`- page: 1 # rendered by pdftoppm \\S+ at 300 dpi: image does not cover its page$`, "m"));
+  }
+});
+
+test("--render still refuses a large stencil over an image that does not cover its page", async t => {
+  const f = await fixture(t);
+  const pdf = stencilPdf("q 72 0 0 144 0 0 cm /J Do Q 0 g " + inlineMask(5, 5, "40 0 0 40 60 120"));
+  for (const flags of [[], ["--render", "300"]]) {
+    refused(f, await f.batch([{ file: "large", source: f.source("large.pdf", pdf), pages: 1 }], flags), "large",
+      /^row 1 \(large\): page 1: image does not cover its page within 3%\n$/);
+  }
+});
+
+test("--render still refuses a page with one stencil of more than 16 samples beside tiny ones", async t => {
+  const f = await fixture(t);
+  for (const [name, mask] of [["square", [5, 5]], ["strip", [17, 1]]] as const) {
+    const pdf = stencilPdf("q 144 0 0 288 0 0 cm /J Do Q 0 g " + inlineMask(1, 1, "40 0 0 10 20 30") + inlineMask(mask[0], mask[1], "40 0 0 40 60 120"));
+    for (const flags of [[], ["--render", "300"]]) {
+      refused(f, await f.batch([{ file: name, source: f.source(name + ".pdf", pdf), pages: 1 }], flags), name, new RegExp(`^row 1 \\(${name}\\): page 1: multiple embedded images\\n$`));
+    }
+  }
+});
+
+test("A render that differs from the recorded digest stops before anything is sent", async t => {
+  const f = await fixture(t);
+  const pdf = renderPdf("none"), recorded = sha256("an earlier render");
+  const original = stringify({ file: "none", holder_url: "https://holder.invalid/file", file_sha256: sha256(pdf), page_count: 1,
+    scan: "shown", text: "publish", pages: [{ page: 1, sha256: recorded }] });
+  f.write(f.path("none"), original);
+  f.commit();
+  const result = await f.batch([{ file: "none", source: f.source("none.pdf", pdf), pages: 1 }], ["--render", "300", "--apply"]);
+  refused(f, result, "none", new RegExp(`^row 1 \\(none\\): page 1: the render differs from the recorded digest\\. Nothing was replaced\\.\\n` +
+    `list ${recorded}, render [0-9a-f]{64}, pdftoppm ${poppler.replace(/\./g, "\\.")} at 300 dpi\\n$`));
+  assert.equal(readFileSync(join(f.checkout, f.path("none")), "utf8"), original);
+});
+
+test("--render takes a resolution from 72 to 600 dpi and only where a source is read", async t => {
+  const f = await fixture(t);
+  const row = { file: "none", source: f.source("none.pdf", renderPdf("none")), pages: 1 };
+  for (const value of ["0", "71", "601", "300dpi", "1e3"]) {
+    const result = await f.batch([row], ["--render", value]);
+    assert.equal(result.code, 1);
+    assert.equal(result.stderr, "--render must be a whole number of dpi from 72 to 600\n");
+  }
+  const ready = await f.invoke([...f.base, "--ready", "--render", "300"]);
+  assert.equal(ready.code, 1);
+  assert.equal(ready.stderr, "--ready accepts only --env, --project, --index and --inventory\n");
+  assert.deepEqual(f.requests, []);
+});
+
+async function grey(png: Buffer): Promise<Buffer> {
+  const sharp = createRequire(createRequire(import.meta.url).resolve("wrangler"))("sharp");
+  return sharp(png).greyscale().raw().toBuffer();
+}
+
+test("--render keeps what the holder cropped out of the scan and of both copies", async t => {
+  const f = await fixture(t);
+  // The same page, on a wider MediaBox; the second also draws a square outside the CropBox.
+  const rows = ["inside", "outside"].map((name, i) => ({ file: name, pages: 1,
+    source: f.source(name + ".pdf", stencilPdf("0 g 10 10 50 50 re f" + (i ? " 200 10 50 50 re f" : ""), { box: [288, 288], crop: [144, 288] })) }));
+  ok(await f.batch(rows, ["--render", "72", "--apply"]));
+  assert.deepEqual(pngSize(f.objects.get(f.key("inside"))!.body), [144, 288]);
+  for (const suffix of ["", ".page", ".small"]) {
+    assert.ok(f.objects.get(f.key("inside") + suffix)!.body.equals(f.objects.get(f.key("outside") + suffix)!.body), `scan${suffix}`);
+  }
+});
+
+test("A Poppler message while rendering a page refuses it", async t => {
+  const f = await fixture(t);
+  // pdfimages lists no image and exits 0; pdftoppm draws the page but reports the unknown operator.
+  const row = { file: "warned", source: f.source("warned.pdf", stencilPdf("0 g 10 10 50 50 re f foo")), pages: 1 };
+  for (const flags of [[], ["--apply"]]) {
+    refused(f, await f.batch([row], ["--render", "300", ...flags]), "warned",
+      /^row 1 \(warned\): page 1: pdftoppm reported an error rendering the page: Syntax Error.*Unknown operator 'foo'\n$/);
+  }
+  assert.equal(existsSync(join(f.checkout, f.path("warned"))), false);
+});
+
+test("A reload at another resolution stops at the recorded digest, in a dry run and with --apply", async t => {
+  const f = await fixture(t);
+  const row = { file: "none", source: f.source("none.pdf", renderPdf("none")), pages: 1 };
+  ok(await f.batch([row], ["--render", "72", "--apply"]));
+  f.commit();
+  const yaml = readFileSync(join(f.checkout, f.path("none")), "utf8"), recorded = validList(f, "none").pages[0].sha256;
+  f.requests.length = 0;
+  rmSync(f.marker);
+  for (const flags of [[], ["--apply"]]) {
+    refused(f, await f.batch([row], ["--render", "96", ...flags]), "none", new RegExp(`^row 1 \\(none\\): page 1: the render differs from the recorded digest\\. ` +
+      `Nothing was replaced\\.\\nlist ${recorded}, render [0-9a-f]{64}, pdftoppm ${poppler.replace(/\./g, "\\.")} at 96 dpi\\n$`));
+  }
+  assert.equal(readFileSync(join(f.checkout, f.path("none")), "utf8"), yaml);
+});
+
+test("The rendered note lands on its own page whatever the list's order, and a missing note is a change", async t => {
+  const f = await fixture(t);
+  writeFileSync(join(f.dir, "a.pdf"), fixturePdf(["jpeg"]));
+  writeFileSync(join(f.dir, "none.pdf"), renderPdf("none"));
+  execFileSync("pdfunite", ["none.pdf", "a.pdf"].map(name => join(f.dir, name)).concat(join(f.dir, "two.pdf")));
+  const row = { file: "two", source: join(f.dir, "two.pdf"), pages: 2 };
+  ok(await f.batch([row], ["--render", "72", "--apply"]));
+  const note = new RegExp(`^\\s*- page: 1 # rendered by pdftoppm \\S+ at 72 dpi: no embedded image$`, "m");
+  assert.match(readFileSync(join(f.checkout, f.path("two")), "utf8"), note);
+  const loaded = parse(readFileSync(join(f.checkout, f.path("two")), "utf8"));
+  // The same values without the note: the dry run writes it back.
+  f.write(f.path("two"), stringify(loaded)); f.commit();
+  rmSync(f.marker); f.requests.length = 0;
+  const dry = await f.batch([row], ["--render", "72"]);
+  f.cleanDryRun("");
+  ok(dry);
+  line(dry, "lists new=0 changed=1 unchanged=0");
+  line(dry, `write ${f.path("two")}`);
+  // Page 2 first, as an operator may write it: the note goes beside page 1, not on the first item.
+  f.write(f.path("two"), stringify({ ...loaded, pages: [...loaded.pages].reverse() })); f.commit();
+  ok(await f.batch([row], ["--render", "72", "--apply"]));
+  const yaml = readFileSync(join(f.checkout, f.path("two")), "utf8");
+  assert.match(yaml, note);
+  assert.equal(yaml.match(/# rendered/g)!.length, 1, yaml);
+  assert.deepEqual(validList(f, "two").pages.map(entry => entry.page), [2, 1]);
+});
+
+test("--apply --expect refuses a batch other than the dry run's before any request", async t => {
+  const f = await fixture(t);
+  const row = { file: "none", source: f.source("none.pdf", renderPdf("none")), pages: 1 };
+  const fingerprint = (result: Result) => /^fingerprint ([0-9a-f]{64})$/m.exec(result.stdout)![1];
+  const dry = await f.batch([row], ["--render", "72"]);
+  f.cleanDryRun("");
+  ok(dry);
+  const at96 = await f.batch([row], ["--render", "96"]);
+  f.cleanDryRun("");
+  assert.equal(fingerprint(await f.batch([row], ["--render", "72"])), fingerprint(dry), "the same batch prints the same fingerprint");
+  f.cleanDryRun("");
+  assert.notEqual(fingerprint(at96), fingerprint(dry));
+  const other = await f.batch([row], ["--render", "72", "--apply", "--expect", fingerprint(at96)]);
+  assert.equal(other.code, 1);
+  assert.equal(other.stderr, `The batch differs from the dry run's fingerprint. Nothing was sent.\nexpected ${fingerprint(at96)}, batch ${fingerprint(dry)}\n`);
+  assert.equal(existsSync(f.marker), false);
+  assert.deepEqual(f.requests, []);
+  assert.equal(existsSync(join(f.checkout, f.path("none"))), false);
+  ok(await f.batch([row], ["--render", "72", "--apply", "--expect", fingerprint(dry)]));
+  assert.ok(f.objects.has(f.key("none")));
+  for (const flags of [["--expect", fingerprint(dry)], ["--render", "72", "--expect", fingerprint(dry)], ["--render", "72", "--apply", "--expect", "abc"]]) {
+    const result = await f.batch([row], flags);
+    assert.equal(result.code, 1);
+    assert.equal(result.stderr, "--expect takes the 64-character fingerprint the dry run printed, with --render and --apply\n");
+  }
+});
+
+// DIA C9a (COLL, 19/12): text published on every page, the scan linked on photo pages.
+test("A six-column inventory and a seven-column one with no linked pages write the same lists", async t => {
+  const f = await fixture(t);
+  const rows = [{ file: "plain", source: f.source("plain.pdf", fixturePdf([1, 2, 3])), pages: 3, held: "3" }];
+  const sevenRows = rows.map(row => ({ ...row, linked: "" }));
+  const six = await f.batch(rows);
+  ok(six);
+  assert.ok(readFileSync(join(f.dir, "inventory.tsv"), "utf8").startsWith(header + "\n"));
+  const seven = await f.batch(sevenRows);
+  ok(seven);
+  assert.ok(readFileSync(join(f.dir, "inventory.tsv"), "utf8").startsWith(header + "\tlinked\n"));
+  assert.equal(seven.stdout, six.stdout);
+  assert.doesNotMatch(seven.stdout, /^linked /m);
+  ok(await f.batch(rows, ["--apply"]));
+  const yaml = readFileSync(join(f.checkout, f.path("plain")), "utf8");
+  rmSync(join(f.checkout, f.path("plain")));
+  f.objects.clear();
+  ok(await f.batch(sevenRows, ["--apply"]));
+  assert.equal(readFileSync(join(f.checkout, f.path("plain")), "utf8"), yaml);
+});
+
+test("Linked pages publish their text, link the holder's scan and are never uploaded", async t => {
+  const f = await fixture(t);
+  const row = { file: "photos", url: "https://holder.invalid/photos.pdf", source: f.source("photos.pdf", fixturePdf([1, 2, 3, 4])), pages: 4, linked: "2;4" };
+  const dry = await f.batch([row]);
+  ok(dry);
+  line(dry, "pages shown=2 holder_link=2 none=0 publish=4 held=0");
+  line(dry, "linked photos pages=2");
+  assert.match(dry.stdout, /^upload pages=2 bytes=\d+ copies=4 /m);
+  ok(await f.batch([row], ["--apply"]));
+  const list = validList(f, "photos");
+  assert.equal(list.holder_url, "https://holder.invalid/photos.pdf");
+  for (const entry of list.pages) {
+    assert.deepEqual(effectivePage(list, entry), { scan: entry.page % 2 ? "shown" : "holder_link", text: "publish" });
+    if (entry.page % 2 === 0) assert.deepEqual(entry, { page: entry.page, scan: "holder_link" });
+  }
+  assert.deepEqual([...f.objects.keys()].sort(), [1, 3].flatMap(page => [f.key("photos", page), f.key("photos", page) + ".page", f.key("photos", page) + ".small"]).sort());
+  // A page shown by an earlier run and linked now drops its digests, as a held page does.
+  f.commit();
+  ok(await f.batch([{ ...row, linked: "2-4" }], ["--apply"]));
+  assert.deepEqual(validList(f, "photos").pages.slice(2), [{ page: 3, scan: "holder_link" }, { page: 4, scan: "holder_link" }]);
+});
+
+test("A page both held and linked, a linked page outside the file and linked pages without --scan shown are refused", async t => {
+  const f = await fixture(t);
+  const source = f.source("four.pdf", fixturePdf([1, 2, 3, 4]));
+  refused(f, await f.batch([{ file: "both", source, pages: 4, held: "1-2", linked: "2-3" }]), "both", /page 2 is both held and linked/);
+  refused(f, await f.batch([{ file: "outside", source, pages: 4, linked: "4-5" }]), "outside", /page outside page count/);
+  // Without a pages count the range is checked against the source's pages.
+  refused(f, await f.batch([{ file: "counted", source, linked: "5" }]), "counted", /page outside page count/);
+  for (const scan of ["holder_link", "none"]) {
+    refused(f, await f.batch([{ file: "links", pages: 4, linked: "1" }], ["--scan", scan]), "links", /linked pages need --scan shown/);
+  }
+  assert.equal(existsSync(join(f.checkout, "projects", f.project)), false);
+});
+
+test("Linking never releases a hold: --text held and a list's held page are refused", async t => {
+  const f = await fixture(t);
+  const source = f.source("four.pdf", fixturePdf([1, 2, 3, 4]));
+  refused(f, await f.batch([{ file: "run", source, pages: 4, linked: "2" }], ["--text", "held"]), "run", /^row 1 \(run\): linked pages publish their text; --text held would hold them\n$/);
+  // A list held by default (an earlier --text held run) and one held by a page's exception keep their holds.
+  ok(await f.batch([{ file: "default", source, pages: 4 }], ["--text", "held", "--apply"]));
+  f.commit();
+  ok(await f.batch([{ file: "exception", source, pages: 4, held: "3" }], ["--apply"]));
+  f.commit();
+  const lists = ["default", "exception"].map(name => readFileSync(join(f.checkout, f.path(name)), "utf8"));
+  f.requests.length = 0;
+  rmSync(f.marker, { force: true });
+  refused(f, await f.batch([{ file: "default", source, pages: 4, linked: "2" }], ["--apply"]), "default", /page 2 is linked but its text is held; linking never releases a hold/);
+  refused(f, await f.batch([{ file: "exception", source, pages: 4, linked: "3" }], ["--apply"]), "exception", /page 3 is linked but its text is held; linking never releases a hold/);
+  assert.deepEqual(["default", "exception"].map(name => readFileSync(join(f.checkout, f.path(name)), "utf8")), lists);
+});
+
+test("Under --render a linked page is neither rendered nor refused, and the fingerprint leaves it out", async t => {
+  const f = await fixture(t);
+  writeFileSync(join(f.dir, "a.pdf"), fixturePdf(["jpeg"]));
+  // A stencil the stencil rule does not take stays refused even with --render (decisions 360 and 419).
+  writeFileSync(join(f.dir, "large.pdf"), stencilPdf("0 g q 0 576 -288 0 288 0 cm /M Do Q"));
+  writeFileSync(join(f.dir, "none.pdf"), renderPdf("none"));
+  execFileSync("pdfunite", ["a.pdf", "large.pdf", "none.pdf", "mixed.pdf"].map(name => join(f.dir, name)));
+  const row = { file: "mixed", source: join(f.dir, "mixed.pdf"), pages: 3 };
+  refused(f, await f.batch([row], ["--render", "150"]), "mixed", /^row 1 \(mixed\): page 2: unsupported stencil encoding ccitt\n$/);
+  const dry = await f.batch([{ ...row, linked: "2-3" }], ["--render", "150"]);
+  ok(dry);
+  assert.doesNotMatch(dry.stdout, /^rendered /m);
+  line(dry, "linked mixed pages=2");
+  const fingerprint = /^fingerprint ([0-9a-f]{64})$/m.exec(dry.stdout)![1];
+  // Only page 1's scan and the whole source file count, worked out here apart from the loader.
+  assert.equal(fingerprint, sha256(Buffer.from(["dpi 150", `file mixed ${sha256(readFileSync(join(f.dir, "mixed.pdf")))}`, `page 1 ${sha256(jpeg)}`].join("\n"))));
+  // Linking other pages loads other bytes, so the old fingerprint refuses before any bucket access.
+  const relinked = await f.batch([{ ...row, linked: "1-2" }], ["--render", "150", "--apply", "--expect", fingerprint]);
+  assert.equal(relinked.code, 1);
+  assert.match(relinked.stderr, new RegExp(`^The batch differs from the dry run's fingerprint\\. Nothing was sent\\.\nexpected ${fingerprint}, batch (?!${fingerprint})[0-9a-f]{64}\n$`));
+  assert.deepEqual(f.requests, []);
+  assert.equal(f.objects.size, 0);
+  assert.equal(existsSync(join(f.checkout, f.path("mixed"))), false);
+  ok(await f.batch([{ ...row, linked: "2-3" }], ["--render", "150", "--apply", "--expect", fingerprint]));
+  const list = validList(f, "mixed");
+  assert.deepEqual(list.pages.map(entry => effectivePage(list, entry).scan), ["shown", "holder_link", "holder_link"]);
+  assert.doesNotMatch(readFileSync(join(f.checkout, f.path("mixed")), "utf8"), /rendered by/);
+  assert.deepEqual(f.objects.get(f.key("mixed", 1))!.body, jpeg);
+  assert.equal(f.objects.has(f.key("mixed", 2)) || f.objects.has(f.key("mixed", 3)), false);
+});
+
+test("The opening check reads a seven-column inventory and HEADs only the shown pages", async t => {
+  const f = await fixture(t);
+  const list = pageList("photos", "shown", 2);
+  list.pages[1] = { page: 2, scan: "holder_link" };
+  readyDatabase(f, [list]);
+  const result = await ready(f, f.inventory([{ file: "photos", pages: 2, linked: "2" }]));
+  ok(result);
+  line(result, "pages physical=2 held=0 readable=2 documents=1");
+  line(result, "opening check: PASS");
+  assert.deepEqual(f.requests.filter(r => r.startsWith("HEAD ")), ["HEAD " + f.key("photos", 1)]);
 });

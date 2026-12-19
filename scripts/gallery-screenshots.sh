@@ -34,7 +34,7 @@ fi
 
 mkdir -p -- "$out"
 profile=$(mktemp -d)
-"$chrome" --headless=new --hide-scrollbars --no-first-run --remote-debugging-port=0 \
+"$chrome" --headless=new --use-mock-keychain --password-store=basic --hide-scrollbars --no-first-run --remote-debugging-port=0 \
   --user-data-dir="$profile" about:blank 2>/dev/null &
 chrome_pid=$!
 cleanup() {
@@ -110,18 +110,17 @@ if (id && secret) {
 }
 const paths = [
   ["home", "/"],
-  ["work", "/work"],
-  ["practice", "/practice"],
+  ["archive", "/archive"],
+  ["take-part", "/take-part"],
+  ["progress", "/progress"],
+  ["review", "/review"],
   ["gallery", "/_gallery"],
   ["roadmap", "/roadmap"],
   ["support", "/support"],
   ["docs", "/docs"],
   ["about", "/about"],
-  ["rankings", "/rankings"],
   ["terms", "/terms"],
   ["status", "/status"],
-  ["analytics", "/analytics"],
-  ["analytics-work", "/analytics?view=work"],
   ["missing", "/no-such-page"],
 ];
 for (const width of [1440, 1024, 390]) {

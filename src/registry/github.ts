@@ -5,7 +5,7 @@ const approver = 2853530;
 const gapLimit = 250;
 
 type GitHubEnv = { ENVIRONMENT: string; GITHUB_APP_KEY: string };
-type Commit = { sha: string; parents: { sha: string }[] };
+type Commit = { sha: string; commit?: { committer?: { date: string } }; parents: { sha: string }[] };
 type TreeEntry = { path: string; type: "tree" | "blob" | "commit"; sha: string };
 
 export function repositoryFor(environment: string) {
@@ -137,6 +137,12 @@ export async function registryClient(env: GitHubEnv, { repository, folder }: { r
         path = "commits" + next.search;
       }
     },
+    async firstParent(sha: string) {
+      const data = await (await read("git/commits/" + encodeURIComponent(sha))).json<Commit>();
+      const [commit] = commitList([data]);
+      if (commit.sha !== sha) throw new Error("Unexpected registry commit");
+      return commit.parents[0]?.sha ?? null;
+    },
     async projectsTree(commit: string) {
       return (await tree(commit, false)).find(e => e.path === folder && e.type === "tree")?.sha ?? null;
     },
@@ -156,6 +162,8 @@ export async function registryClient(env: GitHubEnv, { repository, folder }: { r
       const pulls = await lookup<{ merge_commit_sha: string | null; number: number }[]>(`commits/${encodeURIComponent(sha)}/pulls`);
       if (!Array.isArray(pulls) || !pulls.every(p => Number.isSafeInteger(p?.number) && p.number > 0 &&
           (p.merge_commit_sha === null || nonempty(p.merge_commit_sha)))) return null;
+      // An empty association list can lag a merge. Keep it distinct from failed approval evidence.
+      if (!pulls.length) return undefined;
       for (const p of pulls) {
         if (p.merge_commit_sha !== sha) continue;
         const pr = await lookup<{ merged_at: string; title: string; merged_by: { id: number } | null;

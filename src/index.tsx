@@ -3,15 +3,15 @@ import { jsxRenderer } from "hono/jsx-renderer";
 
 const app = new Hono<{ Bindings: Cloudflare.StagingEnv | Cloudflare.ProductionEnv }>();
 
-import { reads } from "./mission-control/reads";
-
-app.route("/internal/mission-control", reads);
-
 // add-discoverability
 import { indexing } from "./discovery/indexing";
 
 app.use("*", indexing);
 // end add-discoverability
+
+import { reads } from "./mission-control/reads";
+
+app.route("/internal/mission-control", reads);
 
 // row 33: tracking and consent
 import { postGuards } from "./accounts/routes";
@@ -20,6 +20,12 @@ import { choose, measurement } from "./tracking/consent";
 app.use("*", measurement);
 app.post("/terms", ...postGuards, choose);
 // end row 33
+
+// redesign-site-navigation: moved addresses answer 301 before the session middleware, so they read and write nothing (D-1).
+import { moved } from "./home/moved";
+
+moved(app);
+// end redesign-site-navigation
 
 app.get("/favicon.ico", (c) => c.env.ASSETS.fetch(new Request(new URL("/assets/v1/icon.svg", c.req.url))));
 
@@ -33,12 +39,10 @@ app.route("/", accounts);
 
 // row 23: home and work
 import { home } from "./home/page";
-import { work } from "./home/work";
-import { practice } from "./home/practice";
+import { takePart } from "./home/take-part";
 
 app.get("/", home);
-app.get("/work", work);
-app.get("/practice", practice);
+app.get("/take-part", takePart);
 // end row 23
 
 app.get("/health", (c) => {
@@ -56,6 +60,7 @@ app.get("/_gallery", jsxRenderer(), (c) =>
 
 // row 03: event log and records
 import { exportDesk } from "./desk/export";
+import { checkPairs } from "./desk/pair-check";
 import { runJob } from "./desk/jobs";
 import { publishTotals } from "./desk/totals";
 import { publish } from "./desk/publication";
@@ -119,6 +124,9 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
       break;
     case "0 2 * * *":
       ctx.waitUntil(runJob(env.DB, "export", at, () => exportDesk(env.DB, env.EXPORTS, at)));
+      if (env.ENVIRONMENT === "production") {
+        ctx.waitUntil(runJob(env.DB, "pairs", at, () => checkPairs(env.DB, env.EMAIL, at)));
+      }
       break;
     case "30 2 * * *":
       ctx.waitUntil(runJob(env.DB, "discovery", at, () => runDiscovery(env, at)).catch(() => {
@@ -153,19 +161,17 @@ import { dashboard } from "./dashboard/page";
 app.get("/dashboard", requirePerson, dashboard);
 // end row 22
 
-// row 24: analytics page
-import { analytics } from "./analytics/page";
+// redesign-site-navigation: Progress brings rows 24 and 19 together.
+import { progressPage } from "./progress/page";
 
-app.get("/analytics", analytics);
-// end row 24
+app.get("/progress", jsxRenderer(), progressPage);
 
 // add-discoverability
 import { robots } from "./discovery/robots";
 import { sitemap, llms, collectionCsv, indexNowKey } from "./discovery/serve";
-import { browsePage, sightingsHub } from "./discovery/pages";
+import { browsePage } from "./discovery/pages";
 import { scoreboardCsv } from "./benchmark/page";
 
-app.get("/sightings", sightingsHub);
 app.get("/sightings/place/:country", browsePage);
 app.get("/sightings/place/us/:state", browsePage);
 app.get("/sightings/year/:year", browsePage);
@@ -223,12 +229,6 @@ app.use("/contests/*", contestCache);
 app.get("/contests/:project", contestPage);
 app.get("/contests/:project/chart/:file", contestChart);
 // end row 32
-
-// row 19: rankings
-import { rankingsPage } from "./rankings/page";
-
-app.get("/rankings", jsxRenderer(), rankingsPage);
-// end row 19
 
 // row 20: teams
 import { teams } from "./teams/routes";

@@ -322,7 +322,7 @@ describe("Below-cutoff handles, points and named places agree with Rankings", ()
       },
     });
     const placed = await placings(observedDb, "reader-a", at);
-    expect(sql.filter(query => query.includes("GROUP BY g.person"))).toHaveLength(1);
+    expect(sql.filter(query => query.includes("FROM award_totals a"))).toHaveLength(1);
     expect(placed.month).toMatchObject({ status: "placed", asOf: at, boards: { overall: { points: 10 } } });
     expect(placed.all).toMatchObject({ status: "placed", asOf: at, boards: { overall: { points: 20 } } });
     expect(placed.month.season).toEqual(placed.all.season);
@@ -336,7 +336,7 @@ describe("Below-cutoff handles, points and named places agree with Rankings", ()
     const deleted = await placings(db, "reader-b", at);
     for (const period of ["month", "all"] as const) expect(deleted[period].status).toBe("unknown");
     clearKept();
-    const unavailable = await placings(failingDb(/GROUP BY g.person/), "newcomer", at);
+    const unavailable = await placings(failingDb(/FROM award_totals a/), "newcomer", at);
     for (const period of ["month", "all"] as const) expect(unavailable[period]).toMatchObject({ status: "unavailable", asOf: null, boards: {}, kinds: {} });
   });
 
@@ -502,7 +502,7 @@ describe("Verified zero, unknown handle and unavailable source give different pa
 
   it("Keeps an unavailable board separate from zero and a failed identity separate from missing", async () => {
     await addPerson("volunteer", "alice");
-    const html = await (await profileGet("/@alice", profileEnv(failingDb(/GROUP BY g.person/)))).text();
+    const html = await (await profileGet("/@alice", profileEnv(failingDb(/FROM award_totals a/)))).text();
     const card = await cardHtml(html);
     expect(card.match(/Not available right now/g)).toHaveLength(2);
     expect(card).not.toMatch(/>0<|0 points/);
@@ -513,6 +513,23 @@ describe("Verified zero, unknown handle and unavailable source give different pa
 });
 
 describe("Both cards show the empty finished-work state while the record lists accepted ledger work", () => {
+  it("A first description check appears as a check in the work table", async () => {
+    await addPerson("volunteer", "alice");
+    await awards("volunteer", "description_check", 1, { points: 3 });
+    const work = (await (await profileGet()).text()).split("<h3>Documents and projects</h3>")[1].split("</section>")[0];
+    expect(work).toContain("volume/d001");
+    expect(work).toContain("Description checks");
+    expect(work).toContain("1 check");
+  });
+
+  it("Work with no visible kinds shows the empty message without a table", async () => {
+    await addPerson("volunteer", "alice");
+    await awards("volunteer", "unlisted", 1);
+    const work = (await (await profileGet()).text()).split("<h3>Documents and projects</h3>")[1].split("</section>")[0];
+    expect(work).toContain("No accepted work yet");
+    expect(work).not.toContain("<table");
+  });
+
   it("Keeps finished-work empty while showing accepted documents, units, dates and the Rankings place", async () => {
     await readers();
     await collection("archive", "Archive files");
@@ -597,7 +614,7 @@ describe("Switches suppress data in HTML and both downloads; live visibility is 
     for (const hidden of ["Hidden team", "Hidden agent", "hidden-family", "Activity", "Week starting", "pf-act"]) expect(html).not.toContain(hidden);
     expect(queries.some(sql => /SELECT name, family|sum\(points\) AS points|FROM teams AS t/.test(sql))).toBe(false);
     for (const file of cardFiles) expect(await (await profileGet("/@alice/" + file)).text()).not.toContain("Hidden team");
-    const rankings = await profileGet("/rankings");
+    const rankings = await profileGet("/progress");
     expect(await rankings.text()).toContain("@alice");
   });
 });
@@ -610,7 +627,7 @@ describe("Public profile rendering and download failures", () => {
       .map(script => script.replace(/ data-route="[^"]*"/, ""));
     for (const cookie of ["", "theme=dark; __Host-sa_analytics=granted; __Host-sa_recordings=granted"]) {
       const profile = scripts(await (await profileGet("/@alice", environment, cookie)).text());
-      const shell = scripts(await (await profileGet("/rankings", environment, cookie)).text());
+      const shell = scripts(await (await profileGet("/progress", environment, cookie)).text());
       expect(shell.length).toBe(cookie ? 2 : 1);
       expect(profile).toEqual(shell);
     }
@@ -634,7 +651,7 @@ describe("Public profile rendering and download failures", () => {
   it("Fails each download closed when the person, board, badges or either stylesheet fails", async () => {
     await addPerson("volunteer", "alice");
     for (const environment of [
-      profileEnv(failingDb(/FROM people WHERE handle/)), profileEnv(failingDb(/GROUP BY g.person/)),
+      profileEnv(failingDb(/FROM people WHERE handle/)), profileEnv(failingDb(/FROM award_totals a/)),
       profileEnv(failingDb(/GROUP BY work, collection, month/)),
       profileEnv(db, "/assets/v4/tokens.css"), profileEnv(db, "/assets/profiles/v1/card.css"),
     ]) for (const file of cardFiles) {
@@ -916,7 +933,7 @@ describe("Legacy defaults, field limits, link validation, concurrent edits and o
     const masked = await new HTMLRewriter().on("[data-private]", { element(el) { el.remove(); } })
       .transform(new Response(html)).text();
     expect(masked).not.toMatch(/alice@example.org|@alice|name="field"|role="switch"/);
-    const baseline = await (await browser.get("/rankings")).text();
+    const baseline = await (await browser.get("/progress")).text();
     expect(html.match(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/g)).toEqual(baseline.match(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/g));
     await markProject(person);
     const project = await (await browser.get("/account")).text();
@@ -1074,7 +1091,7 @@ describe("Switches suppress data in HTML and both downloads; live visibility is 
       expect(editor).toContain('value="1">Show it');
       for (const secret of secrets) expect(editor).not.toContain(secret);
     }
-    expect(await (await profileGet("/rankings", environment)).text()).toContain("@alice");
+    expect(await (await profileGet("/progress", environment)).text()).toContain("@alice");
     expect(await db.prepare("SELECT count(*) AS n FROM events").first<number>("n")).toBe(events);
     redirect(await browser.post("/account/switch", { name: "agents", value: "1" }), "/account?saved=1");
     expect(await (await browser.get("/account")).text()).toContain("Editor hidden agent");
@@ -1259,4 +1276,18 @@ describe("Review fixes: drawn parts, site addresses, safe text and closed downlo
     expect(notices).toContain("<p>Not available right now</p>");
     expect(notices).not.toContain("You earned");
   });
+});
+
+it("Profile links point at Progress", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(at * 1000));
+  const { environment, cookie, person } = await editorOwner();
+  await awards(person, "reading", 1);
+  const profile = await (await profileGet()).text();
+  expect(profile).toContain('href="/progress#people">Progress</a>');
+  expect(await cardHtml(profile)).toContain('href="/progress?find=alice#people">See on Progress</a>');
+  for (const file of cardFiles) expect(await (await profileGet("/@alice/" + file)).text()).toContain("See on Progress");
+  const editor = await (await profileGet("/account", environment, cookie)).text();
+  expect(editor).toContain("Your handle still appears on Progress");
+  for (const html of [profile, editor]) expect(html).not.toMatch(/Rankings|\/rankings/);
 });

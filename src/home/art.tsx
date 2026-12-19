@@ -34,7 +34,13 @@ const collections: Record<string, CollectionArt> = {
     "country": "Denmark",
     "short": "Denmark",
     "source": "Air Force"
-  }
+  },
+  // Production's registry ids. Each keeps its own label; three share one drawing (see placements below).
+  "es-defensa": { country: "Spain", short: "Spain", source: "Expedientes" },
+  "us-pursue": { country: "United States", short: "PURSUE", source: "Releases 1–8" },
+  "us-bluebook": { country: "United States", short: "Blue Book", source: "US archives" },
+  "us-rg615": { country: "United States", short: "RG 615", source: "US archives" },
+  "us-fbi-vault": { country: "United States", short: "FBI Vault", source: "FBI" },
 };
 const placements: Record<string, Record<ArtPlacement, number>> = {
   "br-an": {
@@ -80,6 +86,15 @@ const placements: Record<string, Record<ArtPlacement, number>> = {
     "mini": 13
   }
 };
+// One card and tile for each distinct drawing, before the registry aliases below.
+export const coverSprite = "/assets/progress/art/v1/covers.svg";
+export const tileSprite = "/assets/archive/art/v1/tiles.svg";
+export const coverIds = Object.keys(placements);
+
+// Production's ids reuse the drawings made for staging's ids.
+placements["es-defensa"] = placements["es-mde-expovni"];
+placements["us-pursue"] = placements["us-dow-pursue"];
+placements["us-bluebook"] = placements["us-rg615"] = placements["us-fbi-vault"] = placements["us-nara"];
 
 // Extracted by .build-ref/extract-art.mjs from the approved mockup generators.
 // Shared bodies are stored once; local targets receive the stable placement/project prefix.
@@ -162,14 +177,24 @@ export function ArtSymbols({ ids, placements: used }: { ids: readonly string[]; 
   }</defs></svg>;
 }
 
-export function Art({ id, placement }: { id: string; placement: ArtPlacement }) {
+// Home shares pictures across placements and registry aliases. Take part uses its inline symbols.
+export function homePictures() {
+  return [...new Set(Object.values(placements).flatMap(({ card, ticket }) => [card, ticket]))]
+    .map(index => ({ id: "picture-" + index, ...drawings[index] }));
+}
+
+export function Art({ id, placement, sprite, external = false }: { id: string; placement: ArtPlacement; sprite?: string; external?: boolean }) {
   const art = picture(id, placement);
   if (!art) return <svg viewBox="0 0 280 204" class="art" aria-hidden="true" focusable="false">
-    <rect width="280" height="204" fill="var(--pic-bg)" />
-    {raw(shelf[0].replace("<svg ", '<svg x="120" y="82" width="40" height="40" '))}
+    {external && placement === "tile" ? <use href={tileSprite + "#art-tile-fallback"} /> : <>
+      <rect width="280" height="204" fill="var(--pic-bg)" />
+      {raw(shelf[0].replace("<svg ", '<svg x="120" y="82" width="40" height="40" '))}
+    </>}
   </svg>;
+  const file = external && (placement === "card" ? coverSprite : placement === "tile" ? tileSprite : "");
+  const original = file && coverIds.find(key => placements[key] === placements[id]);
   return <svg viewBox={art.viewBox} class={`art art-${placement}`} preserveAspectRatio={placement === "ticket" ? "xMidYMid meet" : "xMidYMid slice"} aria-hidden="true" focusable="false">
-    <use href={`#${symbolId(id, placement)}`} />
+    <use href={sprite ? `${sprite}#picture-${placements[id][placement]}` : `${file || ""}#${symbolId(original || id, placement)}`} />
   </svg>;
 }
 
@@ -193,16 +218,4 @@ export function PracticePage({ line = 1, whole = false }: { line?: 1 | 2 | 3; wh
 
 export function PracticeCrop({ line }: { line: 1 | 2 | 3 }) {
   return raw(crops[line - 1]);
-}
-
-/** The Science slots of Home and Work show these while no contest exists; a contest's own cards replace them. */
-export const preparingScience = [
-  ["Solar images", "Checking solar event images against NASA's event catalogue."],
-  ["Ships' logbooks", "Reading old weather entries against existing transcriptions."],
-  ["Detector contests", "Telling lens flares, birds, drones and balloons from unknowns."],
-] as const;
-
-export function PreparingCards() {
-  return <>{preparingScience.map(([title, line]) => <article class="card card-open"><div class="card-body"><p class="card-src">In preparation</p>
-    <h4 class="card-name">{title}</h4><p class="card-src">{line}</p></div></article>)}</>;
 }

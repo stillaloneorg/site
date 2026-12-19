@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
+import { fooFighter } from "./desk-fixtures";
+import * as settle from "../src/desk/settle";
 import { app } from "../src/index";
 import { eligiblePath, measurement } from "../src/tracking/consent";
 import { countingDb, device, hidden, origin, pendingForm, redirect, sendLink, signedInPerson, testEnv } from "./helpers/sign-in";
@@ -694,7 +696,7 @@ describe("row 33: tracking and consent", () => {
     await pendingForm(env, pending, "pending@example.org");
     const { cookie: session } = await signedInPerson(env);
     const requests: { path: string; cookie?: string }[] = [
-      ...["/", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/analytics", "/rankings",
+      ...["/", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/progress", "/take-part",
         "/sign-in", "/dashboard", "/agent-setup"].map(path => ({ path })),
       { path: "/sign-up", cookie: pending.cookie("__Host-sa_signup") },
       { path: "/sign-out-everywhere", cookie: session },
@@ -883,20 +885,35 @@ describe("row 33: tracking and consent", () => {
     }
   });
 
-  it("The signed-in header's points and account menu are masked from recordings", async () => {
+  it("Personal figures are masked from recordings", async ({ onTestFinished }) => {
     const env = trackingEnv();
-    const { cookie } = await signedInPerson(env, { handle: "masked_one" });
-    for (const path of ["/roadmap", "/rankings", "/dashboard"]) {
+    const { person, cookie } = await signedInPerson(env, { handle: "masked_one" });
+    await fooFighter("masked-agent", person);
+    const lines = vi.spyOn(settle, "personLines").mockResolvedValue({ own: 2, by: { a: 87 } });
+    onTestFinished(() => { lines.mockRestore(); });
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO events (at, kind, action, idem_key, person) VALUES (unixepoch(), 'work', 'reading', 'masked', ?)").bind(person),
+      env.DB.prepare(`INSERT INTO ledger (event, source, person, work, collection, unit, points, month, at, status)
+        SELECT id, id, person, 'reading', 'archive', 'page', 48210, strftime('%Y-%m','now'), unixepoch(), 'counted'
+        FROM events WHERE idem_key = 'masked'`),
+    ]);
+    for (const path of ["/take-part", "/roadmap", "/progress", "/dashboard"]) {
       const html = await (await app.request(origin + path, { headers: { Cookie: cookie + "; " + grantedBoth } }, env)).text();
+      await expectLoader(html, path, "G-TEST123", "clarity-test");
       const marked: string[] = [];
-      await new HTMLRewriter().on("header .pts, header details.me, header .me-line", { element(el) {
-        marked.push(el.tagName + ":" + el.hasAttribute("data-private"));
+      await new HTMLRewriter().on("header .for-you, header details.me, header .me-id, header .me-line, main .status.mono", { element(el) {
+        marked.push(el.getAttribute("class") + ":" + el.hasAttribute("data-private"));
       } }).transform(new Response(html)).text();
-      expect(marked, path).toEqual(["span:true", "details:true", "div:true"]);
-      const header = (html.match(/<header[\s\S]*?<\/header>/) ?? [""])[0];
+      const common = ["me:true", "me-id:true", "me-line:true"];
+      expect(marked, path).toEqual(path === "/take-part" ? ["for-you:true", ...common, "status mono:true"] : common);
+      expect(html).toContain("48,210");
+      if (path === "/take-part") expect(html).toContain(">87</");
       const masked = await new HTMLRewriter().on("[data-private]", { element(el) { el.remove(); } })
-        .transform(new Response(header)).text();
-      expect(masked, path).not.toMatch(/masked_one| pts</);
+        .transform(new Response(html)).text();
+      const header = masked.match(/<header[\s\S]*?<\/header>/)?.[0];
+      expect(header, path).toBeDefined();
+      expect(header, path).not.toMatch(/masked_one|48,210|\b87\b| pts</);
+      expect(masked, path).not.toContain('class="status mono"');
     }
   });
 
@@ -1358,11 +1375,34 @@ it("Science item and frame pages have no measurement after consent", async () =>
     expect(await consentNotices(html)).toHaveLength(0);
   }
 });
-it("Work and Science decisions index pages stay measured", async () => {
-  for (const path of ["/work", "/review/science"]) {
+it("Take part and Science decisions index pages stay measured", async () => {
+  for (const path of ["/take-part", "/review/science"]) {
     expect(eligiblePath(path)).toBe(true);
     expect(await scienceMeasurement(path)).toContain(measureSrc);
   }
+});
+
+const practiceSources = import.meta.glob<string>(["../public/assets/tracking/v4/measure.js", "../public/assets/static-pages/v2/pages.js"],
+  { query: "?raw", import: "default", eager: true });
+// The home-and-work suite holds the same scenario without scripts; this is its part with measurement on.
+it("Practice works without scripts and sends nothing", async () => {
+  const response = await get("/take-part", grantedBoth, { country: "BR" });
+  expect(response.status).toBe(200);
+  const html = await response.text();
+  // The measurement loader is the only script added to the page's own Copy script.
+  expect((await elements(html, "script[src]")).map(el => el.attrs.src)).toEqual(["/assets/static-pages/v2/pages.js", measureSrc]);
+  expect(await measureScripts(html)).toHaveLength(1);
+  // Choosing B then A is a radio change inside a fieldset: no form to submit, no address to change, no handler.
+  expect(await elements(html, "main form")).toHaveLength(0);
+  const radios = await elements(html, "main fieldset.pl input[type=radio]");
+  expect(radios.length).toBeGreaterThan(0);
+  for (const radio of radios) for (const name of ["form", "formaction", "onchange", "onclick", "oninput"]) expect(radio.attrs).not.toHaveProperty(name);
+  for (const [path, source] of Object.entries(practiceSources)) {
+    // Neither script listens to a choice, asks the site's origin, writes storage or fires a custom measurement event.
+    expect(source, path).not.toMatch(/addEventListener\(\s*["'](?:change|input|submit)["']|fetch\(|sendBeacon|XMLHttpRequest|localStorage|sessionStorage|["']event["']/);
+  }
+  // pages.js sets no cookie; measure.js only clears Clarity's own cookies when recordings are withdrawn.
+  expect(practiceSources["../public/assets/static-pages/v2/pages.js"]).not.toContain("document.cookie");
 });
 
 describe("consent regions", () => {

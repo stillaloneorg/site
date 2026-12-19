@@ -4,7 +4,11 @@
   "sources": [
     {
       "name": "scoreboard.json",
-      "sha256": "6e6c448569d088097a6f2001c60d23e4bd229251f3efedacf81148a4ca9fa833"
+      "sha256": "1008153a73c0cafaaafb528af1e6079e38e0aba5af8c5e80fcb3610b265dac3a"
+    },
+    {
+      "name": "20261217-benchmark-api-cost.json",
+      "sha256": "caae7ac1c2e0ecedecc6e411a4bc215c5ff1ad00971907c3dc40fe8546a21333"
     }
   ],
   "pages_scored": 68,
@@ -54,7 +58,14 @@
           "combined": 84.9,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 87.42,
+        "es": 80.48,
+        "pt": 80.4
+      },
+      "usd_api_per_page": 0.31503597843137254,
+      "tokens_estimated": false
     },
     {
       "row": "project/claude-fable-5-2/low",
@@ -99,7 +110,14 @@
           "combined": 84.94,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 87.28,
+        "es": 82.94,
+        "pt": 80.71
+      },
+      "usd_api_per_page": 0.2628787539215686,
+      "tokens_estimated": false
     },
     {
       "row": "project/claude-fable-5-2/max",
@@ -144,7 +162,14 @@
           "combined": 84.72,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 87.52,
+        "es": 81.67,
+        "pt": 78.09
+      },
+      "usd_api_per_page": 1.4138313625716807,
+      "tokens_estimated": false
     },
     {
       "row": "project/claude-fable-5-2/medium",
@@ -189,7 +214,14 @@
           "combined": 85.23,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 87.16,
+        "es": 81.9,
+        "pt": 81.13
+      },
+      "usd_api_per_page": 0.27253992745098043,
+      "tokens_estimated": false
     },
     {
       "row": "project/claude-fable-5-2/xhigh",
@@ -234,7 +266,14 @@
           "combined": 85.45,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 88.13,
+        "es": 81.67,
+        "pt": 79.72
+      },
+      "usd_api_per_page": 0.41141538529411764,
+      "tokens_estimated": false
     },
     {
       "row": "project/claude-haiku-5-5/high",
@@ -279,7 +318,14 @@
           "combined": 74.79,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 75.02,
+        "es": 71.59,
+        "pt": 70.81
+      },
+      "usd_api_per_page": 0.005517489656862744,
+      "tokens_estimated": false
     },
     {
       "row": "project/claude-haiku-5-5/low",
@@ -324,7 +370,14 @@
           "combined": 72.41,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 74.31,
+        "es": 70.71,
+        "pt": 67.66
+      },
+      "usd_api_per_page": 0.003903602549019608,
+      "tokens_estimated": false
     },
     {
       "row": "project/claude-haiku-5-5/max",
@@ -369,7 +422,14 @@
           "combined": 76.02,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 76.84,
+        "es": 73.57,
+        "pt": 73.38
+      },
+      "usd_api_per_page": 0.02345911602941177,
+      "tokens_estimated": false
     },
     {
       "row": "project/claude-haiku-5-5/medium",
@@ -414,7 +474,14 @@
           "combined": 72.81,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 73.89,
+        "es": 71.75,
+        "pt": 69.97
+      },
+      "usd_api_per_page": 0.0043421042647058825,
+      "tokens_estimated": false
     },
     {
       "row": "project/claude-haiku-5-5/xhigh",
@@ -459,7 +526,14 @@
           "combined": 74.68,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 75.43,
+        "es": 72.14,
+        "pt": 74.21
+      },
+      "usd_api_per_page": 0.009497574509803923,
+      "tokens_estimated": false
     },
     {
       "row": "project/claude-opus-5-5/high",
@@ -504,7 +578,14 @@
           "combined": 83.82,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 85.53,
+        "es": 82.7,
+        "pt": 80.5
+      },
+      "usd_api_per_page": 0.13023443921568628,
+      "tokens_estimated": false
     },
     {
       "row": "project/claude-opus-5-5/low",
@@ -549,7 +630,14 @@
           "combined": 82.63,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 84.91,
+        "es": 82.86,
+        "pt": 78.77
+      },
+      "usd_api_per_page": 0.11618914509803924,
+      "tokens_estimated": false
     },
     {
       "row": "project/claude-opus-5-5/max",
@@ -594,7 +682,14 @@
           "combined": 82.41,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 85.92,
+        "es": 79.92,
+        "pt": 73.64
+      },
+      "usd_api_per_page": 0.8390034599957195,
+      "tokens_estimated": false
     },
     {
       "row": "project/claude-opus-5-5/medium",
@@ -639,7 +734,14 @@
           "combined": 85.23,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 85.7,
+        "es": 83.65,
+        "pt": 80.08
+      },
+      "usd_api_per_page": 0.12311483039215686,
+      "tokens_estimated": false
     },
     {
       "row": "project/claude-opus-5-5/xhigh",
@@ -684,7 +786,14 @@
           "combined": 83.86,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 86.39,
+        "es": 80.87,
+        "pt": 80.08
+      },
+      "usd_api_per_page": 0.16188091078431371,
+      "tokens_estimated": false
     },
     {
       "row": "project/claude-sonnet-5-5/high",
@@ -729,7 +838,14 @@
           "combined": 78.58,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 81.32,
+        "es": 75.4,
+        "pt": 74.84
+      },
+      "usd_api_per_page": 0.06772667794117647,
+      "tokens_estimated": false
     },
     {
       "row": "project/claude-sonnet-5-5/low",
@@ -774,7 +890,14 @@
           "combined": 77.93,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 78.32,
+        "es": 75,
+        "pt": 73.32
+      },
+      "usd_api_per_page": 0.05775969411764706,
+      "tokens_estimated": false
     },
     {
       "row": "project/claude-sonnet-5-5/max",
@@ -819,7 +942,14 @@
           "combined": 81.94,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 84.89,
+        "es": 78.81,
+        "pt": 73.9
+      },
+      "usd_api_per_page": 0.6395346871584099,
+      "tokens_estimated": false
     },
     {
       "row": "project/claude-sonnet-5-5/medium",
@@ -864,7 +994,14 @@
           "combined": 78.08,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 79.42,
+        "es": 75.48,
+        "pt": 73.69
+      },
+      "usd_api_per_page": 0.05941415784313725,
+      "tokens_estimated": false
     },
     {
       "row": "project/claude-sonnet-5-5/xhigh",
@@ -909,7 +1046,14 @@
           "combined": 79.85,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 81.79,
+        "es": 78.1,
+        "pt": 72.75
+      },
+      "usd_api_per_page": 0.09201451617647059,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6-luna/high",
@@ -954,7 +1098,14 @@
           "combined": 69.12,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 68.68,
+        "es": 66.27,
+        "pt": 69.92
+      },
+      "usd_api_per_page": 0.002159317843137255,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6-luna/low",
@@ -999,7 +1150,14 @@
           "combined": 67.24,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 67.2,
+        "es": 64.84,
+        "pt": 70.34
+      },
+      "usd_api_per_page": 0.0022464068627450983,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6-luna/max",
@@ -1044,7 +1202,14 @@
           "combined": 70.39,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 69.85,
+        "es": 65.79,
+        "pt": 70.7
+      },
+      "usd_api_per_page": 0.010504403921568631,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6-luna/medium",
@@ -1089,7 +1254,14 @@
           "combined": 67.86,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 67.4,
+        "es": 59.52,
+        "pt": 72.85
+      },
+      "usd_api_per_page": 0.0019346883333333333,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6-luna/xhigh",
@@ -1134,7 +1306,14 @@
           "combined": 69.45,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 70.77,
+        "es": 65.48,
+        "pt": 68.45
+      },
+      "usd_api_per_page": 0.006851845454545454,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6.1-terra/high",
@@ -1179,7 +1358,14 @@
           "combined": 79.88,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 81.5,
+        "es": 77.06,
+        "pt": 77.15
+      },
+      "usd_api_per_page": 0.013294263725490198,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6.1-terra/low",
@@ -1224,7 +1410,14 @@
           "combined": 80.75,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 81.46,
+        "es": 75.79,
+        "pt": 78.51
+      },
+      "usd_api_per_page": 0.013174717647058822,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6.1-terra/max",
@@ -1269,7 +1462,14 @@
           "combined": 79.7,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 82.09,
+        "es": 71.75,
+        "pt": 77.52
+      },
+      "usd_api_per_page": 0.0892556607843137,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6.1-terra/medium",
@@ -1314,7 +1514,14 @@
           "combined": 79.85,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 81.4,
+        "es": 76.75,
+        "pt": 76.73
+      },
+      "usd_api_per_page": 0.013281572549019606,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6.1-terra/ultra",
@@ -1359,7 +1566,14 @@
           "combined": 80.28,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 81.22,
+        "es": 76.03,
+        "pt": 78.72
+      },
+      "usd_api_per_page": 0.01696685588235294,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6.1-terra/xhigh",
@@ -1404,7 +1618,14 @@
           "combined": 79.23,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 81.6,
+        "es": 75.4,
+        "pt": 76.99
+      },
+      "usd_api_per_page": 0.016696875490196078,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6.2-astra/high",
@@ -1449,7 +1670,14 @@
           "combined": 84.62,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 87.22,
+        "es": 77.06,
+        "pt": 80.5
+      },
+      "usd_api_per_page": 0.2325098980392157,
+      "tokens_estimated": true
     },
     {
       "row": "project/gpt-6.2-astra/low",
@@ -1494,7 +1722,14 @@
           "combined": 83.53,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 85.9,
+        "es": 78.33,
+        "pt": 79.61
+      },
+      "usd_api_per_page": 0.12401511372549022,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6.2-astra/max",
@@ -1539,7 +1774,14 @@
           "combined": 84.15,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 86.04,
+        "es": 78.65,
+        "pt": 78.77
+      },
+      "usd_api_per_page": 0.8564134274509805,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6.2-astra/medium",
@@ -1584,7 +1826,14 @@
           "combined": 83.78,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 86.04,
+        "es": 76.9,
+        "pt": 80.08
+      },
+      "usd_api_per_page": 0.12993200000000002,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6.2-astra/ultra",
@@ -1629,7 +1878,14 @@
           "combined": 84.15,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 86.57,
+        "es": 75.79,
+        "pt": 81.18
+      },
+      "usd_api_per_page": 0.3495572078431373,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6.2-astra/xhigh",
@@ -1674,7 +1930,14 @@
           "combined": 84.25,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 86.77,
+        "es": 78.1,
+        "pt": 81.92
+      },
+      "usd_api_per_page": 0.3305057725490195,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6.2-sol/high",
@@ -1719,7 +1982,14 @@
           "combined": 82.74,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 84.97,
+        "es": 75.71,
+        "pt": 79.3
+      },
+      "usd_api_per_page": 0.0729227132352941,
+      "tokens_estimated": true
     },
     {
       "row": "project/gpt-6.2-sol/low",
@@ -1764,7 +2034,14 @@
           "combined": 81,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 83.77,
+        "es": 73.81,
+        "pt": 78.88
+      },
+      "usd_api_per_page": 0.03787686274509804,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6.2-sol/medium",
@@ -1809,7 +2086,14 @@
           "combined": 81.87,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 84.62,
+        "es": 71.03,
+        "pt": 78.98
+      },
+      "usd_api_per_page": 0.06363086651590534,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6.2-sol/xhigh",
@@ -1854,7 +2138,14 @@
           "combined": 81.65,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 85.19,
+        "es": 72.7,
+        "pt": 76.42
+      },
+      "usd_api_per_page": 0.12981368431372547,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6.3-astra/high",
@@ -1899,7 +2190,14 @@
           "combined": 84.07,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 87.22,
+        "es": 81.43,
+        "pt": 78.41
+      },
+      "usd_api_per_page": 0.29490799215686264,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6.3-astra/low",
@@ -1944,7 +2242,14 @@
           "combined": 82.56,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 83.63,
+        "es": 81.9,
+        "pt": 76.78
+      },
+      "usd_api_per_page": 0.14060663529411765,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6.3-astra/max",
@@ -1989,7 +2294,14 @@
           "combined": 83.35,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 85.88,
+        "es": 79.37,
+        "pt": 77.2
+      },
+      "usd_api_per_page": 0.555221105882353,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6.3-astra/medium",
@@ -2034,7 +2346,14 @@
           "combined": 83.35,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 85.35,
+        "es": 81.75,
+        "pt": 76.94
+      },
+      "usd_api_per_page": 0.15754294117647058,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6.3-astra/ultra",
@@ -2079,7 +2398,14 @@
           "combined": 83.17,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 86.33,
+        "es": 79.52,
+        "pt": 77.73
+      },
+      "usd_api_per_page": 0.46627818823529404,
+      "tokens_estimated": false
     },
     {
       "row": "project/gpt-6.3-astra/xhigh",
@@ -2124,7 +2450,14 @@
           "combined": 82.77,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 86.35,
+        "es": 77.86,
+        "pt": 76.73
+      },
+      "usd_api_per_page": 0.44216323137254904,
+      "tokens_estimated": false
     },
     {
       "row": "project/grok/high",
@@ -2169,7 +2502,14 @@
           "combined": 75.01,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 77.03,
+        "es": 72.38,
+        "pt": 74.53
+      },
+      "usd_api_per_page": 2.4341577647058816,
+      "tokens_estimated": false
     },
     {
       "row": "project/grok/low",
@@ -2214,7 +2554,14 @@
           "combined": 75.62,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 76.86,
+        "es": 65.87,
+        "pt": 75.94
+      },
+      "usd_api_per_page": 0.640889931372549,
+      "tokens_estimated": false
     },
     {
       "row": "project/grok/medium",
@@ -2259,7 +2606,14 @@
           "combined": 75.12,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 77.17,
+        "es": 70.4,
+        "pt": 73.85
+      },
+      "usd_api_per_page": 1.991077107843137,
+      "tokens_estimated": false
     },
     {
       "row": "project/muse-ember-1.1/default",
@@ -2304,7 +2658,14 @@
           "combined": 78.4,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 79.64,
+        "es": 74.76,
+        "pt": 74.42
+      },
+      "usd_api_per_page": 0.0053178999999999995,
+      "tokens_estimated": false
     },
     {
       "row": "project/muse-ember-1.1/high",
@@ -2349,7 +2710,14 @@
           "combined": 76.81,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 78.99,
+        "es": 72.38,
+        "pt": 74.21
+      },
+      "usd_api_per_page": 0.001881315196078431,
+      "tokens_estimated": false
     },
     {
       "row": "project/muse-ember-1.1/low",
@@ -2394,7 +2762,14 @@
           "combined": 76.63,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 78.26,
+        "es": 74.29,
+        "pt": 73.11
+      },
+      "usd_api_per_page": 0.0009007730392156863,
+      "tokens_estimated": false
     },
     {
       "row": "project/muse-ember-1.1/max",
@@ -2439,7 +2814,14 @@
           "combined": 77.03,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 78.55,
+        "es": 74.44,
+        "pt": 74.16
+      },
+      "usd_api_per_page": 0.005216724264705883,
+      "tokens_estimated": false
     },
     {
       "row": "project/muse-ember-1.1/medium",
@@ -2484,7 +2866,14 @@
           "combined": 78.04,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 79.58,
+        "es": 73.73,
+        "pt": 72.64
+      },
+      "usd_api_per_page": 0.0012151605392156863,
+      "tokens_estimated": false
     },
     {
       "row": "project/muse-ember-1.1/xhigh",
@@ -2529,7 +2918,14 @@
           "combined": 77.57,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 80.02,
+        "es": 73.02,
+        "pt": 74.53
+      },
+      "usd_api_per_page": 0.0030372725490196073,
+      "tokens_estimated": false
     },
     {
       "row": "project/muse-spark-1.3/high",
@@ -2574,7 +2970,14 @@
           "combined": 77.07,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 79.29,
+        "es": 72.62,
+        "pt": 74.11
+      },
+      "usd_api_per_page": 0.09655920490196078,
+      "tokens_estimated": false
     },
     {
       "row": "project/muse-spark-1.3/low",
@@ -2619,7 +3022,14 @@
           "combined": 77.14,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 79.72,
+        "es": 72.94,
+        "pt": 71.59
+      },
+      "usd_api_per_page": 0.07954798382352941,
+      "tokens_estimated": false
     },
     {
       "row": "project/muse-spark-1.3/medium",
@@ -2664,7 +3074,14 @@
           "combined": 76.6,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 79.58,
+        "es": 74.6,
+        "pt": 73.48
+      },
+      "usd_api_per_page": 0.08853315049019608,
+      "tokens_estimated": false
     },
     {
       "row": "project/muse-spark-1.3/xhigh",
@@ -2709,7 +3126,14 @@
           "combined": 76.74,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 79.07,
+        "es": 75.24,
+        "pt": 72.38
+      },
+      "usd_api_per_page": 0.10804404681372548,
+      "tokens_estimated": false
     },
     {
       "row": "project/muse-wonder-full-1.0/high",
@@ -2754,7 +3178,14 @@
           "combined": 80.39,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 81.38,
+        "es": 74.13,
+        "pt": 76.94
+      },
+      "usd_api_per_page": 0.1610776470588235,
+      "tokens_estimated": false
     },
     {
       "row": "project/muse-wonder-full-1.0/low",
@@ -2799,7 +3230,14 @@
           "combined": 80.64,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 82.58,
+        "es": 74.21,
+        "pt": 76.52
+      },
+      "usd_api_per_page": 0.1334519725490196,
+      "tokens_estimated": false
     },
     {
       "row": "project/muse-wonder-full-1.0/medium",
@@ -2844,7 +3282,14 @@
           "combined": 79.31,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 81.62,
+        "es": 74.52,
+        "pt": 75.21
+      },
+      "usd_api_per_page": 0.13972554901960782,
+      "tokens_estimated": false
     },
     {
       "row": "project/muse-wonder-full-1.0/xhigh",
@@ -2889,7 +3334,14 @@
           "combined": 79.23,
           "complete": true
         }
-      ]
+      ],
+      "languages": {
+        "en": 82.11,
+        "es": 74.13,
+        "pt": 76.26
+      },
+      "usd_api_per_page": 0.19720496470588234,
+      "tokens_estimated": false
     }
   ],
   "pairs": [
@@ -38799,5 +39251,23 @@
       },
       "run_pairs": 9
     }
-  ]
+  ],
+  "language_pages": {
+    "en": {
+      "pages": 41,
+      "documents": 21,
+      "collection": "Project Blue Book"
+    },
+    "es": {
+      "pages": 12,
+      "documents": 3,
+      "collection": "Spain MoD UFO files"
+    },
+    "pt": {
+      "pages": 14,
+      "documents": 7,
+      "collection": "Operação Prato"
+    }
+  },
+  "cost_prices_read": "2026-12-17"
 }

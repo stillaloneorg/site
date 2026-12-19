@@ -1,12 +1,13 @@
 import type { Context } from "hono";
 import type { Child } from "hono/jsx";
 import { html } from "hono/html";
-import type { AccountEnv } from "../accounts/session";
+import { shellUser, type AccountEnv } from "../accounts/session";
 import { Shell, cookieTheme } from "../design/shell";
 import { notFoundHandler } from "../pages/routes";
 import { path as documentPath } from "../archive/collection";
 import { languageName } from "../archive/browse";
 import { currentPublicCopy, descriptionColumns, type DescriptionRow } from "./fields";
+import { conclusions } from "./membership";
 import { countryName, usStates } from "./places";
 
 type BrowseRow = { path: string; kind: "hub" | "country" | "state" | "year" | "decade" | "conclusion" | "case";
@@ -17,15 +18,6 @@ type Card = DescriptionRow & { document: string; collection: string; language: s
 type Crumb = { name: string; path?: string };
 const number = (n: number) => n.toLocaleString("en-US");
 const documents = (n: number) => `${number(n)} ${n === 1 ? "document" : "documents"}`;
-const conclusions: Record<string, string> = {
-  unidentified: "Left unidentified", astronomical: "Explained as astronomical objects",
-  aircraft: "Explained as aircraft", balloon: "Explained as balloons", other_explained: "With other explanations",
-  insufficient_data: "Closed for insufficient data", open: "Still open",
-};
-const hubTitle = "UFO sighting records by place, year and conclusion";
-const lead = "Where and when the sightings in published documents happened. Counts are of documents: three memos on one event count three.";
-const uap = "The files say UFO, and so do most searches. Governments now say UAP, unidentified anomalous phenomena; so does the rest of this site.";
-
 function label(row: BrowseRow): string {
   switch (row.kind) {
     case "country": return countryName(row.value)!;
@@ -45,7 +37,7 @@ function scope(row: BrowseRow) {
   }
 }
 function trail(row: BrowseRow): Crumb[] {
-  return [{ name: "Sightings", path: "/sightings" },
+  return [{ name: "Archive", path: "/archive" },
     ...(row.kind === "state" ? [{ name: "United States", path: "/sightings/place/us" }] : []),
     ...(row.kind === "year" ? [{ name: row.value.slice(0, 3) + "0s", path: "/sightings/decade/" + row.value.slice(0, 3) + "0s" }] : []),
     { name: label(row) }];
@@ -94,8 +86,8 @@ function Pager({ page, last, link }: { page: number; last: number; link: (n: num
   </span></nav>;
 }
 function render(c: Context<AccountEnv>, title: string, description: string, canonical: string, structured: object | undefined, content: Child) {
-  return c.html(html`<!DOCTYPE html>${<Shell title={title} current="Sightings" theme={cookieTheme(c)}
-    user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }}
+  return c.html(html`<!DOCTYPE html>${<Shell title={title} current="Archive" theme={cookieTheme(c)}
+    user={shellUser(c)}
     description={description} canonical={canonical} structured={structured}>
     <link rel="stylesheet" href="/assets/archive/v4/archive.css" /><link rel="stylesheet" href="/assets/sightings/v2/sightings.css" />
     <div class="archive-page">{content}</div></Shell>}`);
@@ -168,40 +160,4 @@ export async function browsePage(c: Context<AccountEnv>) {
           {summary && <p class="sg-sum">{summary}</p>}<p class="rs-facts">{[card.date, card.issuer, card.language ? languageName(card.language) : null, card.document].filter(Boolean).join(" · ")}</p>
           <div class="rs-cfoot"><span>{titles.get(card.collection)} · {number(card.pages)} {card.pages === 1 ? "page" : "pages"}</span><a class="link-arrow" href={documentPath(card.document)}>Open document</a></div></article>;
       })}<Pager page={page} last={last} link={link} /></div></div></section></div>);
-}
-
-export async function sightingsHub(c: Context<AccountEnv>) {
-  c.header("Cache-Control", "private, no-cache");
-  if (["decade", "conclusion", "place"].some(key => new URL(c.req.url).searchParams.has(key))) return notFoundHandler(c);
-  const rows = (await c.env.DB.prepare("SELECT * FROM browse_pages").all<BrowseRow>()).results;
-  const hub = rows.find(row => row.path === "/sightings"), origin = new URL(c.req.url).origin;
-  if ((!hub || !hub.indexable) && c.env.ENVIRONMENT === "production") c.header("X-Robots-Tag", "noindex");
-  const byKind = (kind: BrowseRow["kind"]) => rows.filter(row => row.kind === kind);
-  const alphabetic = (a: BrowseRow, b: BrowseRow) => label(a).localeCompare(label(b), "en");
-  const countries = byKind("country").sort((a, b) => b.documents - a.documents || alphabetic(a, b));
-  const states = byKind("state").sort(alphabetic), decades = byKind("decade").sort(alphabetic), years = byKind("year").sort(alphabetic);
-  const explained = byKind("conclusion").sort((a, b) => Object.keys(conclusions).indexOf(a.value) - Object.keys(conclusions).indexOf(b.value));
-  const cases = byKind("case").sort(alphabetic), us = countries.find(row => row.value === "us");
-  const categories: BrowseRow[] = [];
-  const chips = (items: BrowseRow[], className?: string) => <ul class={className}>{items.map(row => {
-    categories.push(row);
-    return <li><a class="case" href={row.path}>{label(row)} <span class="mono">{number(row.documents)}</span></a></li>;
-  })}</ul>;
-  const section = (id: string, heading: string, content: Child, extra = "") => <section class={"rr wrap" + extra} aria-labelledby={id}><div class="rr-head"><h2 id={id}>{heading}</h2></div>{content}</section>;
-  const undetermined = hub ? (JSON.parse(hub.header) as Header).undetermined ?? 0 : 0;
-  const content = <><section class="pg wrap" aria-labelledby="pgH"><div class="pg-band"><div class="pg-title"><h1 id="pgH">{hubTitle}</h1><p class="lead">{lead}</p></div><div><p class="sg-uap">{uap}</p></div></div></section>
-    {!hub ? <div class="wrap"><p class="sg-none">No documents finished yet.</p></div> : <>
-      {(countries.length > 0 || states.length > 0 || undetermined > 0) && section("hPlace", "By place", <>{chips(countries, "sg-chips")}
-        {states.length > 0 && <section class="sg-sub"><h3>{us ? <a href={us.path}>United States</a> : "United States"}{us && <span class="mono">{number(us.documents)}</span>}</h3>{chips(states, "sg-chips")}</section>}
-        {undetermined > 0 && <p class="sg-none">Location undetermined: {documents(undetermined)}</p>}</>, " sg-first")}
-      {decades.length > 0 && section("hYear", "By year", <div class="wall sg-wall">{decades.map(decade => {
-        categories.push(decade);
-        return <section><h3><a href={decade.path}>{label(decade)}</a><span class="mono">{number(decade.documents)}</span></h3>{chips(years.filter(year => year.value.slice(0, 3) === decade.value.slice(0, 3)))}</section>;
-      })}</div>)}
-      {explained.length > 0 && section("hConc", "By conclusion", chips(explained, "sg-chips"))}
-      {cases.length > 0 && section("hCase", "By named case", chips(cases, "sg-chips"), " sg-last")}</>}
-  </>;
-  const structured = hub ? { "@context": "https://schema.org", "@type": "CollectionPage", name: hubTitle, url: origin + "/sightings", description: lead, inLanguage: "en",
-    mainEntity: { "@type": "ItemList", itemListElement: categories.map((row, i) => ({ "@type": "ListItem", position: i + 1, name: label(row), url: origin + row.path })) } } : undefined;
-  return render(c, hubTitle, lead, origin + "/sightings", structured, content);
 }

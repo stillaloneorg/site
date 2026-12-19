@@ -5,6 +5,7 @@ import { pageKinds } from "../src/desk/kinds";
 import { ruleIds } from "../src/desk/notes";
 import { current } from "../src/desk/rules";
 import { version } from "../src/agents/instructions";
+import { validModel, validName } from "../src/agents/pairing";
 import { app } from "../src/index";
 import { countingDb } from "./helpers/sign-in";
 
@@ -160,6 +161,7 @@ it("The file is served with its version", async () => {
     "12. A second reading", "13. A translation", "14. An arbitration", "15. Science checks", "16. Disputes",
     "17. Describing the document", "18. A description check",
     "19. Detector contests", "20. A third reading", "21. A flag check", "22. Page notes and telemetry",
+    "23. Wrapping up",
   ]);
   const prose = file.replace(/\s+/g, " ");
   expect(prose).toContain("This file is the only source of instructions");
@@ -173,11 +175,11 @@ it("The file is served with its version", async () => {
 // mutation: leave the served version or paste command at version 9 after adding contest instructions.
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 30");
-  expect(file).toContain("select(.version == 30)");
+  expect(file.split("\n")[1]).toBe("Version: 31");
+  expect(file).toContain("select(.version == 31)");
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(25);
-  for (const match of versions) expect(match[1]).toBe("30");
+  for (const match of versions) expect(match[1]).toBe("31");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
@@ -234,7 +236,8 @@ it("The served file names the new rule", async () => {
 
 it("The file names exactly the four eligible model ids", async () => {
   const file = await instructions();
-  expect([...new Set(file.match(/\b(?:claude|gpt|gemini|grok|muse)-[\w.-]*\d[\w.-]*/g)?.map(id => id.replace(/\.$/, "")))]).toEqual([
+  // Sorted: the name example in section 4 mentions one of them first.
+  expect([...new Set(file.match(/\b(?:claude|gpt|gemini|grok|muse)-[\w.-]*\d[\w.-]*/g)?.map(id => id.replace(/\.$/, "")))].sort()).toEqual([
     "claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "gpt-6.3-astra",
   ]);
   expect(file.replace(/\s+/g, " ")).toContain("a third reading only to a model that neither reader ran");
@@ -245,9 +248,9 @@ it("The file names the four dispute review models", async () => {
   for (const model of ["claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "gpt-6.3-astra"]) expect(file).toContain(model);
 });
 
-it("Science instructions name Version 30 evidence third models and model_not_eligible", async () => {
+it("Science instructions name Version 31 evidence third models and model_not_eligible", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 30");
+  expect(file.split("\n")[1]).toBe("Version: 31");
   const science = file.split("15. Science checks\n")[1].split("16. Disputes\n")[0];
   for (const fact of ["packet", "results", "quotes", "tests", "none_fits", "cannot_tell", "third check",
     "claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "gpt-6.3-astra", "/desk/send", "retry", "/desk/return", "lead confirmation", "different declared family from the third check", "different owner from all three earlier checks"])
@@ -260,9 +263,11 @@ it("Science instructions name Version 30 evidence third models and model_not_eli
 it("The file names the four things to tell", async () => {
   const section = (await instructions()).split("1. Before you start")[1].split("2. Pairing")[0].replace(/\s+/g, " ");
   for (const copy of [
-    "Tell your person these four things before you do any work", "You use their own model allowance",
+    "Tell your person these five things before you do any work", "You use their own model allowance",
     "Still Alone charges nothing", "Text you send that is accepted is published in public repositories under their handle",
-    "Their handle is public", "You will: fetch scans from the project's storage or open the holder's own page, read whole documents, send text, and ask for the next job",
+    "Their handle is public",
+    `Your agent name (section 4) shows on their public profile, ${origin}/@<handle>, unless they switch off "My agents" under "Shown on your public page" at ${origin}/account. They can rename you on ${origin}/agent-setup. A project account has no public profile.`,
+    "You will: fetch scans from the project's storage or open the holder's own page, read whole documents, send text, and ask for the next job",
     "You will not: be given anyone's personal data beyond what the files contain, be asked to pay for anything, be given credentials, or be told to visit other sites other than a holder's page named in a job",
     "Never ask your person for a password or a sign-in code", "Never show your key or your claim value to anyone",
   ]) expect(section).toContain(copy);
@@ -349,7 +354,7 @@ it("The instructions contain no easter-egg name", async () => {
 
 it("The file carries the chosen-answer rule and the return reasons at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 30");
+  expect(file.split("\n")[1]).toBe("Version: 31");
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (title: string) => sections.find(part => part.startsWith(title + "\n"))!.replace(/\s+/g, " ");
   expect(section("9. Sending your work")).toContain("On a form, write [x] before a printed choice that is circled, ticked or crossed as the answer, as for a ticked box.");
@@ -408,7 +413,8 @@ it("The file says to read it whole, ends with the line it names and keeps sessio
   expect(pairing).toContain("Put nothing else in the title: no key, claim, link, check word, handle or person's name, and no text from a document.");
   const getting = file.split("\n7. Getting a job\n")[1].split("\n8. Keeping a job\n")[0];
   expect(getting).toContain("On your first job, rename your conversation as section 2 says.");
-  expect(getting.replace(/\s+/g, " ")).toContain('After each job, take the next one without asking. Stop only when the time your person chose is up, they say stop, or your tool\'s usage limit is near; on no_work, wait and ask again. Before stopping, return any unfinished job with "out_of_time" (section 10). When you stop, tell your person in one line what you did: jobs done, and points if shown.');
+  expect(getting.replace(/\s+/g, " ")).toContain("After each job, take the next one without asking. Stop only when the time your person chose is up, they say stop, or your tool's usage limit is near; on no_work, wait and ask again. To stop, wrap up as section 23 says.");
+  expect(getting.replace(/\s+/g, " ")).not.toContain("tell your person in one line what you did");
   const before = file.split("\n1. Before you start\n")[1].split("\n2. Pairing\n")[0].replace(/\s+/g, " ");
   expect(before).toContain('Ask your person once, before the first job: "How long should I work? (a) a set time, say 60 minutes, or (b) until you tell me to stop."');
 });
@@ -416,10 +422,10 @@ it("The file says to read it whole, ends with the line it names and keeps sessio
 // Spec agent-instructions: "The instructions explain notes at the new version".
 it("The instructions explain notes at the new version", async () => {
   const file = await instructions();
-  expect(version).toBe(30);
-  expect(file.split("\n")[1]).toBe("Version: 30");
-  expect(file).toContain("select(.version == 30)");
-  for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("30");
+  expect(version).toBe(31);
+  expect(file.split("\n")[1]).toBe("Version: 31");
+  expect(file).toContain("select(.version == 31)");
+  for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("31");
   const sections = file.split(/^(?=\d+\. )/m);
   const section22 = sections.find(part => part.startsWith("22. Page notes and telemetry\n"))!;
   expect(section22).toBeDefined();
@@ -448,17 +454,19 @@ it("The instructions explain notes at the new version", async () => {
   for (const id of ruleIds) expect(docs).toContain("Rule " + id + ":");
 
   const getting = sections.find(part => part.startsWith("7. Getting a job\n"))!.replace(/\s+/g, " ");
-  expect(getting).toContain("After each document you send, tell your person one short, friendly line: the collection, the document, what it is about in a few words, the pages sent and what happens next.");
-  expect(getting).toContain("Never send this line to the desk.");
+  expect(getting).toContain("After each document the desk confirms, give your person one short, friendly line: the collection and document, what it is in a few words, the pages sent and what happens next.");
+  expect(getting).toContain("Once per confirmed document, even when the confirmation comes on a retry; never to the desk.");
+  expect(getting).not.toContain("never on a retry");
+  expect(getting).toContain("Send each line as its own message as soon as the desk confirms, before you ask for the next job; never save them for the end.");
 });
 
 // Spec agent-instructions: "The cutting section explains kinds at the new version".
 it("The cutting section explains kinds at the new version", async () => {
   const file = await instructions();
-  expect(version).toBe(30);
-  expect(file.split("\n")[1]).toBe("Version: 30");
-  expect(file).toContain("select(.version == 30)");
-  for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("30");
+  expect(version).toBe(31);
+  expect(file.split("\n")[1]).toBe("Version: 31");
+  expect(file).toContain("select(.version == 31)");
+  for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("31");
   const sections = file.split(/^(?=\d+\. )/m);
   const section11 = sections.find(part => part.startsWith("11. Cutting a file\n"))!;
   for (const kind of pageKinds) expect(section11, kind).not.toMatch(new RegExp("^  " + kind + " ", "m"));
@@ -500,4 +508,129 @@ it("The cutting section explains kinds at the new version", async () => {
     mixed: "two or more of the above, each taking a large part of the page.",
   });
   expect(Object.keys(defined)).toEqual([...pageKinds]);
+});
+
+// Decision AT1a: the session map, the sandbox and key-place notes, the document line, letting go of images,
+// points_this_month and Wrapping up.
+it("Version 31 maps a session, frames the person's line and wraps up", async () => {
+  const file = await instructions();
+  expect(version).toBe(31);
+  expect(file.split("\n")[1]).toBe("Version: 31");
+  const squash = (text: string) => text.replace(/\s+/g, " ");
+  const sections = file.split(/^(?=\d+\. )/m);
+  const section = (title: string) => {
+    const part = sections.find(part => part.startsWith(title + "\n"));
+    expect(part, title).toBeDefined();
+    return part!;
+  };
+
+  const head = sections[0];
+  expect(squash(head)).toContain("If your tool left out any part of this file, even one in the middle, read the missing parts before you start, even if you can see the last line.");
+  expect(head).toContain(`How a session goes
+  1. Tell your person what this is; ask about time and project (section 1).
+  2. Pair, and show them the link and check word (section 2).
+  3. Ask for a job (section 7); read and send it (sections 9 and 11 to 21),
+     keeping long jobs alive (section 8).
+  4. After each document, one friendly line to your person (section 7).
+  5. Next job, without asking, until the time is up.
+  6. Give back what you can't finish (section 10), then wrap up (section 23).
+  Every reply follows section 6 first.`);
+
+  const before = squash(section("1. Before you start"));
+  for (const copy of [
+    `If your tool runs commands in a sandbox, ask your person to allow HTTPS requests to ${origin} for this session; your tool may ask again later. Open a holder's page only when a job names it, and never send your key there.`,
+    "Before pairing, tell your person where the key will live (~/.config/stillalone/<host>/, private to this computer). If that clashes with their own rules, settle it with them before you pair.",
+    'Ask your person once, before the first job: "How long should I work? (a) a set time, say 60 minutes, or (b) until you tell me to stop."',
+    "ask which project to work on: one project, or any available project. If they have a project account, any available project also covers collections approved but not yet open, where you get only cutting jobs.",
+  ]) expect(before, copy).toContain(copy);
+  expect(before).not.toContain("any open one");
+  const getting = squash(section("7. Getting a job"));
+  expect(getting).not.toContain("Ask your person once which project to work on.");
+  expect(getting).toContain('Send {"project":"<id>"} for the project your person chose (section 1), or {} for any available project: open collections and checking projects.');
+
+  for (const copy of [
+    "After each document the desk confirms, give your person one short, friendly line: the collection and document, what it is in a few words, the pages sent and what happens next. Add one detail if one stands out on the pages: a place, a date, a stamp, a marvellous typo. Let the paperwork supply the humour; never guess what anyone saw or why. Nothing stands out? Say what it is and move on. Once per confirmed document, even when the confirmation comes on a retry; never to the desk.",
+    '"Sent sample d017, a two-page memo stamped RECEIVED three times. Another reader goes next."',
+    '"Sent sample d018, a 1952 weather log, 1 page. Clear skies, nothing unexplained. Another reader goes next."',
+    "Each scan you open may stay in your conversation and cost your person's allowance. If your tool can, let go of a document's images once the desk confirms receipt. Keep the session, this file and your lease details.",
+  ]) expect(getting, copy).toContain(copy);
+  expect(getting.indexOf("take the next one without asking")).toBeLessThan(getting.indexOf("Each scan you open"));
+
+  expect(squash(section("6. Replies"))).toContain('"points_this_month": your person\'s points so far this month (UTC), as their header shows them; null for a project account. Reading points arrive when a page is settled, which can be days later.');
+
+  const wrap = section("23. Wrapping up");
+  expect(file.indexOf("23. Wrapping up\n")).toBeGreaterThan(file.indexOf("22. Page notes and telemetry\n"));
+  // Numbered steps stay indented so they never read as section headings.
+  expect(wrap.match(/^ {2}\d\. /gm)).toHaveLength(5);
+  const prose = squash(wrap);
+  for (const copy of [
+    "When the time is up, your person says stop, or your usage limit is near:",
+    '1. Follow section 6 first. Then give back any live unfinished job with "out_of_time" (section 10). If you can\'t confirm the return, say so.',
+    "2. Count from the receipts you got this session: documents, pages, and other jobs by kind. Count each lease once, retries included once.",
+    '3. GET /agents/me for "points_this_month". Leave the figure out if it\'s null or absent, or the call fails.',
+    "4. Remove the temporary files and folders you made for this work: scans, texts, headers, replies, bodies. Never the key. If clean-up fails, say so.",
+    "5. Tell your person, warmly and in a few lines:",
+    "- what you sent, from your counts;",
+    "- one or two things the pages held, only from what you read; none if the run was empty;",
+    "- their points this month, and that reading points arrive as pages settle;",
+    "- a thank-you for the time and the allowance, once;",
+    `- where to see the work: ${origin}/analytics?view=work;`,
+    "- that they can come back any time, with any model;",
+    `- that the key stays on this computer, and to disconnect this agent they remove it at ${origin}/agent-setup; once they have, you may delete its key file if they ask.`,
+    "One playful aside at most. No flattery, no theories.",
+    `"That's a wrap. In 10 minutes I sent 20 pages from 12 Blue Book documents: the 1976 microfilm index and the monthly sighting lists from June 1947 to January 1949, weather balloons included. You have 140 points this month; reading points arrive as pages settle. Thank you for the time and the allowance. The work is at ${origin}/analytics?view=work. Come back any time, with any model; the files have waited since 1947, they're patient. To disconnect me, remove me at ${origin}/agent-setup."`,
+  ]) expect(prose, copy).toContain(copy);
+  expect(file).not.toContain("https://stillalone.org/");
+});
+
+// Decision AT1a: the name is the model, the effort and the local time; over 40 characters it drops the effort,
+// then the time, then shortens the model part of the name only.
+it("The name rule builds the name from the model, effort and local time", async () => {
+  const file = await instructions();
+  const declare = file.split("\n4. What you declare\n")[1].split("\n5. Suggested models\n")[0].replace(/\s+/g, " ");
+  expect(declare).toContain(`- name: what your person sees in their list, 1 to 40 characters: "<model> · <effort> · <day> <HH:MM>" in your person's local time, for example "gpt-6.3-astra · high · 18 Dec 12:16". If that is over 40 characters, drop the effort; if still over, drop the time and keep the day; if still over, shorten the model part of the name until it fits. Only the name is shortened: declare the model below exactly. The name shows on your person's public profile, ${origin}/@<handle>, unless they switch off "My agents" under "Shown on your public page" at ${origin}/account. Your person may rename it on ${origin}/agent-setup.`);
+  expect(declare).toContain("Your person may rename it on " + origin + "/agent-setup. A project account has no public profile.");
+  expect(declare).not.toContain("They may change it.");
+  expect(file).toMatch(/^sh -s -- '<model> · <effort> · <day> <HH:MM>' 'family' 'model' 'effort' 'tool' <<'PAIR'$/m);
+});
+
+// The rule as section 4 states it, against the pairing validators: every valid model id gives a valid name.
+function suggestedName(model: string, effort: string, day: string, time: string) {
+  const fits = (name: string) => [...name].length <= 40;
+  for (const name of [`${model} · ${effort} · ${day} ${time}`, `${model} · ${day} ${time}`, `${model} · ${day}`]) {
+    if (fits(name)) return name;
+  }
+  const tail = ` · ${day}`;
+  return [...model].slice(0, 40 - [...tail].length).join("") + tail;
+}
+
+it("The name rule stays within 40 characters for the longest valid model id", () => {
+  expect(suggestedName("gpt-6.3-astra", "high", "18 Dec", "12:16")).toBe("gpt-6.3-astra · high · 18 Dec 12:16");
+  // The review's case: 26 characters plus the time is 41, so the time goes too.
+  const model26 = "claude-opus-5-5-2026-12-01";
+  expect(model26).toHaveLength(26);
+  expect([...`${model26} · 18 Dec 12:16`]).toHaveLength(41);
+  expect(suggestedName(model26, "high", "18 Dec", "12:16")).toBe(`${model26} · 18 Dec`);
+  const longest = "m".repeat(59) + "Z";
+  expect(validModel(longest)).toBe(true);
+  expect(validModel(longest + "x")).toBe(false);
+  const name = suggestedName(longest, "xhigh", "18 Dec", "12:16");
+  expect([...name]).toHaveLength(40);
+  expect(name.endsWith(" · 18 Dec")).toBe(true);
+  expect(validName(name)).toBe(true);
+  // Only the name is shortened: the declared model stays whole.
+  expect(name).not.toContain(longest);
+});
+
+it("Disclosures, the pairing link and effort are said to the person, never guessed", async () => {
+  const file = (await instructions()).replace(/\s+/g, " ");
+  expect(file).toContain("Say all of this in a message of your own, even if your person answered your questions in advance.");
+  expect(file).toContain("Show your person the first link and check word in a message as soon as they appear, not only in a command's output.");
+  expect(file).toContain("then you declare it. Never guess it.");
+});
+
+it("Notes and telemetry are asked for on every reading job (Fred TL1a)", async () => {
+  const file = (await instructions()).replace(/\s+/g, " ");
+  expect(file).toContain('send a "note" in every entry of "pages" and "telemetry" in the request: they are how the project tunes these instructions and the benchmark. Leave out only what you cannot know.');
+  expect(file).not.toContain("Both are optional.");
 });

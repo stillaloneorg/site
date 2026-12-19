@@ -1,11 +1,11 @@
 import type { Context } from "hono";
 import { html } from "hono/html";
-import { now, type AccountEnv } from "../accounts/session";
+import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 import { catalogue } from "./catalogue";
 import cases from "./cases.json";
 import { archiveProject } from "./guard";
-import { documentState, documentWords, fileDocuments } from "./state";
+import { documentState, documentWords, fileDocuments, publishedSql } from "./state";
 import { parseOriginal } from "./text";
 import { Band, languageName, primaryOf } from "./browse";
 import { archiveFor, needsEnglish } from "../desk/publication";
@@ -13,7 +13,7 @@ import { exportIsFresh } from "../discovery/serve";
 
 type Project = NonNullable<Awaited<ReturnType<typeof archiveProject>>>;
 type Totals = Record<string, number | undefined>;
-type FileRow = { id: string; documents: number; pages: number; held: number; readable: number; started: number; settled: number; changed: number };
+type FileRow = { id: string; documents: number; pages: number; held: number; readable: number; started: number; settled: number; published: number | null; changed: number };
 type Recent = { document: string; commit: string; title: string | null; printed_title: string | null; language: string; finished_at: number; contributors: number | null };
 const number = (n: number) => n.toLocaleString("en-US");
 export const path = (id: string) => "/archive/" + id.split("/").map(encodeURIComponent).join("/");
@@ -39,9 +39,13 @@ function finished(totals: Totals) {
     : `${number(totals.documents_finished)} of ${number(totals.documents_known)} documents`;
 }
 
+function percentage(count: number, total: number) {
+  return total === 0 ? 0 : count === total ? 100 : Math.min(99, Math.round(100 * count / total));
+}
+
 function Progress({ project, totals, language }: { project: Project; totals: Totals; language: string }) {
   const share = (field: string) => totals[field] === undefined || totals.pages_known === undefined ? null
-    : totals.pages_known === 0 ? 0 : Math.round(100 * totals[field]! / totals.pages_known);
+    : percentage(totals[field]!, totals.pages_known);
   const settled = share("pages_settled");
   return <aside class="cp-prog" aria-labelledby="pgrH">
     <h2 id="pgrH">{project.state === "paused" ? documentWords.paused : settled === null ? gap : <><i class="dot" aria-hidden="true" />{`Open: ${settled}% settled`}</>}</h2>
@@ -52,7 +56,7 @@ function Progress({ project, totals, language }: { project: Project; totals: Tot
     })}
     <div class="cp-wait"><span>{totals.lines_waiting === undefined || totals.pages_to_read === undefined ? gap
       : `${number(totals.lines_waiting)} line${totals.lines_waiting === 1 ? "" : "s"} waiting · ${number(totals.pages_to_read)} page${totals.pages_to_read === 1 ? "" : "s"} to read`}</span>
-      {project.state === "open" && <a class="btn btn-outline btn-sm" href={"/work?open=" + encodeURIComponent(project.id) + "#r-" + encodeURIComponent(project.id)}>Join</a>}</div>
+      {project.state === "open" && <a class="btn btn-outline btn-sm" href={"/take-part?open=" + encodeURIComponent(project.id) + "#documents"}>Join</a>}</div>
     <p class="cp-foot-note">{finished(totals) === gap ? gap : "Finished " + finished(totals)}</p>
   </aside>;
 }
@@ -75,6 +79,7 @@ async function filesPage(db: D1Database, collection: string, page: number, dir: 
         coalesce(sum(d.held), 0) AS held, count(CASE WHEN d.held = 0 THEN 1 END) AS readable,
         coalesce(sum(CASE WHEN d.held = 0 THEN d.started ELSE 0 END), 0) AS started,
         coalesce(sum(CASE WHEN d.held = 0 AND d.document <> f.id || '/d000' THEN d.settled ELSE 0 END), 0) AS settled,
+        min(${publishedSql}) FILTER (WHERE d.held = 0 AND d.document <> f.id || '/d000') AS published,
         max(f.opened_at, coalesce(f.cut_at, (SELECT max(e.at) FROM events e WHERE e.kind = 'work'
           AND e.document = f.id AND e.idem_key GLOB 'cut:*'), f.opened_at),
           coalesce(max(CASE WHEN d.held = 0 THEN d.changed END), f.opened_at)) AS changed
@@ -98,12 +103,13 @@ function Files({ project, result, page, dir }: {
         {["Documents", "Pages", "State", "Last change"].map((label, index) => <th scope="col"><button class="sortb" type="button" data-file-sort={index + 1} title="Sorts this page.">{label}</button></th>)}
       </tr></thead><tbody>{result.rows.map(row => {
         const held = row.held > 0 && row.readable === 0;
-        const share = row.pages ? Math.round(100 * row.settled / row.pages) : 0;
+        const share = percentage(row.settled, row.pages);
         return <tr class="row"><td class="cn" data-label="File"><a class="ref mono" href={path(row.id)}>{row.id}</a></td>
           <td data-label="Documents" data-sort={held ? -1 : row.documents}>{held ? "—" : number(row.documents)}</td>
           <td data-label="Pages" data-sort={held ? -1 : row.pages}>{held ? "—" : number(row.pages)}</td>
-          <td data-label="State" data-sort={held ? -1 : share}><span class={"state-b " + (held || !row.started ? "none" : share === 100 ? "fin" : "prog")}>
-            {held ? documentWords.held : !row.started ? documentWords.notStarted : share === 100 ? documentWords.published : `In progress · ${share}%`}</span></td>
+          <td data-label="State" data-sort={held ? -1 : share}><span class={"state-b " + (held || !row.started ? "none" : row.published ? "fin" : "prog")}>
+            {held ? documentWords.held : !row.started ? documentWords.notStarted : row.published ? documentWords.published
+              : share === 100 ? documentWords.settledChip : `In progress · ${share}%`}</span></td>
           <td data-label="Last change" data-sort={row.changed}><span class="m">{new Date(row.changed * 1000).toISOString().slice(0, 10)}</span></td></tr>;
       })}</tbody></table></div>
       <nav class="file-paging">{page > 1 && <a href={address(page - 1)}>Previous</a>}{page * 8 < result.total && <a href={address(page + 1)}>Next</a>}</nav>
@@ -190,7 +196,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
       } } : {}),
     }) };
   return c.html(html`<!DOCTYPE html>${<Shell title={file ? file.slice(project.id.length + 1) : data.title} current="Archive" theme={cookieTheme(c)}
-    user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }}
+    user={shellUser(c)}
     description={data.title} canonical={canonical} structured={structured}>
     <link rel="stylesheet" href="/assets/archive/v4/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
     <div class="archive-page"><div class="collection-page wrap"><nav class="crumbs" aria-label="Breadcrumb">{crumbs.map((crumb, i) => <>

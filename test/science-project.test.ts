@@ -48,7 +48,7 @@ it.each(["text", "signal"] as const)("P1 draft text and signal projects show Wai
   const html = await page();
   for (const word of ["Not open yet", "Waiting for approval", "How this project works", "Opening criteria", "Public evidence with credit."]) expect(html).toContain(word);
   for (const word of ["Search coverage", "Entry log", "Help check this project", "Review decisions", 'class="crit-mark"']) expect(html).not.toContain(word);
-  expect(html).toContain('href="/work"');
+  expect(html).toContain('<li><a href="/take-part">Take part</a></li>');
 });
 it.each(["text", "signal"] as const)("P2 approved text and signal projects show Waiting to open without log or coverage for %s", async path => {
   await seed(path, "approved");
@@ -184,11 +184,21 @@ it.each(["text", "signal"] as const)("P13 unknown ids and collection ids use the
     expect(html).toContain('href="/status"'); expect(html).not.toContain("How this project works");
   }
 });
-it("Project pages are public identical for signed in visitors and have Cache-Control no-cache", async () => {
+it("Project pages keep the same public content and show the signed-in account only in the header", async () => {
   await seed(); const response = await get();
   expect(response.headers.get("Cache-Control")).toBe("no-cache");
   const bindings = testEnv(), person = await signedInPerson(bindings, { handle: "publicreader" });
-  expect(await (await device(bindings, person.cookie).get(projectPath)).text()).toBe(await response.text());
+  const member = await device(bindings, person.cookie).get(projectPath);
+  expect(member.status).toBe(200);
+  expect(member.headers.get("Cache-Control")).toBe("private, no-store");
+  const guestHtml = await response.text(), memberHtml = await member.text();
+  const header = /<header\b[^>]*>[\s\S]*?<\/header>/;
+  expect(guestHtml.match(header)?.[0]).toContain("Sign in");
+  const account = memberHtml.match(header)?.[0];
+  expect(account).toContain("@publicreader");
+  expect(account).not.toContain("Sign in");
+  expect(account).not.toContain('class="for-you"');
+  expect(memberHtml.replace(header, "")).toBe(guestHtml.replace(header, ""));
 });
 it("Project page excludes the measurement loader after the visitor allowed both tools", async () => {
   await seed();

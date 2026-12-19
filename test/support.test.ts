@@ -6,7 +6,7 @@ import { app } from "../src/index";
 import { Shell } from "../src/design/shell";
 import { utc } from "../src/pages/status";
 import { countingDb, origin, signedInPerson, testEnv } from "./helpers/sign-in";
-import supportCss from "../public/assets/support/v1/support.css?raw";
+import supportCss from "../public/assets/support/v2/support.css?raw";
 import {
   coins, hosts, rails, railsFor, readyAddress, readyLink, readyRails, UNSET,
   type AddressEntry, type Hosts, type Rails,
@@ -28,6 +28,7 @@ const patreon = { url: "https://www.give.example/project", projectPage: true } a
 const buymeacoffee = { url: "https://coffee.example/project", projectPage: true } as const;
 const btc: AddressEntry = { address: "TESTBTC0000000000000000000000001", receivesOnNetwork: true };
 const zec: AddressEntry = { address: "zs1testtesttesttest0000000000000000", receivesOnNetwork: true, noTransparentReceiver: true };
+const networksSprite = "/assets/support/marks/v3/networks.svg";
 const cryptoWarning = "Crypto gifts are one-off and cannot be refunded. On most of these networks anyone can see every gift; Monero hides amounts.";
 
 function allUnset(): Rails {
@@ -293,8 +294,9 @@ describe("row 28: money surface", () => {
     expect((await elements(html, ".cry > .gp-line"))[0].text).toBe(cryptoWarning);
     expect(html.indexOf(cryptoWarning)).toBeLessThan(html.indexOf('<ul class="coins">'));
     expect((await elements(html, "details.cry > summary.cry-t .cry-or"))[0].text).toBe("Or send crypto");
-    expect((await elements(html, "summary.cry-t .cry-c"))[0].text).toBe("Crypto · 1 network");
-    expect(html).toContain('<svg class="coin-g" viewBox="0 0 32 32" aria-hidden="true">');
+    expect((await elements(html, "summary.cry-t .cry-nets"))[0].attrs).toMatchObject({ role: "img", "aria-label": "Bitcoin: 1 network" });
+    expect((await elements(html, "summary.cry-t svg.cry-m use")).map(el => el.attrs.href)).toEqual([`${networksSprite}#btc`]);
+    expect((await elements(html, "svg.coin-g use")).map(el => el.attrs.href)).toEqual([`${networksSprite}#btc`]);
     for (const el of await elements(html, ".coin-g, .coin-g *")) {
       for (const attr of ["fill", "stroke", "style"]) expect(el.attrs).not.toHaveProperty(attr);
     }
@@ -332,8 +334,8 @@ describe("row 28: money surface", () => {
     const full = await render(all);
     expect(await elements(full, "li.coin")).toHaveLength(9);
     // Nine rows on eight networks: ADA and NIGHT share Cardano.
-    expect((await elements(full, ".cry-c"))[0].text).toBe("Crypto · 8 networks");
-    expect((await elements(html, ".cry-c"))[0].text).toBe("Crypto · 2 networks");
+    expect((await elements(full, ".cry-nets"))[0].attrs["aria-label"]).toBe("Bitcoin, Ethereum, Solana, Algorand, Sui, Cardano, Monero, Zcash: 8 networks");
+    expect((await elements(html, ".cry-nets"))[0].attrs["aria-label"]).toBe("Ethereum, Algorand: 2 networks");
     // An independent list catches changes to the source order and network words too.
     const expected = [
       ["Send only BTC on the Bitcoin network."],
@@ -361,15 +363,56 @@ describe("row 28: money surface", () => {
     ]);
     const glyphs = await elements(full, "svg.coin-g");
     expect(glyphs).toHaveLength(9);
-    // Algorand and Midnight are named marks from the sprite; the other glyphs are decoration.
-    expect(glyphs.map(el => el.attrs["aria-label"] ?? null)).toEqual([null, null, null, "Algorand", null, null, "Midnight", null, null]);
-    expect(glyphs.filter(el => el.attrs.role === "img")).toHaveLength(2);
-    expect((await elements(full, "svg.coin-g use")).map(el => el.attrs.href)).toEqual([
-      "/assets/support/marks/v2/networks.svg#algo", "/assets/support/marks/v2/networks.svg#night",
-    ]);
+    // Every row's mark comes from the one network sprite; the row's name says what it is, so the mark is hidden.
+    for (const glyph of glyphs) expect(glyph.attrs).toMatchObject({ viewbox: "0 0 24 24", "aria-hidden": "true" });
+    expect(glyphs.filter(el => el.attrs.role !== undefined || el.attrs["aria-label"] !== undefined)).toHaveLength(0);
+    expect((await elements(full, "svg.coin-g use")).map(el => el.attrs.href)).toEqual(coins.map(coin => `${networksSprite}#${coin.id}`));
+    expect(await elements(full, "svg.coin-g > :not(use)")).toHaveLength(0);
     for (const el of await elements(full, ".coin-g, .coin-g *")) {
       for (const attr of ["fill", "stroke", "style"]) expect(el.attrs).not.toHaveProperty(attr);
     }
+  });
+
+  it("The summary shows one labelled mark per ready network and stays closed", async () => {
+    const html = await render(withRails({ addresses: {
+      btc,
+      sui: { address: "TESTSUI0000", receivesOnNetwork: true },
+      ada: { address: "TESTADA0000", receivesOnNetwork: true },
+      night: { address: "TESTNIGHT0000", receivesOnNetwork: true },
+      zec,
+    } }));
+    const details = await elements(html, "details.cry");
+    expect(details).toHaveLength(1);
+    expect(details[0].attrs).not.toHaveProperty("open");
+    // One mark per network, in the list's order; ADA and NIGHT share Cardano, so Cardano's mark shows once.
+    const row = await elements(html, "details.cry > summary.cry-t .cry-nets");
+    expect(row).toHaveLength(1);
+    expect(row[0].attrs).toMatchObject({ role: "img", "aria-label": "Bitcoin, Sui, Cardano, Zcash: 4 networks" });
+    const marks = await elements(html, "summary.cry-t svg.cry-m");
+    expect(marks).toHaveLength(4);
+    for (const mark of marks) expect(mark.attrs).toMatchObject({ viewbox: "0 0 24 24", "aria-hidden": "true" });
+    expect((await elements(html, "summary.cry-t svg.cry-m use")).map(el => el.attrs.href)).toEqual(
+      ["btc", "sui", "ada", "zec"].map(id => `${networksSprite}#${id}`));
+    for (const el of await elements(html, ".cry-m, .cry-m *")) {
+      for (const attr of ["fill", "stroke", "style"]) expect(el.attrs).not.toHaveProperty(attr);
+    }
+    // NIGHT alone counts as the Cardano network and shows Cardano's mark.
+    const night = await render(withRails({ addresses: { night: { address: "TESTNIGHT0000", receivesOnNetwork: true } } }));
+    expect((await elements(night, ".cry-nets"))[0].attrs["aria-label"]).toBe("Cardano: 1 network");
+    expect((await elements(night, "summary svg use")).map(el => el.attrs.href)).toEqual([`${networksSprite}#ada`]);
+    expect((await elements(night, "svg.coin-g use")).map(el => el.attrs.href)).toEqual([`${networksSprite}#night`]);
+    // No address, no section and no marks.
+    expect(await render(withRails({ stripe }))).not.toContain("cry-m");
+  });
+
+  it("The network marks are one colour, one symbol per coin, with the source pinned", () => {
+    const marks = Object.values(import.meta.glob<string>("../public/assets/support/marks/v3/networks.svg", { query: "?raw", import: "default", eager: true }))[0];
+    expect(marks.match(/<symbol id="([a-z]+)"/g)).toEqual(coins.map(coin => `<symbol id="${coin.id}"`));
+    expect(marks).toContain("simple-icons@16.41.0");
+    // Monero's mark is CC BY-SA 4.0: the credit names the licence by its URI.
+    expect(marks).toContain("https://creativecommons.org/licenses/by-sa/4.0/");
+    expect(marks).not.toMatch(/#[\da-f]{3,8}\b|rgba?\(|hsla?\(|fill="(?!none|currentColor)|stroke="(?!currentColor)|style=|<(?:image|script|style|use)\b|href=/i);
+    expect(new TextEncoder().encode(marks).byteLength).toBeLessThan(12288);
   });
 
   it("The stablecoin marks are one colour", () => {
@@ -628,7 +671,7 @@ describe("row 28: Support page", () => {
     expect(scripts.filter(el => el.attrs.src).map(el => el.attrs.src)).toEqual(["/assets/static-pages/v1/pages.js"]);
     const shell = await jsx(Shell, { title: "Support", theme: "light" }).toString();
     expect(scripts.filter(el => !el.attrs.src).map(el => el.text)).toEqual((await elements(shell, "script")).map(el => el.text));
-    expect((await elements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toContain("/assets/support/v1/support.css");
+    expect((await elements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toContain("/assets/support/v2/support.css");
     expect(html).not.toMatch(/stripe\.com|patreon\.com|buymeacoffee\.com/i);
   });
 
@@ -710,6 +753,7 @@ describe("row 28: Support page", () => {
       const linesShown = await elements(sectionOf(html, "time"), ".live-line");
       expect(linesShown.map(el => el.text)).toEqual(expected.map(line => `${line} · as of ${utc(asOf)}`));
       expect((await elements(sectionOf(html, "time"), ".live-line .mono")).map(el => el.text)).toEqual([` · as of ${utc(asOf)}`, ` · as of ${utc(asOf)}`]);
+      expect((await elements(sectionOf(html, "time"), "a")).find(el => el.text === "Settle a line")?.attrs.href).toBe("/take-part#practice");
     }
     async function gap(db: D1Database) {
       const time = sectionOf((await supportPage({ ...env, DB: db })).html, "time");
@@ -743,7 +787,7 @@ describe("row 28: Support page", () => {
     const env = testEnv();
     const time = sectionOf((await supportPage(env)).html, "time");
     expect((await elements(time, "a")).map(el => [el.text, el.attrs.href])).toEqual([
-      ["Connect an agent", "/agent-setup"], ["Settle a line", "/practice"],
+      ["Connect an agent", "/agent-setup"], ["Settle a line", "/take-part#practice"],
     ]);
     const signedOut = await app.request(origin + "/agent-setup", undefined, env);
     expect(signedOut.status).toBe(200);
@@ -754,7 +798,7 @@ describe("row 28: Support page", () => {
     const setup = await signedIn.text();
     expect(await text(setup)).not.toContain("Sign in to continue");
     expect((await elements(setup, "h1"))[0].text).toBe("Agent setup");
-    expect((await app.request(origin + "/practice", undefined, env)).status).toBe(200);
+    expect((await app.request(origin + "/take-part", undefined, env)).status).toBe(200);
   });
 
   it("No tier, price or catalogue figure", async () => {
@@ -806,7 +850,7 @@ describe("row 28: Support page", () => {
     const env = testEnv();
     const main = mainOf((await supportPage(env)).html);
     const hrefs = [...new Set((await elements(main, "a[href]")).map(el => el.attrs.href))];
-    expect(hrefs).toContain("/practice");
+    expect(hrefs).toContain("/take-part#practice");
     for (const href of hrefs) {
       const target = new URL(href, origin + "/support");
       if (target.origin !== origin) continue;

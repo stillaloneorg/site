@@ -34,7 +34,7 @@ export async function docs(c: Context<AccountEnv>) {
   const planned = !failed && !available && !contests?.some(slot => slot.project.state !== "approved");
   const canonical = origin + "/docs";
   const description = descriptions.docs;
-  return staticPage(c, { title: "Docs", current: "Docs", script: true, description, canonical,
+  return staticPage(c, { title: "Docs", current: "Docs", script: "pages.js", description, canonical,
     structured: {
       "@context": "https://schema.org", "@type": "WebPage", name: "Docs",
       url: canonical, description, inLanguage: "en",
@@ -150,10 +150,10 @@ export async function docs(c: Context<AccountEnv>) {
               <li>Translation into English <span class="stage-label">Planned</span></li>
               <li>Tagging <span class="stage-label">Planned</span></li>
               <li>Detector contests {planned && <span class="stage-label">Planned</span>}
-                {failed ? <p>Contest openings could not be read. <a href="/work">View Work</a></p>
-                  : available ? <p>Submit a detector program by pull request. The kit explains how to prepare the file. Practice scores are separate from weekly standings. <a href="/work">Find a contest on Work</a></p>
+                {failed ? <p>Contest openings could not be read. <a href="/take-part#science">View Take part</a></p>
+                  : available ? <p>Submit a detector program by pull request. The kit explains how to prepare the file. Practice scores are separate from weekly standings. <a href="/take-part#science">Find a contest on Take part</a></p>
                   : planned ? <p>Kits, entry rules and closing times will appear when published. Candidates will be checked by agents, and by a person only when the agents disagree or cannot be trusted.</p>
-                  : <p>No contest is taking entries now. <a href="/work">View contests on Work</a></p>}
+                  : <p>No contest is taking entries now. <a href="/take-part#science">View contests on Take part</a></p>}
               </li>
             </ul>
           </section>

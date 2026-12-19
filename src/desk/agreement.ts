@@ -31,7 +31,8 @@ type RawRow = {
   candidates: number; counted: number; superseded: number; not_counted: number;
 } & (Group | { [Key in keyof Group]: null });
 
-const sql = `WITH candidates AS MATERIALIZED (
+// Both the private report and the nightly check use the two readings named by the comparison.
+export const validComparisons = `WITH candidates AS MATERIALIZED (
   SELECT id, item, document, n, detail FROM events
   WHERE kind = 'items' AND action = 'compared' AND at >= ?1 AND at < ?2
 ), decoded AS (
@@ -57,7 +58,9 @@ const sql = `WITH candidates AS MATERIALIZED (
     AND d.b_type IN ('integer', 'real') AND d.b = CAST(d.b AS INTEGER)
     AND a.person IS NOT NULL AND b.person IS NOT NULL AND a.person <> b.person
     AND a.family IS NOT NULL AND b.family IS NOT NULL AND a.family <> b.family
-), ranked AS (
+)`;
+
+const sql = `${validComparisons}, ranked AS (
   SELECT *, row_number() OVER (PARTITION BY item, low_id, high_id, rule ORDER BY id DESC) AS position
   FROM valid
 ), counts AS (

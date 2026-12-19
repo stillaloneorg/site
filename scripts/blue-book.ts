@@ -1,9 +1,10 @@
 import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, fsyncSync, ftruncateSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, ftruncateSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
+import { readFile, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import { parseArgs, promisify } from "node:util";
 
 export const ACCOUNT_ID = "bce2723632624f142068cc982049c38c";
@@ -54,8 +55,8 @@ export async function safeFetch(fetcher: Client["fetch"], url: string, init: Req
 export function stagingClient(api: string) { return scansClient(api, "staging"); }
 
 export const STORAGE_CEILING = 306 * 10 ** 9;
-export type Format = "jpeg" | "jp2";
-const formats: Format[] = ["jpeg", "jp2"];
+export type Format = "jpeg" | "jp2" | "tiff";
+const formats: Format[] = ["jpeg", "jp2", "tiff"];
 const kinds = ["full", "read", "page", "small"] as const;
 type Kind = typeof kinds[number];
 export type CopyBytes = Record<Kind, number>;
@@ -67,7 +68,7 @@ export type CopiesRecord = { key: string; record: string; position: number; hold
 type Totals = Record<Format, { count: number; bytes: CopyBytes }>;
 type FormatCounts = Record<Format, number>;
 const zeroBytes = (): CopyBytes => ({ full: 0, read: 0, page: 0, small: 0 });
-export function emptyTotals(): Totals { return { jpeg: { count: 0, bytes: zeroBytes() }, jp2: { count: 0, bytes: zeroBytes() } }; }
+export function emptyTotals(): Totals { return { jpeg: { count: 0, bytes: zeroBytes() }, jp2: { count: 0, bytes: zeroBytes() }, tiff: { count: 0, bytes: zeroBytes() } }; }
 function addPage(totals: Totals, format: Format, bytes: CopyBytes) {
   totals[format].count++;
   for (const kind of kinds) totals[format].bytes[kind] += bytes[kind];
@@ -79,7 +80,8 @@ export function projectStorage(counts: FormatCounts, means: FormatCounts, done: 
     const sample = done[format], extra = candidate?.format === format ? candidate.bytes : undefined;
     const count = sample.count + (extra ? 1 : 0);
     const total = kinds.reduce((sum, kind) => sum + sample.bytes[kind] + (extra?.[kind] ?? 0), 0);
-    const ratios = format === "jpeg" ? 0.242 + 0.079 + 0.025 : 0.996 + 0.560 + 0.183;
+    // TIFF has no measured ratios yet; until its first page is done it borrows JPEG's.
+    const ratios = format === "jp2" ? 0.996 + 0.560 + 0.183 : 0.242 + 0.079 + 0.025;
     bytes += (count ? total / count : ratios * means[format]) * counts[format];
   }
   return { bytes, overCeiling: bytes > ceiling };
@@ -90,7 +92,7 @@ export function copiesArguments(args: string[]) {
   let values;
   try {
     const parsed = parseArgs({ args, options: { copies: { type: "boolean" }, apply: { type: "boolean" },
-      env: { type: "string" }, project: { type: "string" }, pages: { type: "string" }, originals: { type: "string" },
+      env: { type: "string" }, project: { type: "string" }, pages: { type: "string" }, originals: { type: "string" }, "originals-dir": { type: "string" },
       missing: { type: "string" }, only: { type: "string", multiple: true }, parallel: { type: "string" } }, tokens: true });
     const seen = new Set<string>();
     for (const token of parsed.tokens) if (token.kind === "option") {
@@ -101,7 +103,7 @@ export function copiesArguments(args: string[]) {
   } catch (error) {
     if (error instanceof LoaderError) throw error;
     if (error instanceof Error && error.message.includes("--parallel")) fail("--parallel must be a whole number from 1 to 16");
-    fail("Invalid arguments for --copies; it accepts only --apply, --env, --project, --pages, --originals, --missing, --only and --parallel");
+    fail("Invalid arguments for --copies; it accepts only --apply, --env, --project, --pages, --originals, --originals-dir, --missing, --only and --parallel");
   }
   if (!values.apply) fail("--copies sends copies, so it needs --apply; there is no dry run");
   if (values.env !== "staging" && values.env !== "production") fail("--env must be staging or production");
@@ -109,7 +111,14 @@ export function copiesArguments(args: string[]) {
   if (values.project !== "us-bluebook") fail("--copies requires --project us-bluebook");
   if (!values.pages || !values.originals) fail("--copies needs --pages and --originals");
   if (values.parallel !== undefined && !/^([1-9]|1[0-6])$/.test(values.parallel)) fail("--parallel must be a whole number from 1 to 16");
-  return { env: values.env as Environment, pages: values.pages, originals: values.originals, missing: values.missing, only: values.only ?? [],
+  // The root is resolved once; each page's file is resolved again and must stay inside it.
+  let originalsDir = values["originals-dir"];
+  if (originalsDir !== undefined) {
+    let folder = false;
+    try { folder = originalsDir !== "" && statSync(originalsDir).isDirectory(); originalsDir = realpathSync(originalsDir); } catch { folder = false; }
+    if (!folder) fail("--originals-dir must be an existing folder");
+  }
+  return { env: values.env as Environment, pages: values.pages, originals: values.originals, originalsDir, missing: values.missing, only: values.only ?? [],
     parallel: Number(values.parallel ?? 2) };
 }
 
@@ -130,10 +139,10 @@ export function readCatalogue(path: string): Page[] {
   const seen = new Set<string>(), positions = new Map<string, number>();
   return inputLines(path, "pages.jsonl").map(({ value, line }) => {
     const key = value.key;
-    if (typeof key !== "string" || !/^(597821|595175|23857152)\/\d+\/[^/\x00-\x1f\x7f\\]+$/.test(key)) fail(`pages.jsonl line ${line}: invalid key`);
+    if (typeof key !== "string" || !/^(597821|595175|23857152|23857158|23857159)\/\d+\/[^/\x00-\x1f\x7f\\]+$/.test(key)) fail(`pages.jsonl line ${line}: invalid key`);
     if (seen.has(key)) fail(`pages.jsonl line ${line}: duplicate key ${key}`);
     seen.add(key);
-    const format = /\.jpe?g$/i.test(key) ? "jpeg" : /\.jp2$/i.test(key) ? "jp2" : null;
+    const format = /\.jpe?g$/i.test(key) ? "jpeg" : /\.jp2$/i.test(key) ? "jp2" : /\.tiff?$/i.test(key) ? "tiff" : null;
     if (!format) fail(`pages.jsonl line ${line}: unsupported format ${key}`);
     const record = key.split("/")[1], position = (positions.get(record) ?? 0) + 1;
     positions.set(record, position);
@@ -233,8 +242,16 @@ export async function encodeCopies(pixels: Pixels): Promise<CopyBodies> {
     small: await image().flatten({ background: "#ffffff" }).resize({ width: 240 }).jpeg({ quality: 80 }).toBuffer(),
   };
 }
-export async function makeCheckedCopies(source: Buffer, encoder = encodeCopies) {
+export async function makeCheckedCopies(source: Buffer, encoder = encodeCopies, format?: Format) {
   const sharp = imageDecoder();
+  // One key is one page: sharp would silently decode only the first page of a multi-page TIFF.
+  // The bytes decide, not the extension, so a TIFF under another extension is checked too.
+  const head = source.subarray(0, 4).toString("hex");
+  if (format === "tiff" || ["49492a00", "4d4d002a", "49492b00", "4d4d002b"].includes(head)) {
+    let pages: number | undefined;
+    try { pages = (await sharp(source).metadata()).pages; } catch { fail("Could not decode the original."); }
+    if (pages !== undefined && pages > 1) fail(`The original holds ${pages} pages; a key must hold one page.`);
+  }
   let pixels: Pixels;
   try { pixels = await sharp(source).raw().toBuffer({ resolveWithObject: true }); }
   catch { fail("Could not decode the original."); }
@@ -266,14 +283,23 @@ export async function makeCheckedCopies(source: Buffer, encoder = encodeCopies) 
   }
   return { width, height, bodies, bytes, digests };
 }
-async function preparePage(page: Page, original: Original, client: Client, endpoint: string) {
+async function readOriginal(page: Page, client: Client | undefined, endpoint: string, originalsDir: string | undefined) {
+  if (originalsDir !== undefined) {
+    let file: string;
+    try { file = await realpath(join(originalsDir, page.key)); } catch { fail("Could not read the original from --originals-dir"); }
+    const inside = relative(originalsDir, file);
+    if (!inside || inside.startsWith("..") || isAbsolute(inside)) fail("The original resolves outside --originals-dir");
+    try { return await readFile(file); } catch { fail("Could not read the original from --originals-dir"); }
+  }
   const url = `${endpoint}/stillalone-bluebook-originals/${page.key.split("/").map(encodeURIComponent).join("/")}`;
-  const response = await safeFetch(client.fetch.bind(client), url, { method: "GET", redirect: "error" });
+  const response = await safeFetch(client!.fetch.bind(client), url, { method: "GET", redirect: "error" });
   if (!response.ok) { await response.body?.cancel(); fail(`Original GET returned HTTP ${response.status}`); }
-  let source: Buffer;
-  try { source = Buffer.from(await response.arrayBuffer()); } catch { fail("Could not read the original response"); }
+  try { return Buffer.from(await response.arrayBuffer()); } catch { fail("Could not read the original response"); }
+}
+async function preparePage(page: Page, original: Original, client: Client | undefined, endpoint: string, originalsDir?: string) {
+  const source = await readOriginal(page, client, endpoint, originalsDir);
   if (sha256(source) !== original.sha256) fail("The original differs from the fetch record.");
-  if (page.format === "jpeg") return makeCheckedCopies(source);
+  if (page.format !== "jp2") return makeCheckedCopies(source, encodeCopies, page.format);
   const dir = mkdtempSync(join(tmpdir(), "blue-book-page-"));
   try {
     const input = join(dir, "original.jp2"), output = join(dir, "original.tif");
@@ -307,10 +333,11 @@ export async function runCopies(args: string[]) {
   const api = endpointOverride("LOAD_SCANS_CLOUDFLARE_API", "https://api.cloudflare.com/client/v4");
   const endpoint = endpointOverride("LOAD_SCANS_R2_ENDPOINT", `https://${ACCOUNT_ID}.r2.cloudflarestorage.com`);
   const input = readInputs(options);
-  const target = await scansClient(api, options.env), originals = await originalsClient();
+  // With --originals-dir the originals bucket and its credential are never touched.
+  const target = await scansClient(api, options.env), originals = options.originalsDir === undefined ? await originalsClient() : undefined;
   if (options.env === "production") await productionProbes(target, endpoint);
-  const counts: FormatCounts = { jpeg: 0, jp2: 0 }, means: FormatCounts = { jpeg: 0, jp2: 0 };
-  const fetched: FormatCounts = { jpeg: 0, jp2: 0 }, done = emptyTotals();
+  const counts: FormatCounts = { jpeg: 0, jp2: 0, tiff: 0 }, means: FormatCounts = { jpeg: 0, jp2: 0, tiff: 0 };
+  const fetched: FormatCounts = { jpeg: 0, jp2: 0, tiff: 0 }, done = emptyTotals();
   for (const page of input.pages) {
     counts[page.format]++;
     const original = input.originals.get(page.key);
@@ -334,8 +361,9 @@ export async function runCopies(args: string[]) {
   function send(event: Event) { queue.push(event); wake?.(); wake = undefined; }
   function report() {
     console.log(`Projected storage: ${storageWords(projectStorage(counts, means, admitted).bytes)}`);
-    console.log(`Pages done: JPEG=${done.jpeg.count} JPEG 2000=${done.jp2.count}`);
-    console.log("GB stored: " + kinds.map(kind => `${kind}=${((done.jpeg.bytes[kind] + done.jp2.bytes[kind]) / 10 ** 9).toFixed(6)}`).join(" "));
+    // The TIFF counter shows only when the catalogue has TIFF pages, so a Blue Book-only run prints as before.
+    console.log(`Pages done: JPEG=${done.jpeg.count} JPEG 2000=${done.jp2.count}` + (counts.tiff ? ` TIFF=${done.tiff.count}` : ""));
+    console.log("GB stored: " + kinds.map(kind => `${kind}=${(formats.reduce((sum, format) => sum + done[format].bytes[kind], 0) / 10 ** 9).toFixed(6)}`).join(" "));
   }
   async function worker() {
     try {
@@ -344,7 +372,7 @@ export async function runCopies(args: string[]) {
         try {
           const original = input.originals.get(page.key);
           if (!original) fail("not fetched");
-          const copies = await preparePage(page, original, originals, endpoint);
+          const copies = await preparePage(page, original, originals, endpoint, options.originalsDir);
           const accepted = await new Promise<boolean>(reply => send({ kind: "admit", page, bytes: copies.bytes, reply }));
           if (!accepted) return;
           const record = await uploadPage(page, original, copies, target, endpoint, options.env);
@@ -391,7 +419,7 @@ export async function runCopies(args: string[]) {
         writeFileSync(descriptor, JSON.stringify(event.record) + "\n");
         fsyncSync(descriptor);
         addPage(done, event.page.format, event.record.bytes);
-        if ((done.jpeg.count + done.jp2.count) % 1000 === 0) report();
+        if ((done.jpeg.count + done.jp2.count + done.tiff.count) % 1000 === 0) report();
         event.reply(true);
       } catch {
         writerFailed = true; stopping = true;

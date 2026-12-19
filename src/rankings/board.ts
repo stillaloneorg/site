@@ -38,14 +38,14 @@ export type Kept = { month: string; asOf: number; rows: GroupedRow[] };
 // Decision F-27 refreshes boards each minute.
 let keptRows: Kept | null = null;
 
-// P305: a description check's points count with reading; its units stay pages. GROUP BY repeats the CASE
-// because SQLite reads a bare `work` there as the column g.work, not the alias.
-const groupedSql = `SELECT g.person, p.handle, p.deleted_at IS NOT NULL AS deleted, g.team, t.name AS team_name,
-       CASE g.work WHEN 'description_check' THEN 'reading' ELSE g.work END AS work, g.collection,
-       g.month = ?1 AS this_month, sum(g.points) AS points, sum(g.work <> 'description_check') AS units
-FROM ledger g JOIN people p ON p.id = g.person LEFT JOIN teams t ON t.id = g.team
-WHERE g.status IN ('counted', 'released') AND p.project = 0
-GROUP BY g.person, g.team, CASE g.work WHEN 'description_check' THEN 'reading' ELSE g.work END, g.collection, this_month`;
+// One row per running total (add-running-totals D2): the all-time rows (this_month 0) and the month's
+// (this_month 1); the code adds them up, so the SQL does not group. P305: a description check's points
+// count with reading and its units stay pages, so a person can have two reading rows for one team and collection.
+const groupedSql = `SELECT a.person, p.handle, p.deleted_at IS NOT NULL AS deleted, nullif(a.team, '') AS team, t.name AS team_name,
+       CASE a.work WHEN 'description_check' THEN 'reading' ELSE a.work END AS work, a.collection,
+       a.period = ?1 AS this_month, a.points, CASE a.work WHEN 'description_check' THEN 0 ELSE a.awards END AS units
+FROM award_totals a JOIN people p ON p.id = a.person LEFT JOIN teams t ON t.id = a.team
+WHERE a.period IN ('all', ?1) AND a.awards <> 0 AND p.project = 0`;
 
 export function clearKept(): void {
   keptRows = null;
@@ -183,7 +183,7 @@ function buildOne(def: (typeof boards)[number], rows: GroupedRow[], scope: Scope
 export function buildBoards(kept: Kept, scope: Scope, opened: readonly Kind[] = openedKinds): Board[] {
   const openSet = new Set<string>(opened);
   const rows = kept.rows.filter(row => {
-    if (scope.period === "month" && !row.this_month) return false;
+    if (row.this_month !== (scope.period === "month" ? 1 : 0)) return false;
     return scope.view === "people" ? !row.deleted : row.team !== null;
   });
   return boards.map(def => buildOne(def, rows, scope, openSet));
@@ -228,7 +228,7 @@ export function rankingsUrl(scope: Scope, find: string | null = null): string {
   if (scope.period === "all") parts.push("period=all");
   if (scope.collection !== null) parts.push("collection=" + encodeURIComponent(scope.collection));
   if (find !== null && scope.view === "people") parts.push("find=" + encodeURIComponent(find));
-  return parts.length === 0 ? "/rankings" : "/rankings?" + parts.join("&");
+  return "/progress" + (parts.length ? "?" + parts.join("&") : "") + "#people";
 }
 
 function gap(ranking: Entry[], points: number): number | undefined {
@@ -294,7 +294,7 @@ export async function placing(db: D1Database, target: Target): Promise<Placing> 
   result.boards = boardsOut;
   const openSet = new Set<string>(opened);
   for (const row of kept.rows) {
-    if (scope.period === "month" && !row.this_month) continue;
+    if (row.this_month !== (scope.period === "month" ? 1 : 0)) continue;
     const rowId = scope.view === "people" ? (row.deleted ? null : row.person) : row.team;
     if (rowId !== id || !openSet.has(row.work) || !kindCounts(row.work, row.collection, scope.collection)) continue;
     const work = row.work as Kind;

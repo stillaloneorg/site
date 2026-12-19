@@ -113,7 +113,7 @@ function counts(text: string, owned: number, working: number, paused: number, he
 }
 
 async function points(html: string, expected: number) {
-  const header = await elements(html, ".pts b");
+  const header = await elements(html, ".me-id #hp b");
   expect(header.map(el => el.text)).toEqual([expected.toLocaleString("en-US")]);
   const panel = between(visible(html), "My points", "Notices");
   expect(panel).toMatch(new RegExp(`\\b${header[0].text}\\b`));

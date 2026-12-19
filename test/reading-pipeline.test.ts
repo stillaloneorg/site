@@ -594,6 +594,24 @@ it("Minute totals show waiting pages, oldest wait and mean send-to-send time by 
     values: Object.fromEntries(Object.keys(expected).map(name => [name, null])) });
 });
 
+it("The mean wait is kept between hours", async () => {
+  const ten = Date.parse("2026-12-04T10:00:00Z") / 1000;
+  await firstReader();
+  await secondReader();
+  await page("twice");
+  const a = await first(ten - 1800, "twice", "first-twice");
+  await second(a.id, [], ten - 600, "twice", "second-twice");
+  await publishTotals(db, ten);
+  expect((await readTotals(db, ["second_mean_wait_gpt"])).values).toEqual({ second_mean_wait_gpt: 1200 });
+  await page("later");
+  const later = await first(ten + 10, "later", "first-later");
+  await second(later.id, [], ten + 610, "later", "second-later");
+  await publishTotals(db, ten + 60);
+  expect((await readTotals(db, ["second_mean_wait_gpt"])).values).toEqual({ second_mean_wait_gpt: 1200 });
+  await publishTotals(db, ten + 3600);
+  expect((await readTotals(db, ["second_mean_wait_gpt"])).values).toEqual({ second_mean_wait_gpt: 900 });
+});
+
 it("The second-read choice, the throttle and lines per document use indexes", async () => {
   const at = now();
   const families = ["claude", "gemini", "grok", "muse", "other"];

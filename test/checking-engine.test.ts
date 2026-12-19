@@ -747,7 +747,7 @@ it("Science send guard aborts the whole batch if the slot fills after the read",
 
 it("Rankings exclude project accounts even with a counted science ledger row", async () => {
   const { a } = await scienceDesk(); await checked(a);
-  clearKept(); expect((await readBoards(db, now()))!.rows).toHaveLength(1);
+  clearKept(); expect((await readBoards(db, now()))!.rows).toHaveLength(2); // the all-time row and the month's
   await db.prepare("UPDATE people SET project = 1 WHERE id = 'check-a'").run();
   clearKept(); expect((await readBoards(db, now()))!.rows).toEqual([]); clearKept();
 });

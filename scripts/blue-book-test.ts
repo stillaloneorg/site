@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { stringify } from "yaml";
 import { validatePageList, type PageList } from "../src/registry/validate.ts";
@@ -22,7 +22,9 @@ test("Four checked copies preserve dimensions, types, digests and catalogue posi
   const images = [{ key: firstKey, body: jpeg }, { key: "597821/100/2-gray.JP2", body: grayJp2 },
     { key: "595175/100/3-rgb.jp2", body: rgbJp2 }, { key: "597821/100/4-large.JPEG", body: large }];
   f.inputs(images);
-  success(await f.invoke());
+  const result = await f.invoke();
+  success(result);
+  assert.match(result.stdout, /^Pages done: JPEG=2 JPEG 2000=2$/m);
   assert.equal(f.objects.size, 16);
   const saved = f.saved().sort((a, b) => a.position - b.position);
   for (const [i, image] of images.entries()) {
@@ -63,6 +65,101 @@ test("Changed and undecodable originals are refused by key without uploads", asy
   assert.match(result.stdout, /refused 597821\/100\/2-broken.jpg: Could not decode the original\./);
   assert.deepEqual(puts(f), []);
   assert.equal(f.recordText(), "");
+});
+
+// Mutation: drop a sister-series key, decode TIFF as JPEG 2000, read --originals-dir pages from R2 or its credential,
+// skip the local SHA-256 check, or decode only the first page of a multi-page TIFF, even under a .jpg key.
+test("Sister-series TIFF pages are read from --originals-dir, checked against the manifest and never touch the originals bucket", async t => {
+  const f = await blueBookFixture(t);
+  const tiff = await sharp({ create: { width: 16, height: 12, channels: 3, background: "#808080" } }).tiff({ compression: "lzw" }).toBuffer();
+  const frames = await Promise.all(["#808080", "#202020"].map(background =>
+    sharp({ create: { width: 16, height: 12, channels: 3, background } }).png().toBuffer()));
+  const twoPages = await sharp(frames, { join: { animated: true } }).tiff().toBuffer();
+  assert.equal((await sharp(twoPages).metadata()).pages, 2);
+  const images = [{ key: "23857158/100/1-page.tif", body: tiff }, { key: "23857159/100/2-page.TIFF", body: tiff },
+    { key: "23857158/100/3-changed.tif", body: tiff }, { key: "23857158/100/4-absent.tif", body: tiff },
+    { key: "23857159/100/5-two-pages.tiff", body: twoPages }, { key: "23857159/100/6-disguised.jpg", body: twoPages }];
+  f.inputs(images);
+  f.originals.clear();
+  const folder = join(f.dir, "originals");
+  for (const image of images.filter(image => !image.key.includes("absent"))) {
+    mkdirSync(dirname(join(folder, image.key)), { recursive: true });
+    writeFileSync(join(folder, image.key), image.key.includes("changed") ? Buffer.concat([tiff, Buffer.from("x")]) : image.body);
+  }
+  const result = await f.invoke([...f.args, "--originals-dir", folder]);
+  assert.equal(result.code, 1, result.stderr);
+  assert.match(result.stdout, /Pages done: JPEG=0 JPEG 2000=0 TIFF=2/);
+  assert.match(result.stdout, /refused 23857158\/100\/3-changed.tif: The original differs from the fetch record\./);
+  assert.match(result.stdout, /refused 23857158\/100\/4-absent.tif: Could not read the original from --originals-dir/);
+  assert.match(result.stdout, /refused 23857159\/100\/5-two-pages.tiff: The original holds 2 pages; a key must hold one page\./);
+  assert.match(result.stdout, /refused 23857159\/100\/6-disguised.jpg: The original holds 2 pages; a key must hold one page\./);
+  assert.deepEqual(f.originalRequests, []);
+  assert.doesNotMatch(readFileSync(f.marker, "utf8"), /bluebook-originals/);
+  const saved = f.saved().sort((a, b) => a.position - b.position);
+  assert.deepEqual(saved.map(row => [row.key, row.position, row.width, row.height, row.holder_sha256]),
+    [["23857158/100/1-page.tif", 1, 16, 12, sha256(tiff)], ["23857159/100/2-page.TIFF", 2, 16, 12, sha256(tiff)]]);
+  assert.equal(puts(f).length, 8);
+  assert.equal((await sharp(f.objects.get(f.key(1))!.body).metadata()).format, "webp");
+  rmSync(f.marker, { force: true });
+  const absent = await f.invoke([...f.args, "--originals-dir", join(f.dir, "no-such-folder")]);
+  assert.equal(absent.code, 1);
+  assert.match(absent.stderr, /--originals-dir must be an existing folder/);
+  assert.equal(existsSync(f.marker), false);
+});
+
+// Mutation: refuse the earlier record's pages as unknown, redo or read a recorded page, move an earlier position,
+// or decode a JPEG with the TIFF page-count check.
+test("A combined catalogue keeps the earlier copies record and copies only the new local TIFF pages", async t => {
+  const f = await blueBookFixture(t);
+  const tiff = await sharp({ create: { width: 16, height: 12, channels: 3, background: "#808080" } }).tiff().toBuffer();
+  f.inputs([{ key: firstKey, body: jpeg }]);
+  success(await f.invoke());
+  const before = f.recordText();
+  assert.equal(f.saved().length, 1);
+  const sister = [{ key: "23857158/101/1-page.tif", body: tiff }, { key: "23857159/102/1-page.tiff", body: tiff }];
+  f.inputs([{ key: firstKey, body: jpeg }, ...sister]);
+  f.originals.clear();
+  f.requests.length = 0; f.originalRequests.length = 0;
+  const folder = join(f.dir, "originals");
+  for (const image of sister) {
+    mkdirSync(dirname(join(folder, image.key)), { recursive: true });
+    writeFileSync(join(folder, image.key), image.body);
+  }
+  const result = await f.invoke([...f.args, "--only", "101", "--only", "102", "--originals-dir", folder]);
+  success(result);
+  assert.match(result.stdout, /^Pages done: JPEG=1 JPEG 2000=0 TIFF=2$/m);
+  assert.ok(f.recordText().startsWith(before));
+  assert.deepEqual(f.saved().map(row => [row.key, row.record, row.position]).sort(),
+    [["23857158/101/1-page.tif", "101", 1], ["23857159/102/1-page.tiff", "102", 1], [firstKey, "100", 1]]);
+  assert.equal(puts(f).length, 8);
+  assert.equal(puts(f).some(r => r.includes("/us-bluebook/100/")), false);
+  assert.deepEqual(f.originalRequests, []);
+});
+
+// Mutation: read a file through a symlink that leaves --originals-dir, or refuse a symlink that stays inside it.
+test("A symlink out of --originals-dir is refused before its file is read", async t => {
+  const f = await blueBookFixture(t);
+  const tiff = await sharp({ create: { width: 16, height: 12, channels: 3, background: "#808080" } }).tiff().toBuffer();
+  const images = [{ key: "23857158/100/1-inside.tif", body: tiff }, { key: "23857158/100/2-file.tif", body: tiff },
+    { key: "23857159/100/3-folder.tif", body: tiff }];
+  f.inputs(images);
+  f.originals.clear();
+  const folder = join(f.dir, "originals"), outside = join(f.dir, "outside");
+  mkdirSync(join(folder, "23857158", "100"), { recursive: true });
+  mkdirSync(join(outside, "100"), { recursive: true });
+  writeFileSync(join(folder, "kept.tif"), tiff);
+  writeFileSync(join(outside, "page.tif"), tiff);
+  writeFileSync(join(outside, "100", "3-folder.tif"), tiff);
+  symlinkSync(join(folder, "kept.tif"), join(folder, images[0].key));
+  symlinkSync(join(outside, "page.tif"), join(folder, images[1].key));
+  mkdirSync(join(folder, "23857159"));
+  symlinkSync(join(outside, "100"), join(folder, "23857159", "100"));
+  const result = await f.invoke([...f.args, "--originals-dir", folder]);
+  assert.equal(result.code, 1, result.stderr);
+  assert.deepEqual(f.saved().map(row => row.key), ["23857158/100/1-inside.tif"]);
+  assert.match(result.stdout, /refused 23857158\/100\/2-file.tif: The original resolves outside --originals-dir/);
+  assert.match(result.stdout, /refused 23857159\/100\/3-folder.tif: The original resolves outside --originals-dir/);
+  assert.equal(puts(f).length, 4);
 });
 
 // Mutation: skip the full/read/page/small dimension checks, aspect check or F pixel check.
@@ -195,9 +292,9 @@ test("Projection admits encoded bytes before uploads and stops above the fixed c
   const { projectStorage, emptyTotals, makeCheckedCopies, STORAGE_CEILING } = await module();
   assert.equal(STORAGE_CEILING, 306 * 10 ** 9);
   const bytes = { full: 10, read: 5, page: 3, small: 2 };
-  assert.deepEqual(projectStorage({ jpeg: 10, jp2: 0 }, { jpeg: 1, jp2: 0 }, emptyTotals(), { format: "jpeg", bytes }, 199),
+  assert.deepEqual(projectStorage({ jpeg: 10, jp2: 0, tiff: 0 }, { jpeg: 1, jp2: 0, tiff: 0 }, emptyTotals(), { format: "jpeg", bytes }, 199),
     { bytes: 200, overCeiling: true });
-  assert.equal(projectStorage({ jpeg: 10, jp2: 0 }, { jpeg: 1, jp2: 0 }, emptyTotals(), { format: "jpeg", bytes }, 200).overCeiling, false);
+  assert.equal(projectStorage({ jpeg: 10, jp2: 0, tiff: 0 }, { jpeg: 1, jp2: 0, tiff: 0 }, emptyTotals(), { format: "jpeg", bytes }, 200).overCeiling, false);
   const f = await blueBookFixture(t, "production");
   const image = await sharp(randomBytes(3000 * 1000), { raw: { width: 3000, height: 1000, channels: 1 } }).jpeg({ quality: 90 }).toBuffer();
   const copies = await makeCheckedCopies(image);
@@ -218,9 +315,10 @@ test("Unconverted JPEG 2000 uses its own fetched mean and the 30-page ratios", a
   const { projectStorage, emptyTotals } = await module();
   const done = emptyTotals();
   done.jpeg = { count: 2, bytes: { full: 100, read: 30, page: 10, small: 2 } };
-  const result = projectStorage({ jpeg: 10, jp2: 20 }, { jpeg: 1000, jp2: 2000 }, done);
+  const result = projectStorage({ jpeg: 10, jp2: 20, tiff: 0 }, { jpeg: 1000, jp2: 2000, tiff: 0 }, done);
   assert.equal(result.bytes, 142 / 2 * 10 + (0.996 + 0.560 + 0.183) * 2000 * 20);
-  assert.equal(projectStorage({ jpeg: 10, jp2: 0 }, { jpeg: 1000, jp2: 0 }, emptyTotals()).bytes, (0.242 + 0.079 + 0.025) * 1000 * 10);
+  assert.equal(projectStorage({ jpeg: 10, jp2: 0, tiff: 0 }, { jpeg: 1000, jp2: 0, tiff: 0 }, emptyTotals()).bytes, (0.242 + 0.079 + 0.025) * 1000 * 10);
+  assert.equal(projectStorage({ jpeg: 0, jp2: 0, tiff: 10 }, { jpeg: 0, jp2: 0, tiff: 1000 }, emptyTotals()).bytes, (0.242 + 0.079 + 0.025) * 1000 * 10);
 });
 
 // Mutation: read credentials or endpoints before argument guards; accept a ceiling flag.
@@ -325,6 +423,11 @@ test("Record-set conflicts, unknown filters and unsupported catalogue lines refu
   const filter = await f.invoke([...f.args, "--only", "999"]);
   assert.equal(filter.code, 1); assert.match(filter.stderr, /999/);
   assert.equal(existsSync(f.marker), false);
+  const { readCatalogue } = await module();
+  f.records(f.pagesPath, ["23857158/7/a.tif", "23857159/8/b.TIFF", "23857152/9/c.jp2", "595175/1/d.JPG"].map(key => ({ key })));
+  assert.deepEqual(readCatalogue(f.pagesPath).map(page => page.format), ["tiff", "tiff", "jp2", "jpeg"]);
+  f.records(f.pagesPath, [{ key: firstKey }, { key: "23857160/100/other-series.tif" }]);
+  assert.throws(() => readCatalogue(f.pagesPath), /pages\.jsonl line 2: invalid key/);
 });
 
 // Mutation: convert a missing page, ignore --only, reorder positions, or silently skip a not-fetched page.

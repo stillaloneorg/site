@@ -68,22 +68,54 @@ function pdfFile(objects: (string | Buffer)[]) {
 // A white 1×1 inline image stretched by the matrix, as on Forsvaret's pages.
 export const white = (matrix: string) => `q ${matrix} cm BI /CS /G /W 1 /H 1 /BPC 8 ID \xff EI Q `;
 // One page of `box` points with an all-white stencil /M of `mask` pixels (CCITT G4: one 1 bit per row, then the end of block),
-// or a Flate one, or damaged CCITT bytes (white samples paint nothing; `ink` inverts them), and the JPEG fixture as /J. `content` places them; it is written as Latin-1 for the inline image byte.
-export function stencilPdf(content: string, { box = [144, 288], rotate = 0, mask = [16, 8], flate = false, damaged = false, ink = false } = {}) {
+// (and a `crop` box from the origin, or with four numbers its corners, if given), or a Flate one, or damaged CCITT bytes (white samples paint nothing; `ink` inverts them), and the JPEG fixture as /J. `content` places them; it is written as Latin-1 for the inline image byte.
+export function stencilPdf(content: string, { box = [144, 288], rotate = 0, mask = [16, 8], flate = false, damaged = false, ink = false, crop = undefined as number[] | undefined } = {}) {
   const [width, height] = mask;
   const bits = "1".repeat(height) + "000000000001".repeat(2), g4 = Buffer.alloc(Math.ceil(bits.length / 8));
   for (let i = 0; i < bits.length; i++) if (bits[i] === "1") g4[i >> 3] |= 128 >> (i & 7);
   const encoded = flate ? ` /Filter /FlateDecode` : ` /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns ${width} /Rows ${height} >>`;
   return pdfFile(["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${box.join(" ")}] /Rotate ${rotate} /Contents 4 0 R /Resources << /XObject << /M 5 0 R /J 6 0 R >> >> >>`,
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${box.join(" ")}]${crop ? ` /CropBox [${(crop.length === 4 ? crop : [0, 0, ...crop]).join(" ")}]` : ""} /Rotate ${rotate} /Contents 4 0 R /Resources << /XObject << /M 5 0 R /J 6 0 R >> >> >>`,
     stream("", Buffer.from(content, "latin1")),
     stream(`/Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ImageMask true /BitsPerComponent 1${ink ? " /Decode [1 0]" : ""}${encoded}`,
       flate ? deflateSync(Buffer.alloc(Math.ceil(width / 8) * height, 255)) : damaged ? Buffer.alloc(g4.length, 0x0f) : g4),
     stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode", jpeg)]);
 }
 
+// An inline stencil of `width` x `height` samples, all painting the fill colour, placed by the matrix.
+export const inlineMask = (width: number, height: number, matrix: string) =>
+  `q ${matrix} cm BI /IM true /W ${width} /H ${height} /BPC 1 ID ${"\x00".repeat(Math.ceil(width / 8) * height)} EI Q `;
+// The pages `--render` takes: two images, a JPEG 2000 or a JBIG2 image, no image (born-digital drawing), or the JPEG
+// under tiny inline stencils (a 1×1 box and a 4×4 square, as on FAA's and DIA's pages), on 144 x 288 pt. `extra` is
+// drawn after the page's own content, so `tiny` adds those stencils to another kind.
+// The JBIG2 stream is a page information segment and an all-white MMR generic region, the stencil's G4 rows.
+function jbig2() {
+  const segment = (number: number, type: number, data: Buffer) => {
+    const header = Buffer.alloc(11);
+    header.writeUInt32BE(number, 0); header[4] = type; header[6] = 1; header.writeUInt32BE(data.length, 7);
+    return Buffer.concat([header, data]);
+  };
+  const page = Buffer.alloc(19), region = Buffer.alloc(18);
+  for (const info of [page, region]) { info.writeUInt32BE(16, 0); info.writeUInt32BE(8, 4); }
+  region[17] = 1;
+  const bits = "1".repeat(8) + "000000000001".repeat(2), g4 = Buffer.alloc(Math.ceil(bits.length / 8));
+  for (let i = 0; i < bits.length; i++) if (bits[i] === "1") g4[i >> 3] |= 128 >> (i & 7);
+  return Buffer.concat([segment(0, 48, page), segment(1, 39, Buffer.concat([region, g4]))]);
+}
+export const tiny = "0 g " + inlineMask(1, 1, "40 0 0 10 20 30") + inlineMask(4, 4, "40 0 0 40 60 120");
+export function renderPdf(kind: "multiple" | "jpx" | "jbig2" | "none" | "tiny", extra = "") {
+  if (kind === "tiny") return stencilPdf("q 144 0 0 288 0 0 cm /J Do Q " + tiny + extra);
+  if (kind === "multiple") return stencilPdf("q 144 0 0 288 0 0 cm /J Do Q " + white("72 0 0 72 36 108") + extra);
+  if (kind === "none") return stencilPdf("0 g 10 10 50 50 re f 2 w 0 0 m 144 288 l S " + extra);
+  const image = kind === "jpx" ? stream("/Type /XObject /Subtype /Image /Width 16 /Height 12 /Filter /JPXDecode", grayJp2)
+    : stream("/Type /XObject /Subtype /Image /Width 16 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /JBIG2Decode", jbig2());
+  return pdfFile(["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 144 288] /Contents 4 0 R /Resources << /XObject << /X 5 0 R >> >> >>",
+    stream("", Buffer.from("q 144 0 0 288 0 0 cm /X Do Q " + extra, "latin1")), image]);
+}
+
 export type Stored = { body: Buffer; hash: string; contentType: string; holderHash?: string };
-export type Row = { file: string; url?: string; source?: string; pages?: number | string; held?: string; checked?: string };
+export type Row = { file: string; url?: string; source?: string; pages?: number | string; held?: string; checked?: string; linked?: string };
 export const header = "file\turl\tsource\tpages\theld\tchecked";
 export type Result = { code: number; stdout: string; stderr: string };
 
@@ -210,8 +242,10 @@ export async function fixture(t: TestContext, environment = "staging", project =
     return path;
   }
   function inventory(rows: Row[], path = join(dir, "inventory.tsv")) {
-    writeFileSync(path, header + "\n" + rows.map(row => [row.file, row.url ?? "https://holder.invalid/file", row.source ?? "",
-      row.pages ?? "", row.held ?? "", row.checked ?? ""].join("\t")).join("\n") + "\n");
+    // The seventh column, linked, is written only when a row sets it, so every other test keeps a six-column file.
+    const seven = rows.some(row => row.linked !== undefined);
+    writeFileSync(path, header + (seven ? "\tlinked" : "") + "\n" + rows.map(row => [row.file, row.url ?? "https://holder.invalid/file", row.source ?? "",
+      row.pages ?? "", row.held ?? "", row.checked ?? "", ...seven ? [row.linked ?? ""] : []].join("\t")).join("\n") + "\n");
     return path;
   }
   async function invoke(args: string[], overrides: NodeJS.ProcessEnv = {}, script = "load-scans.ts"): Promise<Result> {
@@ -281,6 +315,11 @@ export function readyDatabase(f: Fixture, lists: PageList[] = [pageList("roll")]
     // A newer refusal and another project's newer state event must not hide our state change.
     database.prepare("INSERT INTO events (at,kind,action,collection,ref,idem_key,detail) VALUES (101,'registry','refused',?,?,'refused',?)")
       .run(f.project, head, JSON.stringify({ path: f.path("refused"), reason: "invalid" }));
+    // A refusal a later recheck accepted is history, and --ready must not print it.
+    database.prepare("INSERT INTO events (at,kind,action,collection,ref,idem_key,detail) VALUES (101,'registry','refused',?,?,'cleared-refused',?)")
+      .run(f.project, head, JSON.stringify({ path: f.path("cleared"), reason: "not_approver" }));
+    database.prepare("INSERT INTO events (at,kind,action,collection,ref,idem_key,detail) VALUES (101,'registry','accepted',?,?,'cleared-accepted',?)")
+      .run(f.project, head, JSON.stringify({ path: f.path("cleared"), reason: "recheck" }));
     database.prepare("INSERT INTO events (at,kind,action,collection,ref,idem_key,detail) VALUES (102,'registry','open','other-project',?,'other',?)")
       .run(head, JSON.stringify({ from: "approved", to: "open" }));
   } finally { database.close(); }

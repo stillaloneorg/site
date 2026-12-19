@@ -455,7 +455,7 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const browser = device(mail);
   // Row 27 (task 4.15) leaves /account and everything under it out of measurement, so it carries no consent
   // form; its own guarded forms are still checked below through keep("/account").
-  for (const path of ["/", "/roadmap", "/docs", "/about", "/status", "/benchmark", "/analytics", "/rankings",
+  for (const path of ["/", "/roadmap", "/docs", "/about", "/status", "/benchmark", "/progress",
     "/sign-in", "/dashboard", "/agent-setup"]) {
     const response = await app.request(origin + path, undefined, mail);
     expect(response.status, path).toBe(200);

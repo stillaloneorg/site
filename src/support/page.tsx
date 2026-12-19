@@ -17,8 +17,8 @@ export async function support(c: Context<AccountEnv>) {
     if (value === null || as_of === null) return "Not available right now";
     return <>{n(value)} {word}{value === 1 ? "" : "s"} {suffix}<span class="mono"> · as of {utc(as_of)}</span></>;
   }
-  return staticPage(c, { title: "Support", current: "Support", script: true }, <>
-    <link rel="stylesheet" href="/assets/support/v1/support.css" />
+  return staticPage(c, { title: "Support", current: "Support", script: "pages.js" }, <>
+    <link rel="stylesheet" href="/assets/support/v2/support.css" />
     <div class="support-page">
       {giftReturned(gift) && <div class="wrap sb-ret"><ReturnNotice /></div>}
       <section class="sb-hero wrap" aria-labelledby="heroH">
@@ -292,7 +292,7 @@ export async function support(c: Context<AccountEnv>) {
               <h3>Settle a line</h3>
               <p>Where two readings disagree, you look at the scan and decide, by hand.</p>
               <p class="live-line">{activity(values.lines_waiting, "line", "waiting for a person")}</p>
-              <a class="btn btn-primary" href="/practice">Settle a line</a>
+              <a class="btn btn-primary" href="/take-part#practice">Settle a line</a>
             </div>
           </article>
         </div>

@@ -101,9 +101,20 @@ it("public unknown malformed and held reports answer the drawn 404", async () =>
     expect(response.status).toBe(404); expect(await response.text()).toContain("Report not found.");
   }
 });
-it("public reports keep private no-cache for visitors and signed-in people", async () => {
-  await file(); expect((await app.request(origin + "/disputes/D-0001", {}, environment)).headers.get("Cache-Control")).toBe("private, no-cache");
-  expect((await (await browser()).get("/disputes/D-0001")).headers.get("Cache-Control")).toBe("private, no-cache");
+it("public reports keep private no-cache and show the signed-in account without a line count", async () => {
+  await file();
+  const guest = await app.request(origin + "/disputes/D-0001", {}, environment);
+  const member = await (await browser()).get("/disputes/D-0001");
+  for (const response of [guest, member]) {
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
+  }
+  const header = /<header\b[^>]*>[\s\S]*?<\/header>/;
+  expect((await guest.text()).match(header)?.[0]).toContain("Sign in");
+  const account = (await member.text()).match(header)?.[0];
+  expect(account).toContain("@person");
+  expect(account).not.toContain("Sign in");
+  expect(account).not.toContain('class="for-you"');
 });
 it("public reports exclude measurement while Review keeps its loader", async () => {
   await waiting(); Object.assign(environment, { GA4_MEASUREMENT_ID: "G-TEST123", CLARITY_PROJECT_ID: "clarity-test" });
@@ -120,7 +131,7 @@ it("public claims are escaped and unavailable reads show gaps", async () => {
   const html = await (await app.request(origin + "/disputes/D-0001", {}, environment)).text();
   expect(html).toContain("Not available right now."); expect(html).toContain("—");
 });
-it("Review signed out shows its sign-in card and hides tab counts", async () => {
+it("Review signed out shows its sign-in card and hides private counts", async () => {
   const html = await (await app.request(origin + "/review/disputes", {}, environment)).text();
   expect(html).toContain("This page needs an account."); expect(html).toContain("Sign in"); expect(html).toContain("/review/disputes");
   expect(html).not.toContain('class="n"');
@@ -133,6 +144,8 @@ it("Review empty queue has the drawn empty state and no outcomes bar", async () 
 it("Review lists one waiting report and paginates 21 reports by since and number", async () => {
   await waiting(); await publishTotals(db, now()); const who = await browser();
   let html = await (await who.get("/review/disputes")).text(); expect(text(html)).toContain("1 open"); expect(html).toContain("Is the change right?");
+  expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+  expect(html).toContain('class="ref" title="D-0001"');
   await copies(21); await publishTotals(db, now()); html = await (await who.get("/review/disputes")).text();
   expect(text(html)).toContain("21 open"); expect(html).toContain("More reports"); expect(html).not.toContain('href="/review/disputes/D-0021');
   const more = html.match(/href="([^"]+)"[^>]*>More reports/)?.[1]; expect(more).toBeDefined();
@@ -278,7 +291,7 @@ it("Review failed queue reads show a gap without an empty-queue claim", async ()
     expect(html).toContain("Not available right now."); expect(html).toContain("—"); expect(html).not.toContain("No disputes waiting"); expect(html).not.toContain("No disputes you can review right now.");
   }
 });
-it("Review tabs share the waiting total on Settle flags and Disputes", async () => {
+it("Review queues share the waiting total on Settle flags and Disputes", async () => {
   await waiting(); await file({ first: "l2", last: "l2" }); await publishTotals(db, now()); const who = await browser();
   for (const path of ["/review", "/review/flags", "/review/disputes"]) {
     const html = await (await who.get(path)).text(); expect(html).toMatch(/href="\/review\/disputes"[^>]*>Disputes <span class="n">1<\/span>/);
@@ -344,9 +357,19 @@ it("totals publish seven dispute figures from the last 50 excluding held documen
   await publishTotals(db, now()); const { values } = await readTotals(db);
   expect(Object.fromEntries(Object.entries(values).filter(([key]) => key.startsWith("disputes_")))).toEqual({ disputes_open: 3, disputes_waiting: 2, disputes_last: 50, disputes_last_accepted: 12, disputes_last_kept: 13, disputes_last_uncertain: 13, disputes_last_overtaken: 12 });
 });
+it("Totals unread", async () => {
+  const who = await browser();
+  await db.exec("DELETE FROM totals");
+  const html = await (await who.get("/review/disputes")).text();
+  expect(html).toContain('Disputes <span class="n">–</span>');
+  expect(html).toContain("How the last 50 ended");
+  expect(html).toContain("DISPUTE");
+  expect(html).not.toMatch(/<header|<footer|class="tabs"/);
+});
+
 it("totals missing dispute keys render gaps rather than zero", async () => {
   await db.prepare("INSERT INTO totals (id, as_of, data) VALUES (1, ?, '{}')").bind(now()).run();
-  const html = await (await (await browser()).get("/review/disputes")).text(); expect(text(html)).toContain("– open"); expect(html).toContain("How the last – ended");
+  const html = await (await (await browser()).get("/review/disputes")).text(); expect(text(html)).toContain("– open"); expect(html).toContain("How the last 50 ended");
   expect((await readTotals(db)).values.disputes_waiting).toBeNull();
 });
 it("design includes the immutable disputes stylesheet and explicit measurement exclusion", async () => {

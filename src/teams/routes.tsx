@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { html } from "hono/html";
 import type { Child } from "hono/jsx";
 import { postGuards } from "../accounts/routes";
-import { now, readCookie, requirePerson, writeCookie, type AccountEnv } from "../accounts/session";
+import { shellUser, now, readCookie, requirePerson, writeCookie, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 import { effectiveTeam } from "../desk/people";
 import { notFoundHandler } from "../pages/routes";
@@ -170,9 +170,8 @@ async function notice(c: Ctx, model: TeamModel): Promise<TeamModel["notice"]> {
   } catch { return { role: why ? "alert" : "status", text: gap }; }
 }
 function render(c: Ctx, title: string, child: Child, account = false, error = false) {
-  const person = c.var.person;
   return c.html(html`<!DOCTYPE html>${<Shell title={(error ? "Error: " : "") + title} theme={cookieTheme(c)}
-    current={account ? "Profile and team" : undefined} user={person && { handle: "@" + person.handle, points: person.points }}>
+    current={account ? "Profile and team" : undefined} user={shellUser(c)}>
     <link rel="stylesheet" href="/assets/teams/v1/teams.css" />{child}
   </Shell>}`);
 }
@@ -243,8 +242,11 @@ async function post(c: Ctx, action: string) {
         }
         case "leave": result = await leaveTeam(db, base); break;
         case "cancel": result = await cancelMove(db, { ...base, expect: value("expect") }); break;
-        case "edit": result = await editTeam(db, { ...base, name: value("name"), description: value("description"),
-          open: typeof body.open === "string" ? body.open === "1" : undefined }); break;
+        case "edit":
+          if (typeof body.open === "string") result = await editTeam(db, { ...base, open: body.open === "1" });
+          else if (typeof body.name === "string" && body.description === undefined) result = await editTeam(db, { ...base, name: body.name });
+          else if (typeof body.description === "string" && body.name === undefined) result = await editTeam(db, { ...base, description: body.description });
+          break;
         case "invite": result = await resetInvite(db, base); break;
         case "remove": result = await removeMember(db, { ...base, member: value("member") }); break;
         case "founder": result = await makeFounder(db, { ...base, member: value("member") }); break;
@@ -257,7 +259,8 @@ async function post(c: Ctx, action: string) {
   if (!result.ok && (action === "create" || action === "edit") && ["name_taken", "name_reserved", "name_invalid", "description_invalid"].includes(result.reason)) {
     const model = await load(c);
     model.back = "/account/team";
-    model.input = { name: value("name"), description: value("description"), open: value("open") === "1" };
+    model.input = { name: typeof body.name === "string" ? body.name : model.team?.name ?? "",
+      description: typeof body.description === "string" ? body.description : model.team?.description ?? "", open: value("open") === "1" };
     model.notice = { role: "alert", text: refusals[result.reason] };
     c.header("Cache-Control", "private, no-store");
     c.header("Referrer-Policy", "same-origin");

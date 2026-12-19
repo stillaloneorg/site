@@ -99,6 +99,144 @@ it("Fred's merge changes the state", async () => {
   expect(await mirror()).toMatchObject({ state: "approved", commit, changed_at: 70 });
 });
 
+it("An empty pull list waits for a young merge and leaves later commits for the next tick", async () => {
+  const env = await registryEnv();
+  const gh = history("draft");
+  const draft = gh.head;
+  const merge = gh.commit({ [file]: project("approved") }, null);
+  gh.setCommittedAt(merge, 1000);
+  const open = gh.commit({ [file]: project("open") });
+  expect(await syncRegistry(env, 1005, gh.fetch)).toBe(1);
+  expect(await rows('SELECT "commit" FROM registry_cursor')).toEqual([{ commit: draft }]);
+  expect(await rows("SELECT action FROM events")).toEqual([{ action: "draft" }]);
+
+  gh.linkPull(merge);
+  expect(await syncRegistry(env, 1065, gh.fetch)).toBe(2);
+  expect(await mirror()).toMatchObject({ state: "open", commit: open });
+  expect(await rows("SELECT action FROM events WHERE ref = ?", merge)).toEqual([{ action: "approved" }]);
+});
+
+it.each([600, 601])("An empty pull list after %i seconds is refused", async age => {
+  const env = await registryEnv();
+  const gh = new FakeGitHub();
+  const commit = gh.commit({ [file]: project("draft") }, null);
+  gh.setCommittedAt(commit, 1000);
+  expect(await syncRegistry(env, 1599, gh.fetch)).toBe(0);
+  expect(await rows("SELECT * FROM events")).toEqual([]);
+  expect(await rows('SELECT "commit" FROM registry_cursor')).toEqual([{ commit: null }]);
+  expect(await syncRegistry(env, 1000 + age, gh.fetch)).toBe(0);
+  await refusal(commit, "not_approver");
+  expect(await rows('SELECT "commit" FROM registry_cursor')).toEqual([{ commit }]);
+});
+
+it("A commit dated far in the future does not hold the sync", async () => {
+  const env = await registryEnv();
+  const gh = new FakeGitHub();
+  const commit = gh.commit({ [file]: project("draft") }, null);
+  gh.setCommittedAt(commit, 100_000);
+  expect(await syncRegistry(env, 1000, gh.fetch)).toBe(0);
+  await refusal(commit, "not_approver");
+  expect(await rows('SELECT "commit" FROM registry_cursor')).toEqual([{ commit }]);
+});
+
+it("A late pull association recovers new page lists once without rewinding the cursor", async () => {
+  const env = await registryEnv();
+  const gh = history("approved");
+  const commit = gh.commit({ "br-an/A.yaml": pages("A", "publish", 2), "br-an/B.yaml": pages("B", "held") }, null);
+  gh.setCommittedAt(commit, 1000);
+  const head = gh.commit({ [file]: project("open") });
+  expect(await syncRegistry(env, 1700, gh.fetch)).toBe(3);
+  expect(await rows("SELECT detail ->> '$.reason' AS reason FROM events WHERE ref = ?", commit))
+    .toEqual([{ reason: "not_approver" }, { reason: "not_approver" }]);
+  expect(await rows("SELECT * FROM units")).toEqual([]);
+  expect(gh.requests.filter(r => r.url.pathname.endsWith(`/commits/${commit}/pulls`))).toHaveLength(1);
+
+  gh.linkPull(commit);
+  expect(await syncRegistry(env, 1760, gh.fetch)).toBe(2);
+  expect(await rows('SELECT "commit", synced_at FROM registry_cursor')).toEqual([{ commit: head, synced_at: 1700 }]);
+  expect(await rows('SELECT path FROM registry_files WHERE "commit" = ? ORDER BY path', commit))
+    .toEqual([{ path: "projects/br-an/A.yaml" }, { path: "projects/br-an/B.yaml" }]);
+  expect(await rows("SELECT id, text_use FROM units ORDER BY id")).toEqual([
+    { id: "br-an/A/p001", text_use: "publish" }, { id: "br-an/A/p002", text_use: "publish" },
+    { id: "br-an/B/p001", text_use: "held" },
+  ]);
+  expect(await rows("SELECT idem_key FROM events WHERE ref = ? AND action = 'accepted' ORDER BY idem_key", commit))
+    .toEqual(["A", "B"].map(name => ({ idem_key: `${commit}:projects/br-an/${name}.yaml:accepted` })));
+
+  const before = await snapshot();
+  gh.requests.length = 0;
+  expect(await syncRegistry(env, 1820, gh.fetch)).toBe(0);
+  expect(await snapshot()).toEqual(before);
+  expect(gh.requests).toHaveLength(2); // Token and head only.
+});
+
+it("Recovery checks each path against the refused commit's first parent", async () => {
+  const env = await registryEnv();
+  const gh = history("draft");
+  gh.commit({ "br-an/A.yaml": pages("A", "publish"), "br-an/B.yaml": pages("B", "publish") });
+  const commit = gh.commit({ "br-an/A.yaml": pages("A", "held"), "br-an/B.yaml": pages("B", "held") }, null);
+  expect(await syncRegistry(env, 100, gh.fetch)).toBe(3);
+  // Restore the accepted A, then land a different version before the old merge is linked.
+  gh.commit({ "br-an/A.yaml": pages("A", "publish") });
+  const newer = gh.commit({ "br-an/A.yaml": pages("A", "publish", 2) });
+  expect(await syncRegistry(env, 160, gh.fetch)).toBe(1);
+  gh.linkPull(commit);
+  expect(await syncRegistry(env, 220, gh.fetch)).toBe(1);
+  expect(await rows('SELECT path, "commit" FROM registry_files WHERE path LIKE ? ORDER BY path', "projects/br-an/%"))
+    .toEqual([{ path: "projects/br-an/A.yaml", commit: newer }, { path: "projects/br-an/B.yaml", commit }]);
+  expect(await rows("SELECT text_use FROM units ORDER BY id"))
+    .toEqual([{ text_use: "publish" }, { text_use: "publish" }, { text_use: "held" }]);
+  expect(await rows(`SELECT detail ->> '$.path' AS path, detail ->> '$.reason' AS reason
+    FROM events WHERE ref = ? AND action = 'refused' ORDER BY id`, commit)).toEqual([
+    { path: "projects/br-an/A.yaml", reason: "not_approver" },
+    { path: "projects/br-an/B.yaml", reason: "not_approver" },
+    { path: "projects/br-an/A.yaml", reason: "base_changed" },
+  ]);
+  gh.requests.length = 0;
+  expect(await syncRegistry(env, 280, gh.fetch)).toBe(0);
+  expect(gh.requests).toHaveLength(2);
+});
+
+it("Rechecks rotate one commit per tick and expire fourteen days after refusal", async () => {
+  const env = await registryEnv();
+  const gh = new FakeGitHub();
+  const direct = gh.commit({ [file]: project("draft") }, null);
+  const merge = gh.commit({ "other.yaml": project("draft", "other") }, null);
+  await syncRegistry(env, 60, gh.fetch);
+  gh.linkPull(merge);
+  gh.requests.length = 0;
+  expect(await syncRegistry(env, 120, gh.fetch)).toBe(0);
+  expect(await syncRegistry(env, 180, gh.fetch)).toBe(1);
+  expect(gh.requests.filter(r => r.url.pathname.endsWith("/pulls")).map(r => r.url.pathname.split("/").at(-2)))
+    .toEqual([direct, merge]);
+  expect(await mirror("other")).toMatchObject({ commit: merge });
+  gh.linkPull(direct);
+  gh.requests.length = 0;
+  expect(await syncRegistry(env, 60 + 14 * 86400 + 1, gh.fetch)).toBe(0);
+  expect(gh.requests).toHaveLength(2);
+  expect(await mirror()).toBeNull();
+});
+
+it("Overlapping recoveries apply the refused merge only once even with an unchanged cursor", async () => {
+  const env = await registryEnv();
+  const gh = new FakeGitHub();
+  const merge = gh.commit({ [file]: project("draft"), "br-an/A.yaml": pages("A", "publish") }, null);
+  await syncRegistry(env, 100, gh.fetch);
+  gh.linkPull(merge);
+  let winner: Awaited<ReturnType<typeof snapshot>> | undefined;
+  const overlap: typeof fetch = async (input, init) => {
+    const response = await gh.fetch(input, init);
+    if (!winner && new Request(input, init).url.includes("/git/blobs/")) {
+      expect(await syncRegistry(env, 160, gh.fetch)).toBe(2);
+      winner = await snapshot();
+    }
+    return response;
+  };
+  expect(await syncRegistry(env, 161, overlap)).toBe(0);
+  expect(winner).toBeDefined();
+  expect(await snapshot()).toEqual(winner);
+});
+
 it("A change by another account is ignored and recorded", async () => {
   const env = await registryEnv();
   const ids = ["direct", "other", "branch", "associated"];
