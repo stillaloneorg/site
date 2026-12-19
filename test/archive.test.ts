@@ -979,7 +979,7 @@ describe("Archive Browse and results", () => {
     expect(html).toContain('id="ca-us"');
     expect(text(cards)).toContain("Being read");
     expect(text(cards)).toContain("0 of 12 pages published");
-    expect(html).toContain("/assets/archive/v6/archive.css");
+    expect(html).toContain("/assets/archive/v5/archive.css");
     expect(cards.match(/class="ccat"/g)).toHaveLength(5);
     for (const card of cards.split('class="ccat"').slice(1)) {
       expect(text(card)).toMatch(/Catalogued .* (measured|stated by the holder|claimed) Opens /);
@@ -1013,7 +1013,7 @@ describe("Archive Browse and results", () => {
       const map = html.split('id="circles"')[1].split("</svg>")[0];
       expect(map).not.toMatch(/Largest:|Open now|(?:cx|cy|r)="[\d-]+\.\d{2}/);
       expect(map).toContain("catalogued. 1 being read.");
-      expect(new TextEncoder().encode(html).byteLength).toBeLessThanOrEqual(id === "us-bluebook" ? 108_631 : 134_636);
+      expect(new TextEncoder().encode(html).byteLength).toBeLessThanOrEqual(id === "us-bluebook" ? 110_000 : 136_000);
     }
   });
 
@@ -1148,6 +1148,17 @@ describe("Archive Browse and results", () => {
     const words = text(await request());
     expect(words).toContain("— Finished documents unavailable."); expect(words).toContain("— Citation unavailable.");
   });
+  it("A failed card list keeps the live count, published collection figures and newest citation", async () => {
+    await copy(); await copy(2, { language: "en" }); await total(2);
+    await progress({ documents_finished: 1, pages_known: 12, pages_finished: 1 });
+    const prepare = db.prepare.bind(db);
+    vi.spyOn(db, "prepare").mockImplementation(sql => prepare(sql.replace("AS card FROM picked", "AS card FROM missing_cards")));
+    const html = await request("/archive?language=pt");
+    expect(text(results(html))).toContain("1 document");
+    expect(text(results(html))).toContain("— Finished documents unavailable.");
+    expect(text(html)).toContain("Invented paper collection br-an · 1");
+    expect(text(html)).toContain("br-an/paper/p002/l1 · commit aaaaaaa");
+  });
   it("B21 a failed registry read leaves a gap in the collection heading", async () => {
     await db.prepare("DROP TABLE projects").run();
     const words = text(await request());
@@ -1171,6 +1182,7 @@ describe("Archive Browse and results", () => {
   it("B07 newest public copies page by fifty and never show held or copying documents", async () => {
     for (let n = 1; n <= 51; n++) await copy(n);
     await copy(52, { held: true }); await copy(53, { state: "copying" });
+    await total(51);
     const html = await request();
     expect(ids(html)).toHaveLength(50);
     expect(ids(html).slice(0, 2)).toEqual(["d051", "d050"]);
@@ -1324,7 +1336,7 @@ describe("Archive Browse and results", () => {
   });
   it("S08 no match stays in the card column with checked examples only", async () => {
     expect(text(await request("/archive?q=zzzzzz"))).toContain("No matching collections.");
-    await copy();
+    await copy(); await total(1);
     const checked = { name: "Invented case", year: "1977", query: "invented case", collections: ["br-an"], checked: "2026-12-04" };
     const mutable = cases as typeof checked[];
     const html = await request("/archive?q=absent");

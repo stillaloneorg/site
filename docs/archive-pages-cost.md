@@ -135,20 +135,20 @@ The local Worker handled signed-out requests against the same `base` seed (63,70
 
 | Query on `/archive` | Cards | Rows read | SQL ms | D1 wall ms |
 | --- | ---: | ---: | ---: | ---: |
-| `place=us` | 50 | 374,776 | 158 | 223 |
-| `place=uy` | 1 | 382,682 | 225 | 295 |
-| `place=uy&year=1947` | 0 | 382,668 | 182 | 226 |
-| `place=us-ar&year=1953&case=case-03` | 50 | 369,163 | 272 | 447 |
-| `place=us&page=50` | 50 | 385,342 | 224 | 330 |
-| `place=us&q=object` | 10 | 288,083 | 171 | 333 |
-| `place=uy&q=object` | 0 | 335,265 | 239 | 362 |
-| `place=uy&year=1947&q=object` | 0 | 335,265 | 165 | 286 |
-| `place=us-ar&year=1953&case=case-03&q=object` | 5 | 335,355 | 127 | 214 |
-| `place=us&page=50&q=object` | 10 | 288,083 | 152 | 280 |
+| `place=us` | 50 | 92,396 | 40 | 75 |
+| `place=uy` | 1 | 127,880 | 51 | 91 |
+| `place=uy&year=1947` | 0 | 127,868 | 41 | 73 |
+| `place=us-ar&year=1953&case=case-03` | 50 | 114,249 | 38 | 70 |
+| `place=us&page=50` | 50 | 100,512 | 43 | 73 |
+| `place=us&q=object` | 10 | 33,273 | 15 | 87 |
+| `place=uy&q=object` | 0 | 80,455 | 23 | 61 |
+| `place=uy&year=1947&q=object` | 0 | 80,455 | 24 | 60 |
+| `place=us-ar&year=1953&case=case-03&q=object` | 5 | 80,545 | 40 | 185 |
+| `place=us&page=50&q=object` | 10 | 33,273 | 14 | 77 |
 
-Every request stayed under 500,000 rows. **All ten exceeded 100 ms of SQL.** The earlier measurement omitted the unfiltered collection groups used for counts, the newest citation and dataset links. This statement alone read 254,817 rows each time and took a median 139.5 ms across the 50 runs. Batching it with the list and count saves a round trip. With `q`, search reads metadata for the capped matches and only looks up pages and thumbnails for the ten visible documents at most. The rare copy falls outside the search window. The empty test uses two valid filters because the route drops a year absent from the nightly choices.
+All ten requests stayed below 130,000 rows and 100 ms of median SQL time. The rare filter read the most rows (127,880) and had the highest median (51 ms). Individual runs reached 197 ms. The collection filter counts and dataset links now use `collection_totals`, and the unfiltered total comes from the minute publication. These figures can trail ready copies by one minute-chain run. The newest public copy for the citation took seven reads in the same batch, replacing a 254,817-row grouping query.
 
-The first change to evaluate is an index for grouping ready copies by collection and finish time, retaining the latest-revision and rights checks. Its effect needs measurement before a migration.
+The citation, list and count use `copies_ready`. Each statement reads the eligible project IDs once and still checks the latest ready revision and `units_held` per candidate. This brought page 50 down from 130,528 rows after removing the grouping query to 100,512. With `q`, search reads metadata for the capped matches and looks up pages and thumbnails for at most ten visible documents. The rare copy falls outside the search window. The empty test uses two valid filters because the route drops a year absent from the nightly choices.
 
 ## Archive atlas band (`redesign-site-navigation` D-9, 2026-12-19)
 
@@ -162,7 +162,7 @@ Local Worker responses on localhost, measured with `wc -c` and `gzip -9` on stan
 | Full, 50 documents | 146,914 | 19,731 | 173,684 | 23,091 |
 | Filtered, 50 documents at `?place=us-nm&year=1947` | 108,816 | 12,629 | 110,383 | 13,038 |
 
-Only the four-card filtered responses fit the 90,000-byte HTML target. The five-tile launch response fell by 10,075 bytes after shortening the map titles, rounding circle coordinates and sharing the drawing definitions. The launch test caps both fixture sizes on `site.test`, whose shorter origin saves 16 bytes. `public/assets/archive/v6/archive.css` is 31,635 bytes (6,932 gzip), within 58,000 bytes. No new script.
+Only the four-card filtered responses fit the 90,000-byte HTML target. The five-tile launch response fell by 10,075 bytes after shortening the map titles, rounding circle coordinates and sharing the drawing definitions. The launch test allows 110,000 bytes for one collection and 136,000 for five. `public/assets/archive/v5/archive.css` is 31,635 bytes (6,932 gzip), within 58,000 bytes. No new script.
 
 The Archive reads the nightly choices once. The live list and count share the public-copy predicate and the filters. Search still checks the newest 20,000 matching passages. It also checks the committed catalogue in memory, which is the only search before the first publication. The gauges read `pages_known` and Part B's `pages_finished` from the same collection publication. Missing or stale data leaves a gap.
 

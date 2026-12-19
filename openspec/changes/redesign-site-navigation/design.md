@@ -309,14 +309,14 @@ New versioned paths (CLAUDE.md rule), each in the part that first needs it:
 | `public/assets/v6/site.css` | A | `v5` plus `.stamp`, the first part that renders a stamp; the shell links `v6` | ≤ 21.5 KB raw (v5: 20.7 KB) |
 | `public/assets/take-part/v1/take-part.css` | A | New page | ≤ 24 KB raw |
 | `public/assets/progress/v1/progress.css` | B | New page, including the index card rules | ≤ 20 KB raw |
-| `public/assets/archive/v6/archive.css` | C | Filters sheet, atlas band, grids, results | ≤ 58 KB raw (v4: 56.5 KB) |
+| `public/assets/archive/v5/archive.css` | C | Filters sheet, atlas band, grids, results | ≤ 58 KB raw (v4: 56.5 KB) |
 | `public/assets/review/v6/review.css` | D | Bare screen, focus bar, page pane, loupe | ≤ 26 KB raw (v5: 23.9 KB) |
 | `public/assets/review/v6/review.js` | D | ↑/↓ outline, Z zoom on the chosen line, F, P | ≤ 6,144 B raw. This raises M-7a's limit (v5 is 4,903 B) by the stated number. |
 | `public/assets/v7/site.css` | E | Five-item menu, pill, avatar menu head, footer, one 1100 px breakpoint | ≤ 24 KB raw |
 | `public/assets/home/v5/home.css` | F | Hero A1, doors | ≤ 34 KB raw (v4: 32.3 KB) |
 | `public/assets/archive/v1/archive.js` | C | Unchanged unless the filters sheet needs it; any change gets `v2` | — |
 
-- **Kept:** `v5/site.css`, `v6/site.css` (after E), `home/v4/*`, `archive/v4/archive.css`, `archive/v5/archive.css`, `review/v5/*`, `analytics/v1/analytics.css`, `rankings/v3/rankings.css`, `home/v1/practice.*` and `home/v4/work.css` stay for cached pages.
+- **Kept:** `v5/site.css`, `v6/site.css` (after E), `home/v4/*`, `archive/v4/archive.css`, `review/v5/*`, `analytics/v1/analytics.css`, `rankings/v3/rankings.css`, `home/v1/practice.*` and `home/v4/work.css` stay for cached pages.
 - **Tokens:** unchanged. Every custom property the drawings use is in `tokens.css` v6 or defined from one.
 
 **Art (Fred NQ2a, "you had a bunch of nice pics in the mockups, use those"):**

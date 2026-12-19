@@ -1109,6 +1109,8 @@ describe("Archive page structured data", () => {
     await collection("us-held"); await copy(3, { collection: "us-held", held: true });
     await collection("us-unready"); await copy(4, { collection: "us-unready", state: "failed" });
     await collection("us-draft", "en", "draft"); await copy(5, { collection: "us-draft" });
+    await progress(1); await progress(1, "br-records"); await progress(1, "us-draft");
+    await progress(0, "us-empty"); await progress(0, "us-held"); await progress(0, "us-unready");
     for (const requestOrigin of [origin, "https://another.test"]) {
       for (const query of ["", "?q=Report"]) {
         const html = await body("/archive" + query, requestOrigin), block = structured(html);
@@ -1323,7 +1325,7 @@ describe("Archive page structured data", () => {
         expect(block.name).toBe(title);
         expect(encoded).toContain("\\u003c/script");
       }
-      expect((await elements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toContain(path === "/archive" ? "/assets/archive/v6/archive.css" : "/assets/archive/v4/archive.css");
+      expect((await elements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toContain(path === "/archive" ? "/assets/archive/v5/archive.css" : "/assets/archive/v4/archive.css");
     }
   });
 });

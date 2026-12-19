@@ -416,7 +416,7 @@ details[open]>.fbtn .chev{transform:rotate(180deg)}
 .ps .ref{font:12px var(--mono)}
 .ps mark{background:var(--hl-bg);color:var(--hl-fg)}
 .passages:has([value=original]:checked) [data-text=en],.passages:has([value=en]:checked) [data-text=original]{display:none}
-.g-year{max-width:100%}
+.sec-head>.g-year{flex:0 0 auto;max-width:100%;margin-inline-start:auto}
 .g-year h3{font:500 14px var(--font)}
 .hist svg{width:220px}
 .h-b{fill:var(--action)}

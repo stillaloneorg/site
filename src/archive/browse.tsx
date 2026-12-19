@@ -560,35 +560,27 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
   const single = active.length === 1 && ["case", "place", "year"].includes(active[0])
     ? browse.options[active[0] as Field].find(o => o.value === params.get(active[0])) : null;
 
-  // SQLite returns the document and commit from the row supplying the group's maximum.
-  // This keeps the citation and structured data independent of filters and pagination.
-  type Group = Pick<CopyRow, "collection" | "document" | "commit" | "revision" | "finished_at"> & { n: number };
-  let groups: Group[] | null = null, copies: CopyRow[] = [], filteredCount: number | undefined;
-  try {
-    const statements = [db.prepare(`SELECT c.collection, c.document, c."commit", c.revision, count(*) AS n, max(c.finished_at) AS finished_at
-      FROM copies c WHERE ${currentPublicCopy} GROUP BY c.collection ORDER BY finished_at DESC`).bind(snapshot)];
-    if (!words) {
-      const { where, bindings } = copyFilters(params, namedCase);
-      const predicate = currentPublicCopy + where;
-      statements.push(db.prepare(`WITH picked AS MATERIALIZED (SELECT c.* FROM copies c WHERE ${predicate}
-        ORDER BY c.finished_at DESC, c.document DESC LIMIT 50 OFFSET ?)
-        SELECT c.*, ${cardInfo} AS card FROM picked c ORDER BY c.finished_at DESC, c.document DESC`)
-        .bind(snapshot, ...bindings, (page - 1) * 50));
-      if (where) statements.push(db.prepare(`SELECT count(*) AS n FROM copies c WHERE ${predicate}`).bind(snapshot, ...bindings));
-    }
-    const [grouped, rows, counts] = await db.batch(statements);
-    groups = grouped.results as Group[];
-    if (rows) copies = rows.results as CopyRow[];
-    if (counts) filteredCount = (counts.results[0] as { n: number }).n;
-  } catch { /* Show a gap independently of the collection figures. */ }
-  if (groups) {
-    const sizes = new Map(groups.map(group => [group.collection, group.n]));
-    for (const option of browse.options.collection) option.n = sizes.get(option.value);
+  // Collection counts and dataset links can trail ready copies by one minute-chain run.
+  for (const option of browse.options.collection) option.n = progress.get(option.value)?.documents_finished;
+  const statements = [db.prepare(`SELECT c.collection, c.document, c."commit", c.revision, c.finished_at
+    FROM copies c WHERE ${currentPublicCopy} ORDER BY c.finished_at DESC, c.document DESC LIMIT 1`).bind(snapshot)];
+  const { where, bindings } = copyFilters(params, namedCase);
+  if (!words) {
+    const predicate = currentPublicCopy + where;
+    statements.push(db.prepare(`WITH picked AS MATERIALIZED (SELECT c.* FROM copies c WHERE ${predicate}
+      ORDER BY c.finished_at DESC, c.document DESC LIMIT 50 OFFSET ?)
+      SELECT c.*, ${cardInfo} AS card FROM picked c ORDER BY c.finished_at DESC, c.document DESC`)
+      .bind(snapshot, ...bindings, (page - 1) * 50));
+    if (where) statements.push(db.prepare(`SELECT count(*) AS n FROM copies c WHERE ${predicate}`).bind(snapshot, ...bindings));
   }
-  const ready = groups?.reduce((sum, g) => sum + g.n, 0) ?? null;
-  const total = filteredCount ?? ready;
-  const today = ready === 0 && finished === 0;
-  const band = await Band({ c, newest: groups?.[0], failed: !groups });
+  // D1 rejects the whole batch on one error. Retry separately so a failed list keeps its count and citation.
+  const [latest, rows, counts] = await db.batch(statements).catch(() =>
+    Promise.all(statements.map(statement => statement.all().catch(() => null))));
+  const newest = latest?.results[0] as Pick<CopyRow, "document" | "commit"> | undefined;
+  const copies = (rows?.results ?? []) as CopyRow[];
+  const total = where ? (counts?.results[0] as { n: number } | undefined)?.n ?? null : finished;
+  const today = finished === 0 && latest?.results.length === 0;
+  const band = await Band({ c, newest, failed: !latest });
   const totals = projects.length && projects.every(p => progress.get(p.id)?.pages_known !== undefined && progress.get(p.id)?.pages_finished !== undefined)
     ? projects.reduce((sum, p) => {
       const row = progress.get(p.id)!;
@@ -604,18 +596,18 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
   const matching = collection ? [] : remaining.filter(e => (!country || e.country.toLowerCase() === country) && (!words || matches(e, words)));
   const entries = country || words ? matching : collection ? [] : rankedCatalogue(mapped).slice(0, 5);
   const result = words && !today ? await searchArchive(db, url, namedCase) : null;
-  const results = result && await Results({ c, url, finished: ready, projects, result });
+  const results = result && await Results({ c, url, finished, projects, result });
   const showCollections = !active.length || !!country || !!collection || !!words;
   const art = new Set([...(active.length ? [] : ten.map(([code]) => artKey(code))),
     ...(showCollections ? entries.map(e => artKey(e.country)) : [])]);
   const description = `Government files on unidentified things in the sky, from ${countryCount} countries and international bodies.`;
   const structured = { "@context": "https://schema.org", "@type": ["CollectionPage", "DataCatalog"], name: "Archive",
     url: url.origin + "/archive", description, inLanguage: "en",
-    dataset: projects.filter(p => groups?.some(g => g.collection === p.id)).map(p => ({ "@id": url.origin + path(p.id) + "#dataset" })) };
+    dataset: projects.filter(p => progress.get(p.id)?.documents_finished).map(p => ({ "@id": url.origin + path(p.id) + "#dataset" })) };
   return c.html(html`<!DOCTYPE html>${<Shell title="Archive" current="Archive" theme={cookieTheme(c)}
     user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }}
     description={description} canonical={url.origin + "/archive"} structured={structured}>
-    <link rel="stylesheet" href="/assets/archive/v6/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
+    <link rel="stylesheet" href="/assets/archive/v5/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
     <div class="archive-page">
       {(art.size > 0 || (showCollections && selected.length > 0)) && <ArtDefs />}
       {art.size > 0 && <svg width="0" height="0" class="drawing-defs" aria-hidden="true">
@@ -632,13 +624,15 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
       <Atlas params={params} projects={projects} failed={registryFailed} options={browse.options}
         matches={result && !result.full && result.hits.length < 2000 ? [...result.metadata.values()] : copies.length === total ? copies : []} />
       <section class="results wrap" id="results">
-        {results || (total === null ? <p>— Finished documents unavailable.</p> : !words && (ready || single) ? <>
-          <div class="sec-head"><div><h2>{single ? <a href={single.path}>{single.label} · {count(total, "document")}</a> : count(total, "document")}</h2>
+        {results || (!words && (!today || single || !rows) ? <>
+          <div class="sec-head"><div><h2>{total === null ? "— Finished count unavailable." : single ? <a href={single.path}>{single.label} · {count(total, "document")}</a>
+            : !total && copies.length ? "Newest documents" : count(total, "document")}</h2>
             <p>Newest first. Each has two blind readings, settled lines and a permanent address.</p></div></div>
+          {!rows && <p>— Finished documents unavailable.</p>}
           <div class={active.length ? "dlist" : "dgrid"}>{copies.map(copy => <Card copy={copy} project={projects.find(p => p.id === copy.collection)}
             signedOut={c.env.ENVIRONMENT === "staging" && !c.var.person} />)}</div>
           <div class="more-row">{page > 1 && <a class="btn btn-quiet" rel="nofollow" href={change(params, "page", String(page - 1))}>Previous page</a>}
-            {total > page * 50 && <a class="btn btn-quiet" rel="nofollow" href={change(params, "page", String(page + 1))}>Next page</a>}</div>
+            {total !== null && total > page * 50 && <a class="btn btn-quiet" rel="nofollow" href={change(params, "page", String(page + 1))}>Next page</a>}</div>
         </> : null)}
         {showCollections && (!words || selected.length > 0 || entries.length > 0 || today) &&
           <Collections projects={selected} progress={progress} entries={entries} failed={registryFailed} today={today}
