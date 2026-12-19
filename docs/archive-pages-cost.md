@@ -181,6 +181,8 @@ The saved response was replayed locally by removing the three inline definition 
 
 Run `node scripts/cover-sprite.ts --archive` after raising the version in `tileSprite`. The file includes six distinct tiles, the fallback icon, twelve country drawings and their filters and masks. Blue Book, RG 615 and FBI Vault share one tile. Sorting symbols by size groups similar drawings for compression. The saved HTML and SVG together total 22,044 gzip bytes on first load, 282 fewer than inline. The sprite is cached for a year, so later visits save 9,772 gzip bytes of HTML. No extra script or database read.
 
+Accepted risk (review of decision 426): no test forces the version raise, so a drawing added while rebuilding `v1` in place draws nothing for returning visitors until their cached copy expires; new drawings are rare, and the rebuild command above says to raise the version first. TODO: drop the country drawings' rules (`.ci`, `.cif`, `.cw`, `.cws`, `.cb`, `.cm-t`, `.drawing-defs`), now unused on Browse, at the next `archive/v6` stylesheet.
+
 At 390 and 1440 px in light and dark themes, headless Chrome compared all 19 symbols with the inline drawings. On paper drawings, at most 0.97% of pixels differed by more than six levels in any channel (maximum 23 of 255). The separate token-coloured shadow and mask follow decision 418.
 
 ## Owed on staging (task 8.2)
