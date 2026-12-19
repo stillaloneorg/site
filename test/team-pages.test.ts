@@ -517,6 +517,20 @@ it("An invite form joins only the team it shows, even after another invite link 
   expect(text(await get("/join", reader.browser))).toContain("Join Night Shift");
 });
 
+it("Saving a description and join setting from an older tab preserves a newer team name", async () => {
+  const X = await team("Southern Cross", true);
+  const old = await get("/account/team", X.browser);
+  const edit = "/account/team/edit";
+  const line = fields(old.slice(old.indexOf('class="ed tdesc"')), edit, { description: "Reads at night." });
+  const joining = fields(old.slice(old.indexOf("Who can join")), edit, { open: "0" });
+  await submit(X.browser, "/account/team", edit, { name: "Southern Cross Two" });
+  redirect(await X.browser.post(edit, line), `/account/team?done=edited&team=${X.id}`);
+  const settings = () => env.DB.prepare("SELECT name, description, open FROM teams WHERE id = ?").bind(X.id).first();
+  expect(await settings()).toEqual({ name: "Southern Cross Two", description: "Reads at night.", open: 1 });
+  redirect(await X.browser.post(edit, joining), `/account/team?done=edited&team=${X.id}`);
+  expect(await settings()).toEqual({ name: "Southern Cross Two", description: "Reads at night.", open: 0 });
+});
+
 it("A name or line saved from an older page keeps who can join as it is now", async () => {
   const X = await team("Southern Cross", true);
   const old = await get("/account/team", X.browser);

@@ -105,7 +105,7 @@ function Edit({ model, description = false }: { model: TeamModel; description?: 
   const field = description ? "description" : "name";
   return <details class={description ? "ed tdesc" : "ed"} open={!!model.input}>
     <summary>{description ? team.description : <span class="tnm">{team.name}</span>} <Pen label={description ? "Edit team description" : "Edit team name"} /></summary>
-    <Form model={model} action="/account/team/edit" fields={{ [description ? "name" : "description"]: description ? input.name : input.description }}>
+    <Form model={model} action="/account/team/edit">
       <label class="lbl" for={`edit-${field}`}>{description ? "One line about it" : "Team name"}</label>
       <input class="fi" id={`edit-${field}`} name={field} maxlength={description ? 100 : 30} value={input[field]} />
       <button class="btn btn-primary btn-sm" type="submit">Save</button>
@@ -291,7 +291,7 @@ function FounderTools({ model }: { model: TeamModel }) {
   const team = model.team!;
   return <>
     <section class="rsec"><h3>Who can join</h3>
-      <Form model={model} action="/account/team/edit" fields={{ name: team.name, description: team.description ?? "" }}>
+      <Form model={model} action="/account/team/edit">
         <div class="seg seg-w"><button type="submit" name="open" value="1" aria-pressed={!!team.open}>Anyone</button>
           <button type="submit" name="open" value="0" aria-pressed={!team.open}>By invite link only</button></div>
       </Form><p class="sub">{team.open ? "Anyone can join with one click from the team list. The invite link works too." : "People must ask to join, and you accept or decline. Anyone with the invite link joins directly."}</p>
