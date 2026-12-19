@@ -73,6 +73,8 @@ describe("row 25: shell, routes and errors", () => {
     try {
       const response = await app.request(origin + "/about", { headers }, { ...env, DB });
       const html = await errorPage(response, 500, "Something went wrong");
+      expect(response.headers.get("Content-Security-Policy")).toBe("frame-ancestors 'none'");
+      expect(response.headers.has("Strict-Transport-Security")).toBe(false);
       expect(prepare).toHaveBeenCalledTimes(1);
       expect(html).toContain("Sign in");
       expect(html).toContain("Try again in a minute.");

@@ -269,6 +269,8 @@ The gap between 3 and 4 is about a minute or two [estimated, not measured], acce
 
 **D4. Checks** (agent, 30 minutes; Fred signs in with GitHub). `https://stillalone.org/` 200 with no `X-Robots-Tag`; `/status` and a missing path on production; `https://www.stillalone.org/` redirects to `https://stillalone.org/` and `https://www.stillalone.org/work?language=en` to `https://stillalone.org/work?language=en`; `/health` reads production; `launchDate` is S1's date; a friend's account and accepted work read as before; GitHub sign-in completes (Fred, 2 minutes); Lighthouse on every page of the shell, at least 95 on mobile, within the budget of `site-shell`; row 33 task 6.5; the Terms launch check on production. **On a failure, roll back:** first put the apex destinations back on both Access applications (as in S0), so production is private again; then revert "Switch to public" and deploy (the apex route stays, from S0) and remove the `www` redirect rule, putting `www.stillalone.org` back on `stillalone-coming-soon`. The friends keep working on both hosts behind Access.
 
+**SEC1a.** Check `Content-Security-Policy: frame-ancestors 'none'` on Home and a 404, with `Strict-Transport-Security: max-age=31536000` only in production. Check the latest 02:00 UTC production `pairs` run in `job_runs` for `ok` and, if `items_changed` is positive, confirm the report reached firstcontact@stillalone.org.
+
 **D5. Publication and the preview host** (Fred, 10 minutes).
 
 ```sh

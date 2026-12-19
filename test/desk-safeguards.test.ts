@@ -6,6 +6,8 @@ import { hash, now, randomId } from "../src/accounts/session";
 import { version } from "../src/agents/instructions";
 import { deskPaused, networkKey } from "../src/desk/safeguards";
 import { agreement, DAY, period, type Agreement } from "../src/desk/agreement";
+import { checkPairs } from "../src/desk/pair-check";
+import { runJob } from "../src/desk/jobs";
 import { inline, type Query } from "../src/desk/pool";
 import worker, { app } from "../src/index";
 import indexSource from "../src/index.tsx?raw";
@@ -745,6 +747,44 @@ describe("agreement report", () => {
     expect(result.candidates).toBe(result.counted + result.superseded + result.notCounted);
     return result;
   }
+
+  it("The production night job emails only new pairs with 20 distinct pages and no lines opened", async () => {
+    const at = Date.parse("2026-12-19T02:00:00Z") / 1000;
+    const cutoff = at - 30 * DAY;
+    await db.prepare("UPDATE people SET joined_at = ? WHERE id = ?").bind(cutoff + 1, b.person).run();
+    await db.prepare("UPDATE people SET joined_at = ? WHERE id = ?").bind(cutoff, c.person).run();
+    for (let i = 0; i < 20; i++) {
+      const time = at - (i + 1) * DAY;
+      await washington1952({ page: "old" + i, at: time, n: 0, a, b: c });
+      await washington1952({ page: "honest" + i, at: time, n: 0, a: b, b: c });
+      await washington1952({ page: "pair" + (i % 19), at: time, n: 0, a, b });
+    }
+    await washington1952({ page: "disputed", at: at - 1, n: 1, rule: "layout-5", a: c, b });
+    expect(await checkPairs(db, env.EMAIL, at)).toBe(0);
+    expect(env.EMAIL.messages).toHaveLength(0);
+
+    await washington1952({ page: "twentieth", at: at - 1, n: 0, rule: "layout-5", a: b, b: a });
+    const tick = async (bindings: Cloudflare.StagingEnv | Cloudflare.ProductionEnv) => {
+      const ctx = createExecutionContext();
+      worker.scheduled(createScheduledController({ cron: "0 2 * * *", scheduledTime: at * 1000 }), bindings, ctx);
+      await waitOnExecutionContext(ctx);
+    };
+    await tick(env);
+    expect(env.EMAIL.messages).toHaveLength(0);
+    await tick({ ...env, ENVIRONMENT: "production", MC_ACCESS_TEAM_DOMAIN: "", MC_ACCESS_AUD: "", MC_ACCESS_CLIENT_ID: "" });
+    expect(env.EMAIL.messages).toHaveLength(1);
+    expect(env.EMAIL.messages[0].to).toBe("firstcontact@stillalone.org");
+    expect(env.EMAIL.messages[0].text).toContain("owner-a / owner-b: 20");
+    expect(env.EMAIL.messages[0].text).not.toContain("owner-c");
+    expect(await rows("SELECT outcome, items_changed, note FROM job_runs WHERE job = 'pairs'"))
+      .toEqual([{ outcome: "ok", items_changed: 1, note: null }]);
+    expect(await rows("SELECT id FROM events WHERE kind = 'hold'")).toEqual([]);
+
+    const failedMail = { async send(): Promise<never> { throw new Error("private owner-a delivery detail"); } };
+    await expect(runJob(db, "pairs", at, () => checkPairs(db, failedMail, at))).rejects.toThrow("Pair check email failed");
+    expect(await rows("SELECT outcome, items_changed, note FROM job_runs WHERE job = 'pairs'"))
+      .toEqual([{ outcome: "failed", items_changed: null, note: "Pair check email failed" }]);
+  });
 
   it("Reader order does not matter", async () => {
     await washington1952({ page: "p1", at: 150, n: 0, a, b });

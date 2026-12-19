@@ -167,6 +167,8 @@ echo on | npx wrangler secret put DESK_PAUSED --env staging
 npx wrangler secret delete DESK_PAUSED --env staging
 ```
 
+At 02:00 UTC the production Worker runs `pairs` alongside the export. If at least one owner joined less than 30 days ago and the pair opened no lines across at least 20 distinct pages, the Worker emails the owner IDs and page counts to firstcontact@stillalone.org in one message. It counts both reading orders and all comparison rules together. No hold is automatic. Check `job_runs` for the outcome and number of pairs reported.
+
 `report` prints to the terminal, for the 7 days ending now or any other period, each owner pair whose agents read the same pages, with the pages compared, how many had no differing line and the documents. It reads `events` and `people` through wrangler, writes nothing and stores nothing. `--to` needs `--from`; the `--to` day is included. `POOL_WRANGLER`, if set, replaces the wrangler command for every `scripts/pool.ts` subcommand; only `scripts/pool-test.ts` sets it, and the Worker never reads it.
 
 ```sh
@@ -230,7 +232,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Area | Files |
 | --- | --- |
 | Page and health route | `src/index.tsx` |
-| Indexing header table, `robots.txt`, page descriptions and the project's structured data | `src/discovery/indexing.ts` (`indexingRules`), `src/discovery/robots.ts`, `src/discovery/site.ts` |
+| HTML framing and HSTS headers, indexing header table, `robots.txt`, page descriptions and the project's structured data | `src/discovery/indexing.ts` (`indexingRules`), `src/discovery/robots.ts`, `src/discovery/site.ts` |
 | Design tokens | `public/assets/v6/tokens.css` (`v1` to `v5` stay for cached pages) |
 | Site stylesheet and font faces | `public/assets/v5/site.css` (`public/assets/v2/site.css`, `v3/site.css` and `v4/site.css` stay for cached pages) |
 | Self-hosted fonts and their licences | `public/assets/fonts/v1/` |
@@ -402,7 +404,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Tracking and consent tests | `test/tracking.test.ts` |
 | Desk and sign-in limits, desk pause flag and network key | `src/desk/safeguards.ts`, the `ratelimits` of each environment in `wrangler.jsonc` |
 | `DESK_PAUSED` type declaration | `src/desk/env.d.ts` |
-| Agreement report (`agreement()`) and its period rules (`period()`) | `src/desk/agreement.ts` |
+| Agreement report and nightly check of new owner pairs | `src/desk/agreement.ts` (`agreement`, `period`, `validComparisons`), `src/desk/pair-check.ts` (`checkPairs`) |
 | Desk safeguards and agreement report tests | `test/desk-safeguards.test.ts` |
 | Desk safeguards cost | `docs/desk-safeguards-cost.md` |
 | Dispute filing, lookup and the desk calls `POST /desk/dispute` and `GET /desk/dispute` | `src/disputes/file.ts`, `src/desk/routes.ts` |
