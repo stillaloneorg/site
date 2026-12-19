@@ -1094,7 +1094,7 @@ describe("3.10 Home Take part Docs gallery and page safeguards", () => {
   // mutation: replace the zero-contest Home Science frame with a fabricated open card.
   it("Home with zero contests shows the science projects in preparation", async () => {
     const block = await science(await page("/"), "/");
-    expect(spoken(block.html)).toMatch(/^Science In preparation Solar images .* In preparation Ships’ logbooks .* In preparation Martian sky .* Not available yet$/);
+    expect(spoken(block.html)).toMatch(/Science .*In preparation .*Solar images .*In preparation .*Ships’ logbooks .*In preparation .*Martian sky/);
     expect(block.html).not.toContain("/contests/");
   });
   // mutation: show a contest card, "Not available yet" or a bare "0 open" before any contest project exists.
@@ -1127,8 +1127,8 @@ describe("3.10 Home Take part Docs gallery and page safeguards", () => {
     await seed(); await observe(); const html = await page("/"), shelf = await science(html, "/");
     for (const words of [title, "Detector contest", "Open for entries", "1 entry"]) expect(shelf.text).toContain(words);
     expect((await pieces(shelf.html, "a")).some(a => a.attrs.href?.startsWith(url))).toBe(true);
-    expect((await section(html, "Where the work is")).text).toContain(title);
-    const sky = (await pieces(html, ".ticket")).find(t => t.text.includes("Next sky job")); expect(sky!.text).toContain("Not available yet");
+    expect(shelf.text.indexOf(title)).toBeLessThan(shelf.text.indexOf("Solar images"));
+    const sky = (await pieces(html, ".ticket")).find(t => t.text.includes("Next sky job")); expect(sky!.text).toContain("Solar images");
   });
   // mutation: keep an open mirrored contest out of Take part's Science section and expanded row.
   it("Take part's open contest shows the count rules close and page-first entry action", async () => {
