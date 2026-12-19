@@ -51,7 +51,10 @@ class BodyAppender {
 // practice needs no data.
 let rows: (sql: string) => unknown[] = () => [];
 const statement = (sql: string): unknown => ({
-  bind: () => statement(sql), all: async () => ({ results: rows(sql), success: true, meta: {} }), first: async () => rows(sql)[0] ?? null,
+  bind: () => statement(sql), all: async () => ({ results: rows(sql), success: true, meta: {} }), first: async (column?: string) => {
+    const row = rows(sql)[0] as Record<string, unknown> | undefined;
+    return (column ? row?.[column] : row) ?? null;
+  },
   raw: async () => [], run: async () => ({ results: [], success: true, meta: { changes: 0 } }),
 });
 const emptyDb = { prepare: (sql: string) => statement(sql), batch: async (list: unknown[]) => list.map(() => ({ results: [], success: true, meta: {} })) };
@@ -150,7 +153,7 @@ async function browser(width: number, scripts: boolean, cookies: { name: string;
     // Google's and Microsoft's own files never load in a test: only the site's origin answers.
     await devtools("Network.setBlockedURLs", { urls: ["https://*", "http://*.com/*", "http://*.ms/*"] });
     for (const cookie of cookies) await devtools("Network.setCookie", { ...cookie, url: origin + "/", path: "/", secure: true, sameSite: "Lax" });
-    await devtools("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+    await devtools("Emulation.setDeviceMetricsOverride", { width, height: width === 390 ? 844 : 900, deviceScaleFactor: 1, mobile: width < 600 });
     if (!scripts) await devtools("Emulation.setScriptExecutionDisabled", { value: true });
     const { errorText } = await devtools("Page.navigate", { url: origin + path });
     assert.equal(errorText, undefined);
@@ -444,4 +447,45 @@ test("The 17 science drawings draw from the sprite as they did inline, in both t
       assert.ok(changed > w * h / 2, `${id} at ${width} px follows the theme (${changed} of ${w * h} pixels change)`);
     }
   }
+});
+
+// Home uses the same real Worker, local assets and isolated Chrome as Take part.
+test("Home signed out keeps the queue in the first screen", async () => {
+  const document = "us-bluebook/file/d001";
+  rows = sql => {
+    if (sql.includes("FROM sessions s JOIN people p")) return [{ id: "reader", handle: "reader", last_seen: Date.now() / 1000, points: 34 }];
+    if (sql.includes("FROM agents a JOIN people")) return ["reading", "translation"].map(job_kind => ({ job_kind, job_target: document }));
+    if (sql.includes("WITH pending AS MATERIALIZED")) return [{ id: "us-bluebook", n: 14, own: 0 }];
+    if (sql.startsWith("SELECT u.collection, u.document")) return [{ collection: "us-bluebook", document }];
+    if (sql.startsWith("SELECT count(*) AS pages")) return [{ pages: 1 }];
+    if (sql.startsWith("SELECT data FROM projects")) return [{ data: '{"language":"en"}' }];
+    return [];
+  };
+  try {
+    for (const width of [1440, 390]) for (const signedIn of [false, true]) {
+      await browser(width, true, signedIn ? [{ name: "__Host-sa_session", value: "returning" }] : [], async page => {
+        const layout = await page.evaluate(`(() => {
+          const box = selector => {
+            const el = document.querySelector(selector);
+            const { top, bottom, height } = el.getBoundingClientRect();
+            return { selector, top, bottom, height, visible: el.checkVisibility({ visibilityProperty: true }) };
+          };
+          return { width: document.documentElement.scrollWidth, height: innerHeight,
+            boxes: ["h1", "${signedIn ? ".hero .status" : ".hero .connect"}", "#jobsH", "#docSlot", "#skySlot", "#docSlot .t-title", "#skySlot .t-time"].map(box) };
+        })()`);
+        assert.equal(layout.width, width);
+        for (const box of layout.boxes) assert.ok(box.visible && box.height > 0 && box.top >= 0 && box.bottom <= layout.height,
+          JSON.stringify({ width, signedIn, box }));
+        assert.equal(await page.evaluate('document.querySelectorAll("main .pts").length'), 0);
+        await page.devtools("Runtime.evaluate", { expression: 'document.querySelector("#skySlot").scrollIntoView({block:"nearest",inline:"end",behavior:"instant"})' });
+        assert.ok(await page.evaluate('document.querySelector("#skySlot").getBoundingClientRect().right <= innerWidth'));
+        assert.equal(await page.evaluate(`(() => {
+          const range = document.querySelector(".ba input");
+          range.value = "75";
+          range.dispatchEvent(new Event("input"));
+          return getComputedStyle(range.closest(".ba")).getPropertyValue("--pos").trim();
+        })()`), "75%");
+      }, "/");
+    }
+  } finally { rows = () => []; }
 });
