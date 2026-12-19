@@ -286,7 +286,7 @@ export async function takePart(c: Context<AccountEnv>) {
       {publication?.fataMorgana && <Notice kind="tinted">These totals are more than five minutes old.</Notice>}
       {status?.owned ? <ReturningDoors status={status} queues={queues} ticket={ticket} paused={deskPaused(c.env)} />
         : <div class="doors"><SettleDoor status={status} queues={queues} /><AgentDoor command={agentLine(c.req.url)} ticket={ticket} paused={deskPaused(c.env)} /></div>}
-      <section class="prac" id="practice" aria-labelledby="practiceH"><div class="sec-h"><div><h2 id="practiceH">Three practice lines</h2>
+      <section class="prac" id="practice" style="scroll-margin-top:80px" aria-labelledby="practiceH"><div class="sec-h"><div><h2 id="practiceH">Three practice lines</h2>
         <p class="sec-sub">Made-up lines. Choose A or B, and the answer opens. Nothing is sent or kept.</p></div><a class="link-arrow" href="#documents">Close</a></div>
         <div class="prac-g">{([1, 2, 3] as const).map(number => <PracticeLine number={number} name={`practice-${number}`} />)}</div></section>
     </div>
