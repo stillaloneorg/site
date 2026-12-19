@@ -9,7 +9,7 @@ This is not the `add-comparator-layout-6` of decision 378, which was about lines
 ## What Changes
 
 - **New rule `layout-6`, not current:** `layout-5` plus the lone-dash insertion. An item `layout-5` settled to the first reading takes the second reading's span when the first reading's span holds no token and the second's holds exactly one word made only of dashes (`-` `‐` `‑` `‒` `–` `—` `―`). When the first reading has the dash, `layout-5` already keeps it.
-- **The veto:** no insertion on a page unless every word of the first reading that holds a dash or a minus sign (`−`) is aligned with a word of the second reading that is the same byte for byte. An unmatched `—`, `Navn—Stilling:`, `lys-` or `INT-20209`, or `—` matched with `-`, holds every insertion on the page back. So a dash moved from one place to another is never kept twice.
+- **The veto:** no insertion on a page unless every word of the first reading that holds a dash or a minus sign (`−`) is aligned with a word of the second reading that is the same byte for byte. An unmatched `—`, `Navn—Stilling:`, `lys-` or `INT-20209`, or `—` matched with `-`, holds every insertion on the page back. At the gap itself, a dash or minus sign at the end of the preceding token or the start of the next one blocks insertion there. The insertion introduces no additional duplication. With a moved dash at the start of a line, a third reading can already double or lose the dash under `layout-5`. Both rules give the same result in each order.
 - **Why no third answer changes:** under the veto every dash word of the first reading sits on both sides of any item that covers it, so the text the third reading's word count checks holds at least as many of each dash word as the first reading, under `layout-5` and `layout-6` alike, and a dash word never reopens a line. The open lines and every other word's count are the same under both rules.
 - **Nothing else moves:** no item opens or closes, no line break is added, removed or moved, no other word of the agreed text changes and no third reading's answer changes.
 - **`src/desk/rules.ts` keeps `layout-5` current.** A page whose E4 event names `layout-6` uses it; none does yet.
@@ -18,7 +18,7 @@ This is not the `add-comparator-layout-6` of decision 378, which was about lines
 
 ## Measured effect
 
-Readings replayed outside Git; T1 in both reader orders, third answers with each reading as the third reading where no third reading exists.
+These measurements predate the check for a dash beside the gap. Readings replayed outside Git; T1 in both reader orders, third answers with each reading as the third reading where no third reading exists.
 
 | Set | Page pairs | Open lines, `layout-5` and `layout-6` | Dashes kept | Line boundaries changed | Third answers changed | Other text changed |
 | --- | --- | --- | --- | --- | --- | --- |

@@ -7,4 +7,13 @@ Every commit carries `Signed-off-by:`.
 - [x] 1.5 Run `npm run typecheck`, the full test suite and `openspec validate add-comparator-layout-6-sign --strict`.
 - [ ] 1.6 Open pull requests to `stillaloneorg/archive-staging` and `stillaloneorg/archive` with `scripts/rules/layout-6.ts` and its `SHA256SUMS` line. Fred merges them before the first `layout-6` document is published.
 - [ ] 1.7 Fred merges the site pull request.
-- [ ] 1.8 Before Denmark opens, a decision of Fred's makes `layout-6` current in `src/desk/rules.ts`.
+- [ ] 1.8 Fred decides when to make `layout-6` current in `src/desk/rules.ts`.
+
+## Archives to repin
+
+Before the first `layout-6` publication, copy `src/desk/layout-6.ts` byte for byte and pin its SHA-256 `ab973e6b7b8a992303e97a204db1a1c21d75043faab16ba0fe4621db424d463b` in both archives.
+
+| Repository | Rule copy | File to update for `layout-6.ts` |
+| --- | --- | --- |
+| `stillaloneorg/archive` | `scripts/rules/layout-6.ts` | `scripts/rules/SHA256SUMS` |
+| `stillaloneorg/archive-staging` | `scripts/rules/layout-6.ts` | `scripts/rules/SHA256SUMS` |
