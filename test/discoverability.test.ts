@@ -57,11 +57,11 @@ describe("Site discoverability", () => {
       const response = await app.request("https://stillalone.org" + path, undefined, env);
       expect(response.headers.get("X-Robots-Tag"), path).toBe("noindex");
     }
-    for (const path of ["/", "/about", "/docs", "/take-part", "/rankings", "/benchmark", "/logo.svg", "/archive"]) {
+    for (const path of ["/", "/about", "/docs", "/take-part", "/progress", "/benchmark", "/logo.svg", "/archive"]) {
       const response = await app.request("https://stillalone.org" + path, undefined, env);
       expect(response.headers.get("X-Robots-Tag"), path).toBeNull();
     }
-    const privatePaths = ["/review", "/analytics", "/status", "/dashboard", "/agent-setup", "/account", "/sign-in",
+    const privatePaths = ["/review", "/status", "/dashboard", "/agent-setup", "/account", "/sign-in",
       "/sign-up", "/sign-out", "/sign-out-everywhere", "/l", "/pair", "/auth", "/agents", "/desk", "/internal", "/health", "/join", "/disputes", "/_gallery"];
     expect(indexingRules.filter(rule => rule.indexing === "noindex").map(rule => rule.path)).toEqual(privatePaths);
     for (const path of privatePaths) expect(robotsFor(path, ""), path).toBe("noindex");
@@ -80,7 +80,7 @@ describe("Site discoverability", () => {
       expect(robotsFor(path, ""), path).toBeNull();
       expect(robotsFor(path, "?"), path).toBeNull();
     }
-    expect(robotsFor("/rankings", "?find=x")).toBe("noindex");
+    expect(robotsFor("/progress", "?find=x")).toBe("noindex");
     expect(robotsFor("/take-part", "?page=2")).toBe("noindex");
   });
 
@@ -158,9 +158,9 @@ describe("Site discoverability", () => {
 
   // Mutation: src/pages/page.tsx staticPage omits a head option, or src/benchmark/page.tsx benchmarkPage uses the query in its canonical.
   it("Public page heads have matching descriptions canonical addresses and structured types", async () => {
-    const titles = { about: "About", docs: "Docs", roadmap: "Roadmap", terms: "Terms and privacy", takePart: "Take part", rankings: "Rankings", benchmark: "Benchmark" };
+    const titles = { about: "About", docs: "Docs", roadmap: "Roadmap", terms: "Terms and privacy", takePart: "Take part", progress: "Progress", benchmark: "Benchmark" };
     for (const requestOrigin of [origin, "https://another.test"]) {
-      for (const key of ["about", "docs", "roadmap", "terms", "takePart", "rankings", "benchmark"] as const) {
+      for (const key of ["about", "docs", "roadmap", "terms", "takePart", "progress", "benchmark"] as const) {
         const path = key === "takePart" ? "take-part" : key;
         for (const query of ["", "?x=1"]) {
           const response = await app.request(requestOrigin + "/" + path + query, undefined, testEnv());
@@ -1598,7 +1598,7 @@ describe("Nightly public exports", () => {
     expect(pages).toContain(publicOrigin + "/archive/us-records");
     expect(pages).toContain(publicOrigin + "/sightings");
     expect(pages).not.toContain("/sightings/year/1952"); // same membership as its decade
-    for (const p of ["/", "/archive", "/take-part", "/rankings", "/benchmark", "/docs", "/about", "/roadmap", "/terms", "/support", "/removal-requests"])
+    for (const p of ["/", "/archive", "/take-part", "/progress", "/benchmark", "/docs", "/about", "/roadmap", "/terms", "/support", "/removal-requests"])
       expect(pages).toContain(`<url><loc>${publicOrigin}${p}</loc></url>`);
     expect(await bucket().head("site/sitemap-documents-8.xml")).toBeNull();
     expect(await text("sitemap.xml")).not.toContain("documents-8.xml");

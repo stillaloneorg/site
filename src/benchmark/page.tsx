@@ -157,7 +157,7 @@ function chartMarkup(svg: Child) {
     }));
 }
 
-function Card({ board, id, copy }: { board: Board; id: ChartId; copy: Copy }) {
+export function Card({ board, id, copy = cards(board)[id] }: { board: Board; id: ChartId; copy?: Copy }) {
   const chart = <div class="chart">
     {(["wide", "narrow"] as const).map(size => {
       const width = size === "wide" ? wideWidth(id) : 332;
@@ -248,13 +248,17 @@ function Results({ board, params }: { board: Board; params: URLSearchParams }) {
   return raw(String(details).replace(/<\/t[dh]>(?=<t[dh]\b|<\/tr>)|<\/tr>(?=<tr\b|<\/t(?:head|body)>)/g, ""));
 }
 
+export function BenchmarkLogo() {
+  return <symbol id="benchmark-logo" viewBox="0 0 318 120" class="logo-frame"><Logo /></symbol>;
+}
+
 export function BenchmarkContent({ data, params }: { data: Data; params: URLSearchParams }) {
   const board = prepare(data), copy = cards(board);
   return <>
     <link rel="stylesheet" href={cssPath} />
     <div class="benchmark">
       <svg class="bench-svg" width="0" height="0" aria-hidden="true" style="position:absolute">
-        <symbol id="benchmark-logo" viewBox="0 0 318 120" class="logo-frame"><Logo /></symbol>
+        <BenchmarkLogo />
         <LabSymbols />
       </svg>
       <section class="hero" id="opening">

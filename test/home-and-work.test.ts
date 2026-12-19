@@ -23,7 +23,7 @@ const fifth = hour + 5 * 60;
 const families = ["claude", "gpt", "gemini", "grok", "muse", "other"] as const;
 type Family = typeof families[number];
 type CollectionCounts = {
-  pages_known: number; pages_read_once: number; pages_read_twice: number; pages_settled: number;
+  pages_known: number; pages_read_once: number; pages_read_twice: number; pages_settled: number; pages_finished: number;
   pages_to_read: number; pages_translated: number; lines_open: number; lines_waiting: number; pages_scan_shown: number;
   documents_known: number; documents_finished: number;
   second_by_family: Record<Family, number>;
@@ -33,7 +33,7 @@ let serial = 0;
 
 function zeroCounts(): CollectionCounts {
   return {
-    pages_known: 0, pages_read_once: 0, pages_read_twice: 0, pages_settled: 0,
+    pages_known: 0, pages_read_once: 0, pages_read_twice: 0, pages_settled: 0, pages_finished: 0,
     pages_to_read: 0, pages_translated: 0, lines_open: 0, lines_waiting: 0, pages_scan_shown: 0,
     documents_known: 0, documents_finished: 0,
     second_by_family: { claude: 0, gpt: 0, gemini: 0, grok: 0, muse: 0, other: 0 }, oldest: [],
@@ -2880,7 +2880,7 @@ async function getTakePart(query = "", bindings = testEnv(), cookie?: string) {
 async function takePartFrames(html: string) {
   return homeElements((await homeOne(html, "#science")).html, "li.fr");
 }
-const takePartCss = import.meta.glob<string>("../public/assets/take-part/v1/take-part.css", { query: "?raw", import: "default", eager: true });
+const takePartCss = import.meta.glob<string>("../public/assets/take-part/v2/take-part.css", { query: "?raw", import: "default", eager: true });
 const takePartArtCss = import.meta.glob<string>("../public/assets/home/v1/art.css", { query: "?raw", import: "default", eager: true });
 const takePartArtTsx = import.meta.glob<string>("../src/home/art.tsx", { query: "?raw", import: "default", eager: true });
 const preparedTitles = ["Solar images", "Ships’ logbooks", "Martian sky"];
@@ -2981,7 +2981,7 @@ describe("Take part", () => {
     expect((await homeOne(first.html, ".pl-no")).text).toContain("Not B. The page says 22.15, so reading A is right.");
     expect((await homeOne(first.html, ".pl-yes")).text).toContain("Reading A. The page says 22.15; reading B did not copy it.");
     // The answer is revealed by the person's choice in CSS alone: no form, no handler and no script of the page's own.
-    const sheet = takePartCss["../public/assets/take-part/v1/take-part.css"] ?? "";
+    const sheet = takePartCss["../public/assets/take-part/v2/take-part.css"] ?? "";
     expect(sheet).toMatch(/\.pl:has\(input\[value=b\]:checked\) \.pl-no/);
     expect(sheet).toMatch(/\.pl:has\(input\[value=a\]:checked\) \.pl-yes/);
     expect(await homeElements(html, "main form")).toHaveLength(0);
@@ -3303,7 +3303,9 @@ describe("Take part HTTP and asset contracts", () => {
       for (const url of [attrs.src, attrs.href, attrs.poster, attrs.data]) if (url !== undefined) expect(new URL(url, homeOrigin).origin, url).toBe(homeOrigin);
     }
     const sheets = (await homeElements(html, 'link[rel~="stylesheet"]')).map(el => el.attrs.href);
-    expect(sheets).toEqual(["/assets/v6/tokens.css", "/assets/v6/site.css", "/assets/home/v1/art.css", "/assets/take-part/v1/take-part.css"]);
+    expect(sheets).toEqual(["/assets/v6/tokens.css", "/assets/v6/site.css", "/assets/home/v1/art.css", "/assets/take-part/v2/take-part.css"]);
+    expect((await homeOne(html, "#practice")).attrs.style).toBeUndefined();
+    expect(takePartCss["../public/assets/take-part/v2/take-part.css"]).toMatch(/\.prac\{[^}]*scroll-margin-top:80px/);
     const scripts = await homeElements(html, "script[src]");
     expect(scripts.map(el => el.attrs.src)).toEqual(["/assets/static-pages/v2/pages.js"]);
     for (const script of scripts) expect(script.attrs).toHaveProperty("defer");
@@ -3326,7 +3328,7 @@ describe("Take part HTTP and asset contracts", () => {
     // node scripts/science-sprite.ts wrote the committed file; a drawing changed without it fails here.
     expect(scienceSvg).toBe(buildScienceSprite());
     expect((scienceSvg.match(/<symbol /g) ?? [])).toHaveLength(17);
-    const css = takePartCss["../public/assets/take-part/v1/take-part.css"] + "\n" + takePartArtCss["../public/assets/home/v1/art.css"];
+    const css = takePartCss["../public/assets/take-part/v2/take-part.css"] + "\n" + takePartArtCss["../public/assets/home/v1/art.css"];
     for (const rule of spriteRules) expect(css, rule).toContain(rule);
     for (const def of keptDefs) expect(takePartArtTsx["../src/home/art.tsx"], def).toContain(def);
     // Every class a drawing names has its rule in the sprite, since the page's sheets do not reach an external <use>.
@@ -3350,7 +3352,7 @@ describe("Take part HTTP and asset contracts", () => {
 
   it("Take part's CSS and rendered paints use tokens and reserve Copy without script", async () => {
     const { html } = await getTakePart();
-    const css = takePartCss["../public/assets/take-part/v1/take-part.css"];
+    const css = takePartCss["../public/assets/take-part/v2/take-part.css"];
     expect(css).toBeTypeOf("string");
     const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "");
     expect(stripped).not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\s*\((?!from var)/i);
@@ -3419,7 +3421,7 @@ describe("Home look", () => {
         .every(value => declarations.split(";").includes(value));
     };
     expect(hasHiddenUtility(homeSources["../public/assets/home/v4/home.css"])).toBe(true);
-    expect(hasHiddenUtility(takePartCss["../public/assets/take-part/v1/take-part.css"] ?? "")).toBe(true);
+    expect(hasHiddenUtility(takePartCss["../public/assets/take-part/v2/take-part.css"] ?? "")).toBe(true);
   });
 });
 

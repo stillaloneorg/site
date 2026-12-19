@@ -1620,12 +1620,12 @@ describe("what people see", () => {
     expect(collection.data).toMatchObject({ lines_open: 2, lines_waiting: 1 });
     await recordHours(db, now());
     expect(await rows("SELECT lines_waiting FROM hours WHERE hour = ?", now() - now() % 3600)).toEqual([{ lines_waiting: 1 }]);
-    const home = peopleText(await peoplePage("/")), work = await peoplePage("/take-part"), analytics = peopleText(await peoplePage("/analytics?view=work"));
+    const home = peopleText(await peoplePage("/")), work = await peoplePage("/take-part"), progress = peopleText(await peoplePage("/progress"));
     expect(home).toContain("1 line waiting");
     expect(work).toMatch(/<b class="mono">1<\/b> line to settle/);
-    expect(analytics).toContain("Lines waiting for a person");
-    expect(analytics).toContain("Lines waiting for a person 1 lines");
-    expect(analytics).not.toContain("Lines waiting for a person 2");
+    expect(progress).toContain("Lines waiting for a person");
+    expect(progress).toContain("Lines waiting for a person 1 line");
+    expect(progress).not.toContain("Lines waiting for a person 2");
   });
 
   it("Lines waiting for a third reading leave first reads open until they wait for a person", async () => {
@@ -1668,7 +1668,7 @@ describe("what people see", () => {
     await sendFlags(check!.lease, flagAnswers(flags, "cannot_tell", "Unclear"));
     await db.prepare("UPDATE people SET handle = 'third_checker' WHERE id = 'owner-c'").run();
     clearKept();
-    const text = peopleText(await peoplePage("/rankings"));
+    const text = peopleText(await peoplePage("/progress"));
     expect(text).toContain("Flag check 3 passage Translating");
     expect(text).toContain("1 flag check");
     expect(text).toContain("@third_checker");

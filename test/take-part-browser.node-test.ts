@@ -297,6 +297,10 @@ test("A returning person reaches the practice lines, and the collapsed doors fit
       }
       assert.equal(same, 4, `the scroll to #practice stops at ${width} px`);
       assert.equal(await page.evaluate("location.hash"), "#practice");
+      assert.equal(await page.evaluate(`(() => {
+        const top = document.querySelector("#practice").getBoundingClientRect().top;
+        return top >= document.querySelector(".site-header").getBoundingClientRect().bottom && top < innerHeight;
+      })()`), true, `the practice anchor clears the sticky header at ${width} px`);
       assert.deepEqual(await page.evaluate(`[...document.querySelectorAll("#practice fieldset.pl")].map(el => getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0)`),
         [true, true, true], `the three practice lines show at ${width} px`);
       const choice = await page.evaluate(`(() => { const label = document.querySelector("#practice fieldset.pl input[value=a]").closest("label");
@@ -420,11 +424,16 @@ test("The 17 science drawings draw from the sprite as they did inline, in both t
           writeFileSync(join(shots, `${width}-${theme}-${id}-inline.png`), original[i]);
         }
       }
-      // An empty or swapped symbol does not pass: each drawing against the next one's original is far outside even
-      // the paper allowance.
+      // Every wrong drawing must fail even the paper allowance. Decode each frame just once for all pairs.
+      const originals = original.map(frame => png(frame.toString("base64")));
       for (const [i, id] of ids.entries()) {
-        const other = ids[(i + 1) % ids.length], { max, over, pixels } = compare(png(sprite[i].toString("base64")), png(original[(i + 1) % ids.length].toString("base64")));
-        assert.ok(max > allowance.paper.max && over > pixels * allowance.paper.over, `${id} against ${other} at ${width} px, ${theme}: ${max} levels, ${over} of ${pixels} pixels over 6`);
+        const actual = png(sprite[i].toString("base64"));
+        for (const [j, other] of ids.entries()) {
+          if (i === j) continue;
+          const { max, over, pixels } = compare(actual, originals[j]);
+          assert.ok(max > allowance.paper.max && over > pixels * allowance.paper.over,
+            `${id} against ${other} at ${width} px, ${theme}: ${max} levels, ${over} of ${pixels} pixels over 6`);
+        }
       }
       drawn[theme] = sprite;
     });

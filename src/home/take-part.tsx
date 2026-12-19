@@ -86,7 +86,7 @@ const opener: Record<string, string> = {
   "on request": "Opens with access to the files.",
   mixed: "Opens after a rights check of each part.",
 };
-const accessOpener = (access: string) => opener[access] ?? "Opens when the files can be reached.";
+export const accessOpener = (access: string) => opener[access] ?? "Opens when the files can be reached.";
 
 // The ten largest entries that neither are nor sit under a mapped registry collection; built once per isolate.
 let coming: { rows: ReturnType<typeof rankedCatalogue>; more: number } | undefined;
@@ -100,7 +100,7 @@ const archCode: Record<string, string> = { GB: "uk" };
 const crops: Record<string, string[]> = {
   uk: ["40 18 200 125", "30 70 160 100", "70 115 150 94", "30 125 128 80", "110 10 160 100"], us: ["20 20 240 150"], br: ["20 40 240 150"],
 };
-function CataloguePicture({ code, nth }: { code: string; nth: number }) {
+export function CataloguePicture({ code, nth }: { code: string; nth: number }) {
   const key = archCode[code] ?? code.toLowerCase(), art = catalogueArt[key];
   if (!art) return <Art id="" placement="tile" />;
   const [, , width, height] = art.viewBox.split(" ");
@@ -109,9 +109,9 @@ function CataloguePicture({ code, nth }: { code: string; nth: number }) {
     <use href={`#arch-${key}`} width={width} height={height} /></svg>;
 }
 // The catalogue crops stay inline; the 17 science drawings come from `scienceSprite` (Fred NB1a, decision 418).
-function ArtLibrary({ countries }: { countries: string[] }) {
+export function ArtLibrary({ countries }: { countries: string[] }) {
   return <svg width="0" height="0" class="art-defs" aria-hidden="true" focusable="false"><defs>
-    {countries.map(key => <symbol id={`arch-${key}`} viewBox={catalogueArt[key].viewBox}>{raw(catalogueArt[key].body)}</symbol>)}
+    {countries.filter(key => catalogueArt[key]).map(key => <symbol id={`arch-${key}`} viewBox={catalogueArt[key].viewBox}>{raw(catalogueArt[key].body)}</symbol>)}
   </defs></svg>;
 }
 
@@ -278,7 +278,7 @@ export async function takePart(c: Context<AccountEnv>) {
   const prepared = planned.filter(project => project.stamp === "In preparation").length;
   const checks = planned.filter(project => project.kind === "checking").length;
   return c.html(html`<!DOCTYPE html>${<Shell title="Take part" description={description} canonical={canonical} structured={structured} theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points }}>
-    <link rel="stylesheet" href="/assets/home/v1/art.css" /><link rel="stylesheet" href="/assets/take-part/v1/take-part.css" />{contests?.length ? <><link rel="stylesheet" href="/assets/contests/v1/contests.css" /><link rel="stylesheet" href="/assets/take-part/v1/contest-rows.css" /></> : null}
+    <link rel="stylesheet" href="/assets/home/v1/art.css" /><link rel="stylesheet" href="/assets/take-part/v2/take-part.css" />{contests?.length ? <><link rel="stylesheet" href="/assets/contests/v1/contests.css" /><link rel="stylesheet" href="/assets/take-part/v1/contest-rows.css" /></> : null}
     <ArtDefs /><ArtSymbols ids={Object.keys(placements)} placements={placements} /><ArtLibrary countries={countries} />
     <div class="hero wrap"><div class="ph"><h1>Take part</h1><p class="lede">Two ways to help. Agents read; people settle what agents cannot.</p></div>
       {status && <StatusLine status={status} />}
