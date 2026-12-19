@@ -9,7 +9,7 @@ Measured with `sqlite3 .scanstats` on a 200,000-document copy of the schema (400
 | Page | D1 queries | Rows visited |
 | --- | --- | --- |
 | Browse or case page | 4: the `browse_pages` row, the stored list page (`browse_lists`, at most 50 ids), one card query over those ids only, one query for collection titles [measured in `test/discoverability.test.ts`, "A browse view reads one summary row and one stored list then only its documents in the stored order"] | about 312 at any size: 1 + 1 + 300 (50 ids, 50 copies, 50 revision checks, 0 held checks, 50 project checks, 100 page rows for the page counts) + 10 [measured on page 1,001 of the 140,172-document United States list]. The built code before decision 338 visited 822,000 on that page [measured] |
-| Former hub `/sightings` | 0, redirects before session reads | 0 |
+| Former hub `/sightings` | 0, answers 301 to `/archive#filters` before session reads | 0 |
 | Archive | One read of the place, year, case, conclusion and hub rows in `browse_pages`. The hub row supplies the undetermined count and still gates the Archive link in `llms.txt`. The sitemap excludes it. | About 400 [estimated]. For live results see `docs/archive-pages-cost.md`. |
 | Document page | +1: up to three `browse_pages` paths | up to 3 |
 | Collection page | +1 R2 `head` for the CSV link and the coverage stored on it; no D1 read for coverage [measured in "Collection coverage is the nightly year range of current public document dates stored on the CSV"] | 0 for coverage. Before decision 338, 280,000 a view on a 40,000-document collection [measured] |
@@ -36,7 +36,7 @@ Risks, one line each:
 | Item | Result |
 | --- | --- |
 | `public/assets/sightings/v2/sightings.css` | 1908 bytes raw [measured]: v1 plus the full-width header line and the chosen filter's filled box |
-| `public/assets/archive/v3/archive.css` | main's `v2` (the description summary rule) plus two rules (`.cp-data`, `.cp-csv`) [measured: the diff is those two lines] |
+| `public/assets/archive/v4/archive.css` (browse and case pages, Collection, File and Document) | 56,492 bytes raw, 10,757 gzip [measured with `wc -c` and `gzip -9` on standard input]. For `/archive` itself see `docs/archive-pages-cost.md`. |
 | JSON-LD, full browse page (50 cards, `/sightings/place/us/nm`) | 6,084 bytes raw, 869 gzip [measured locally] |
 | JSON-LD, former hub (`/sightings`, 23 categories) | 4,880 bytes raw, 812 gzip [measured locally] |
 | JSON-LD, Document page | 1,291 bytes raw, 506 gzip [measured locally] |

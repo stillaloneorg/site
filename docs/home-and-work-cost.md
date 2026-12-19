@@ -1,4 +1,4 @@
-# Home and Work cost
+# Home, Take part and Progress cost
 
 Measurements for row 23 (`add-home-and-work`), task 5.2. On 2026-12-04 the conductor ran throwaway tests in the local Workers test pool (workerd through Vitest, an Apple M-series laptop under other load). The tests were not committed. They wrapped `env.DB` and summed each D1 result's `meta.rows_read` and `meta.rows_written` per statement. Rows are Miniflare's counts, index entries included. Statements of one page view run in parallel, so a page's wall time is not the sum of its statements.
 
@@ -15,11 +15,15 @@ Measurements for row 23 (`add-home-and-work`), task 5.2. On 2026-12-04 the condu
 | Ledger | 80,000 rows: 60,000 page readings over 30 days and 20,000 settled lines, each with its event |
 | Leases | 50 live |
 
-## Page views
+## Page views after the redesign
 
-A cold, signed-out `GET /progress` uses 6 statements (see `test/progress.test.ts`). The collection totals query includes `pages_finished` for pages in finished documents with no held page.
+Home no longer reads the boards. A cold, signed-out `GET /progress` uses 6 statements (see `test/progress.test.ts`). The boards read `award_totals` and keep the rows for 60 seconds. The collection totals query includes `pages_finished` for pages in finished documents with no held page.
 
-Each view started with every 60-second keep cleared (D-2), so it is the cold cost. A Worker pays it at most once a minute; views within the minute read nothing [measured: `hit()` in `src/home/page.tsx`].
+Home keeps the next document, live readings and feed for 60 seconds each. Take part shares the next document. Signed in, both pages reuse the status line's count for the header (decision 412, `docs/settle-queue-cost.md`). Practice at `/take-part#practice` adds no request.
+
+## Original page views (2026-12-04)
+
+Each view started with every 60-second keep cleared (D-2), so it is the cold cost. At the time, views within the minute read nothing [measured with `hit()` in `src/home/page.tsx`].
 
 | View | Statements | Rows read | Rows written | Wall |
 | --- | ---: | ---: | ---: | ---: |
@@ -28,7 +32,7 @@ Each view started with every 60-second keep cleared (D-2), so it is the cold cos
 | Work `GET /work?fam=GPT&q=c3` | 5 | 743 | 0 | 4 ms |
 | Practice `GET /practice` | 0 | 0 | 0 | 2 ms |
 
-Work filters on the server, from the rows it already read, so a filter adds no reads.
+Work filtered on the server from the rows it already read, so a filter added no reads.
 
 Home's 282,870 rows, by statement:
 
@@ -57,7 +61,9 @@ The preview ran alone six times in a row [measured]:
 
 **The gate is exceeded on rows:** 40,616 > 10,000. Time stays under the gate's 50 ms. **Accepted exception** (P241 "345.1a", 2026-12-04): Fred accepted the preview as built with these figures; the desk's queue walk past an uncut file is fixed later, in its own change. The rows come from the desk's own first-read choice walking past the uncut file, about two rows per page (`units_first_read`, then the file's cut check). Every agent's ask for work reads the same rows today (`src/desk/leases.ts`, `docs/reading-pipeline-cost.md`). Home adds at most one such read a minute per Worker. Under D-9 the build stopped on this and asked Fred.
 
-## The minute job
+## The original minute job
+
+For current costs see “Document totals” in `docs/d1-size-and-cost.md`. The minute job now counts `documents_known` every minute from `document_totals`. The collection figures still run every fifth minute.
 
 | Step | When | Rows read | Rows written | Wall |
 | --- | --- | ---: | ---: | ---: |
@@ -81,7 +87,7 @@ The preview ran alone six times in a row [measured]:
   - its cursor `max(ledger_id)` searches `hours`, at most 744 rows;
   - it writes one row a minute, plus one for each hour that ended since the last run.
 
-## At 186,500 pages
+## Original projection at 186,500 pages
 
 The figures below are [estimated: the measured rows per page, scaled linearly]:
 
@@ -99,7 +105,7 @@ Before P242, with `documents_known` recounted every minute (186,500 × 1,440 ≈
 - Adding about 9.4 billion gives about 21.6 billion, under the allowance, so nothing is charged at full inventory [estimated: the same allowance and rate]. Before P242 it was about 28 billion, about 3 billion over the allowance, about $3 a month.
 - Fred answered both items on 2026-12-04: the D-9 gate is an accepted exception (P241 "345.1a", below) and `documents_known` moved to the fifth minute (P242 "345.2a").
 
-## Byte targets
+## Original byte targets
 
 Raw bytes against the targets of the design's "Performance budget" [measured: `wc -c` and `gzip -c | wc -c` on the files at the last layer; Work's HTML from the build's fixture].
 
@@ -115,7 +121,7 @@ Raw bytes against the targets of the design's "Performance budget" [measured: `w
 
 ## Take part (`redesign-site-navigation`, part A)
 
-Work and Practice became Take part (`/take-part`); `/work` and `/practice` answer 301 before the session, with no D1 read. The rows above stay as Work measured them. Take part's bytes, from `wrangler dev --local` with three open collections [measured: `wc -c` and `gzip -9 -c | wc -c`, 2026-12-18]:
+`/work` and `/practice` answer 301 to `/take-part` and `/take-part#practice` before the session, with no D1 read. Take part's bytes, from `wrangler dev --local` with three open collections [measured: `wc -c` and `gzip -9 -c | wc -c`, 2026-12-18]:
 
 | File | Raw | gzip -9 | Target (raw) |
 | --- | ---: | ---: | ---: |
@@ -128,7 +134,7 @@ Work and Practice became Take part (`/take-part`); `/work` and `/practice` answe
 
 - The two stylesheet rows were measured again after fix round 2 of #239 (`wc -c`, `gzip -9 -c | wc -c`). Targets are decimal, as D-9's reference figures are: the HTML test holds the page under 120,000 B. `v6/site.css` was 21,609 B, 109 B over its target; the stamp now sets its colour once (`--sc`) for its text, border and inner ring, which computes the same values in every state, so a cached copy of the longer file draws the same.
 - The HTML rows were measured again for decision 418 (Fred NB1a, 2026-12-18) in the Workers test pool, on the fixture of "Take part's visitor HTML stays under 120 KB with three open collections" (`test/home-and-work.test.ts`: three open collections, the visitor and one signed-in person), with a throwaway test that printed the response (deleted after the run); the figures in brackets are head `a78450b`'s inline drawings on the same fixture. The first measurement, from `wrangler dev --local`, was 257,213 B (49,216 B gzipped) for the visitor and 258,358 B (49,552 B) signed in.
-- The 17 science drawings, about 185 KB of the inline HTML, are now one same-origin file, `public/assets/take-part/art/v1/science.svg`, that every frame's `<use>` names; the 10 catalogue crops stay inline (D-9). The visitor page is within its target, and the test above holds it under 120 KB.
+- The 17 science drawings, about 185 KB of the inline HTML, share one same-origin file, `public/assets/take-part/art/v1/science.svg`, across Home, Take part and Progress; the 10 catalogue crops stay inline (D-9). The visitor page is within its target, and the test above holds it under 120 KB.
 - The page's stylesheets do not reach a symbol drawn from another file, so the sprite carries the drawings' class rules (`var()` only), and the page's tokens reach the shapes through the `<use>` element, so the drawings follow the theme. Gradients and filters are styled inside the sprite, where no token is defined, so they carry no colour: the colour moved to a token class on the shape (`src/home/science-sprite.ts`). In headless Chrome at 1440 and 390 px, light and dark, seven drawings allow at most 2 levels of difference on at most 0.1% of pixels, and eight with an alpha mask allow 6 levels of 255. Ships' logbooks and Apollo reached 20 levels and up to 1.07% of pixels beyond 6 on Linux x86 (page and shadow are composited apart). `test/take-part-browser.node-test.ts` allows 24 levels and 2% for those two and checks each drawing against all 16 wrong originals. The note on Work above ("loses the token colours in the dark theme") is what this solves.
 - **Mobile performance (task 4.5).** Staging's Lighthouse mobile run before fix round 2 scored 73: LCP 2.0 s, CLS 0, TBT 1,320 ms, with Style & Layout 1,759 ms, Other 1,514 ms, Rendering 412 ms, Parse 360 ms and Script 35 ms. The cost is layout, not script. A trace (`wrangler dev --local`, no open collection, 412 px) showed the whole page laid out again as each web font and the sprite arrive, and the 17 frames' `<use>` copies (about 2,400 SVG objects) laid out with it although they sit far below the first screen; the sprite is also laid out as its own document (2,428 objects) when it arrives.
 - Fix round 2 sets `content-visibility: auto` on the drawing boxes (`.fr-pic`, `.cn-pic`, `.sc-pic`, `.tk-pic`, `.drow-pic`). A box off screen is not styled, laid out or painted until it nears the viewport. Each box takes its size from `aspect-ratio` or a set height, never from its drawing, so nothing moves when one draws (CLS stays 0), and the pixel test of the 17 drawings passes unchanged in both themes. Local Lighthouse 12 mobile, three runs each, before → after [measured 2026-12-18]:
@@ -139,7 +145,20 @@ Work and Practice became Take part (`/take-part`); `/work` and `/practice` answe
 | Devtools throttling, CPU ×12 (closest to staging's profile: before, 74–79, TBT 700–1,150 ms) | 74–79 → 87–90 | 700–1,150 ms → 363–452 ms | 1,100–1,516 ms → 695–773 ms |
 | Simulated (the default), CPU ×4 | 98 → 98 | 0 → 0 | 325–475 ms → 145–347 ms |
 
-- What is left at CPU ×12 is the sprite laid out as its own document when it arrives (about 420 ms there) and the shell's full relayouts as Inter, Courier Prime and the logo's Fraunces arrive. Hiding the sprite's own symbols (`symbol{display:none}` or `:root>symbol{display:none}` in its stylesheet) removes the first, but the pixel test then fails (Solar's frame no longer draws as before), so the sprite is unchanged. The staging Lighthouse run after this round is still owed (task 4.5); the local ×12 figure suggests it may stay under 95.
+- What is left at CPU ×12 is the sprite laid out as its own document when it arrives (about 420 ms there) and the shell's full relayouts as Inter, Courier Prime and the logo's Fraunces arrive. Hiding the sprite's own symbols (`symbol{display:none}` or `:root>symbol{display:none}` in its stylesheet) removes the first, but the pixel test then fails (Solar's frame no longer draws as before), so the sprite is unchanged. SA records the follow-up staging score in the Lighthouse table (navigation task 10.2).
+
+## Current assets after part F
+
+Home's visitor HTML measured 104,793 B with the ticket, card, door and solar comparison drawings in one cached file (decision 424). The part A measurements above used the earlier Take part and shell stylesheets. Current files [measured with `wc -c` and `gzip -9` on standard input] are below.
+
+| File under `public/assets/` | Raw | gzip -9 |
+| --- | ---: | ---: |
+| `home/v5/home.css` | 32,484 B | 7,291 B |
+| `home/v5/pictures.svg` | 71,655 B | 11,939 B |
+| `home/v5/compare.js` | 211 B | 167 B |
+| `take-part/v2/take-part.css` | 23,658 B | 5,553 B |
+| `progress/v2/progress.css` | 19,838 B | 4,821 B |
+| `v7/site.css` | 22,105 B | 4,931 B |
 
 ## Owed
 

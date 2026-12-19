@@ -86,7 +86,7 @@ Read from the decision log on 2026-12-12 [read: the decision named on each line]
 
 ## Dress rehearsal (C)
 
-**C1. Every page** [measured: the C1 check script kept with the rehearsal's records, run after each production deploy]. Each run checks the 29 pages of [`docs/launch.md`](launch.md) step C1 on the preview host with the service token, then that the preview host answers 302 without it, that `workers.dev` and the last version's preview address answer 404, and that both switches (`workers_dev`, previews) are off. `/sign-up` answers 303 to `/sign-in?signup=expired` when no sign-up is pending.
+**C1. Every page** [measured: the C1 check script kept with the rehearsal's records, run after each production deploy]. The runs below used the original 29 addresses. For the next run, follow [step C1](launch.md) on the preview host with the service token. Check `/progress` and verify the five 301 destinations separately. Then check that the preview host answers 302 without it, that `workers.dev` and the last version's preview address answer 404, and that both switches (`workers_dev`, previews) are off. `/sign-up` answers 303 to `/sign-in?signup=expired` when no sign-up is pending.
 
 | Date | `main` | Production version | Result | Evidence |
 | --- | --- | --- | --- | --- |
