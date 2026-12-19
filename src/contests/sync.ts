@@ -244,7 +244,7 @@ export async function syncContests(env: Environment, at: number, fetchFn = fetch
       const chain = await firstParents(client, parent, head);
       let parentTree = parent === null ? null : await client.projectsTree(parent);
       let files: Map<string, string> | undefined;
-      for (const commit of chain) {
+      for (const { sha: commit } of chain) {
         const tree = await client.projectsTree(commit);
         let before = new Map<string, string>(), after = before;
         if (tree !== parentTree) {

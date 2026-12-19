@@ -16,21 +16,21 @@ export async function projectOpen(db: D1Database, id: string): Promise<boolean> 
 
 export async function firstParents(client: Client, base: string | null, head: string) {
   const history = await client.history(base, head);
-  const parents = new Map(history.map(c => [c.sha, c.parents[0]?.sha ?? null]));
-  const chain: string[] = [];
+  const commits = new Map(history.map(c => [c.sha, c]));
+  const chain: typeof history = [];
   let sha: string | null = head;
   while (sha !== base) {
-    if (sha === null || !parents.has(sha)) throw new Error("Incomplete history or cursor outside first-parent chain");
-    chain.push(sha);
-    const parent: string | null = parents.get(sha) ?? null;
-    parents.delete(sha);
-    sha = parent;
+    const commit: typeof history[number] | undefined = sha === null ? undefined : commits.get(sha);
+    if (!commit) throw new Error("Incomplete history or cursor outside first-parent chain");
+    chain.push(commit);
+    commits.delete(commit.sha);
+    sha = commit.parents[0]?.sha ?? null;
   }
   return chain.reverse().slice(0, 25);
 }
 
 async function applyCommit(db: D1Database, client: Client, commit: string, parent: string | null, at: number,
-  before: Map<string, string>, after: Map<string, string>) {
+  before: Map<string, string>, after: Map<string, string>, committedAt: number) {
   const fields: D1PreparedStatement[] = [];
   const states: D1PreparedStatement[] = [];
   const refusals: D1PreparedStatement[] = [];
@@ -42,6 +42,7 @@ async function applyCommit(db: D1Database, client: Client, commit: string, paren
   // A page list can belong to a project first accepted in this commit.
   paths.sort((a, b) => Number(projectPath.test(b)) - Number(projectPath.test(a)));
   const approval = paths.length ? await client.approval(commit) : null;
+  if (approval === undefined && at - committedAt < 600) return null;
 
   function event(action: string, id: string | null, key: string, detail: object) {
     return db.prepare(`INSERT INTO events (at, kind, action, collection, ref, idem_key, detail)
@@ -205,7 +206,7 @@ export async function syncRegistry(env: SyncEnv, at: number, fetchFn = fetch): P
   let parentTree = parent === null ? null : await client.projectsTree(parent);
   let files: Map<string, string> | undefined;
   let count = 0;
-  for (const commit of chain) {
+  for (const { sha: commit, commit: metadata } of chain) {
     const tree = await client.projectsTree(commit);
     let before = new Map<string, string>();
     let after = before;
@@ -214,7 +215,8 @@ export async function syncRegistry(env: SyncEnv, at: number, fetchFn = fetch): P
       after = await client.files(tree);
       files = after;
     }
-    const applied = await applyCommit(env.DB, client, commit, parent, at, before, after);
+    const committedAt = Date.parse(metadata?.committer?.date ?? "") / 1000;
+    const applied = await applyCommit(env.DB, client, commit, parent, at, before, after, committedAt);
     if (applied === null) break;
     count += applied;
     parent = commit;

@@ -99,6 +99,35 @@ it("Fred's merge changes the state", async () => {
   expect(await mirror()).toMatchObject({ state: "approved", commit, changed_at: 70 });
 });
 
+it("An empty pull list waits for a young merge and leaves later commits for the next tick", async () => {
+  const env = await registryEnv();
+  const gh = history("draft");
+  const draft = gh.head;
+  const merge = gh.commit({ [file]: project("approved") }, null);
+  gh.setCommittedAt(merge, 1000);
+  const open = gh.commit({ [file]: project("open") });
+  expect(await syncRegistry(env, 1005, gh.fetch)).toBe(1);
+  expect(await rows('SELECT "commit" FROM registry_cursor')).toEqual([{ commit: draft }]);
+  expect(await rows("SELECT action FROM events")).toEqual([{ action: "draft" }]);
+  expect(await syncRegistry(env, 1599, gh.fetch)).toBe(0);
+  expect(await rows('SELECT "commit" FROM registry_cursor')).toEqual([{ commit: draft }]);
+
+  gh.linkPull(merge);
+  expect(await syncRegistry(env, 1659, gh.fetch)).toBe(2);
+  expect(await mirror()).toMatchObject({ state: "open", commit: open });
+  expect(await rows("SELECT action FROM events WHERE ref = ?", merge)).toEqual([{ action: "approved" }]);
+});
+
+it.each([600, 601])("An empty pull list after %i seconds is refused", async age => {
+  const env = await registryEnv();
+  const gh = new FakeGitHub();
+  const commit = gh.commit({ [file]: project("draft") }, null);
+  gh.setCommittedAt(commit, 1000);
+  expect(await syncRegistry(env, 1000 + age, gh.fetch)).toBe(0);
+  await refusal(commit, "not_approver");
+  expect(await rows('SELECT "commit" FROM registry_cursor')).toEqual([{ commit }]);
+});
+
 it("A change by another account is ignored and recorded", async () => {
   const env = await registryEnv();
   const ids = ["direct", "other", "branch", "associated"];
