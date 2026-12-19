@@ -507,13 +507,13 @@ function findChrome() {
   return chrome;
 }
 
-function browserScenario(name: string, body: string, base = pages.line) {
+function browserScenario(name: string, body: string, base = pages.line, script = v5Script, responses: Record<string, string> = pages) {
   const chrome = findChrome();
   const work = mkdtempSync(join(tmpdir(), "review-script-"));
   try {
     const html = base.replace("<head>", () => "<head>" + browserPrelude)
-      .replace("</body>", () => `<script>${readFileSync(v5Script, "utf8")}</script><script>(async () => {
-        const P = ${JSON.stringify(pages).replaceAll("<", "\\u003c")}; ${helpers}
+      .replace("</body>", () => `<script>${readFileSync(script, "utf8")}</script><script>(async () => {
+        const P = ${JSON.stringify(responses).replaceAll("<", "\\u003c")}; ${helpers}
         try { ${body} } catch (e) { T.log.push('FAIL exception ' + e.message); }
         const o = document.createElement('pre'); o.id = 'results'; o.textContent = T.log.join('\\n');
         document.documentElement.append(o);
@@ -521,7 +521,7 @@ function browserScenario(name: string, body: string, base = pages.line) {
     const file = join(work, "scenario.html");
     writeFileSync(file, html);
     const dom = execFileSync(chrome, ["--headless=new", "--use-mock-keychain", "--password-store=basic", "--disable-gpu", "--no-first-run",
-      "--virtual-time-budget=120000", "--allow-file-access-from-files",
+      "--disable-background-networking", "--virtual-time-budget=120000", "--allow-file-access-from-files",
       "--user-data-dir=" + join(work, "profile"),
       ...(process.platform === "linux" ? ["--no-sandbox"] : []),
       "--dump-dom", pathToFileURL(file).href,
@@ -543,13 +543,50 @@ for (const [name, body] of Object.entries(scenarios)) {
     : name === "zoom loads the full-size copy" ? pages.line.replace('<img src=', '<img data-full="' + fullScan + '" src=') : pages.line));
 }
 
+const v6Script = new URL("../public/assets/review/v6/review.js", import.meta.url);
+function settling(name: string, body: string) {
+  const styles = readFileSync(new URL("../public/assets/review/v6/review.css", import.meta.url), "utf8");
+  const page = (n: number, count: number) => `<html><head><style>${styles}</style></head><body>
+    <div id="rv" data-u="?sitting=1" data-undone="Undone. The line is back." data-lost="That answer was not recorded.">
+    <b id="s-n" data-f="n">${count}</b>
+    <div class="split" data-line="20" data-count="40" style="--f:.4875;--count:40">
+      <div class="paper"><img src="${fullScan}#page" style="width:300px;height:600px"><i class="est-mk"></i></div>
+      <div class="rcol"><div id="scan" class="band-v"><img src="${fullScan}#page" data-full="${fullScan}" style="height:1200px"></div>
+      <span id="offset">at the estimate</span><button id="down" data-mv="1" aria-keyshortcuts="ArrowDown"></button>
+      <button id="zoom" aria-keyshortcuts="Z"></button>
+      <form id="decide" action="/review/line"><input name="line" value="L${n}"><input name="delay" value="0">
+      <input name="decision" value="D${n}aaaaaaaaaaaaaaaaaaaa">
+      <button class="reading" name="answer" value="a" aria-keyshortcuts="1" data-t="Settled">A</button>
+      <button class="reading" name="answer" value="b" aria-keyshortcuts="2" data-t="Settled">B</button></form>
+      <a id="skip" href="?skip=L${n}" aria-keyshortcuts="S" data-t="Skipped. The line goes to someone else.">Skip</a>
+      <a id="find" href="?skip=L${n}" aria-keyshortcuts="F" data-t="Sent back. It never counts against you.">Send back</a>
+    </div></div></div><div id="toast"></div></body></html>`;
+  const line = page(1, 12);
+  browserScenario(name, body, line, v6Script, { line, next: page(2, 13), next3: page(3, 14), skipnext: page(2, 12),
+    refused: line.replace('<div id="toast">', '<div id="toast"><span data-refused>Someone settled this line first.</span>') });
+}
+
+test("The pane and the band share the page copy; the full-size copy waits for the zoom", () =>
+  settling("page copy", `T.ok('One page URL', [...document.images].every(i => i.src === q('.paper img').src && i.src.endsWith('#page')));
+    ${scenarios["zoom loads the full-size copy"]}`));
+
+test("The outline moves and the zoom follows the chosen line", () => settling("move", `
+  const mark = q('.est-mk'), start = mark.getBoundingClientRect().top;
+  key('ArrowDown'); key('ArrowDown'); key('z');
+  T.ok('offset', txt('#offset') === 'moved 2 lines from the estimate');
+  T.ok('two heights', Math.abs(mark.getBoundingClientRect().top - start - 30) < 1);
+  const img = q('#scan img').getBoundingClientRect(), band = q('#scan').getBoundingClientRect();
+  T.ok('crop centered on 22', q('#scan.zoomed') && Math.abs(img.top + img.height * 21.5 / 40 - band.top - band.height / 2) < 1);
+  T.ok('both readings visible', [...document.querySelectorAll('.reading')].every(e => e.offsetHeight));
+  key('Escape'); T.ok('escape closes zoom', !q('#scan.zoomed'));`));
+
 test("Undo or closing the tab during the browser wait sends no POST", () => {
-  browserScenario("Undo or closing the tab", `
+  settling("Undo or closing the tab", `
     T.next.push(P.next, P.next, P.next3); T.okPage = P.next3;
     key('1'); await T.tick(1000);
     T.ok('A shows the next line before POST', q('#decide [name=line]').value === 'L2' && T.posts.length === 0);
     key('u'); await T.tick(400);
-    T.ok('Undo restores the line and figures', q('#decide [name=line]').value === 'L1' && txt('#s-n') === '12' && txt('#s-p') === '120' && txt('#c-n') === '12' && txt('#c-p') === '120' && txt('#hp') === '48,210 pts' && txt('#mp').includes('48,210') && txt('#pill') === '6,311');
+    T.ok('Undo restores the line and figures', q('#decide [name=line]').value === 'L1' && txt('#s-n') === '12');
     await T.tick(5000);
     T.ok('Undone A sends no POST', T.posts.length === 0 && T.submits.length === 0);
     key('2'); await T.tick(1000);
@@ -567,7 +604,14 @@ test("Undo or closing the tab during the browser wait sends no POST", () => {
   `);
 });
 
-test("Skip with scripts can be undone", () => browserScenario("Skip with Undo", scenarios.skip));
+test("Skip with scripts can be undone", () => {
+  for (const [key, message] of [["s", "Skipped. The line goes to someone else."], ["f", "Sent back. It never counts against you."]])
+    settling(message, `T.next.push(P.skipnext); key('${key}'); await T.tick(900);
+      T.ok('next, count unchanged', q('[name=line]').value === 'L2' && txt('#s-n') === '12' && T.gets[0].includes('skip=L1'));
+      T.ok('toast', txt('#toast').includes('${message}') && q('#undo'));
+      key('u'); await T.tick(6000);
+      T.ok('restored without post', q('[name=line]').value === 'L1' && !T.posts.length);`);
+});
 
 test("Clicking Undo restores an answered line without posting", () => {
   browserScenario("Click Undo after answer", `T.next.push(P.next);
@@ -670,10 +714,16 @@ test("Only the settled-original label keeps its language next to the dot", () =>
 });
 
 test("A refused held post shows its refusal and corrects the counts", () => {
-  browserScenario("Refused held post", scenarios.refused);
+  settling("refusal", `const empty = html => html.replace(/<form.*?<\\/form>/s, '');
+    T.next.push(empty(P.next), empty(P.line)); T.post.push(empty(P.refused)); key('1'); await T.tick(900);
+    T.ok('optimistic count', !q('#decide') && txt('#s-n') === '13'); await T.tick(5000);
+    T.ok('corrected count', T.gets.length === 2 && txt('#s-n') === '12' && txt('#toast') === 'Someone settled this line first.');`);
 });
 
-test("A lost post is sent once more, then reported", () => browserScenario("Lost post", scenarios.lost));
+test("A lost post is sent once more, then reported", () => settling("lost", `
+  T.next.push(P.next, P.line); T.post.push('LOST','LOST'); key('1'); await T.tick(6000);
+  T.ok('same id twice', T.posts.length === 2 && T.posts[0].body.decision && T.posts[0].body.decision === T.posts[1].body.decision);
+  T.ok('lost, refreshed', txt('#toast') === 'That answer was not recorded.' && txt('#s-n') === '12' && T.gets.length === 2);`));
 
 test("The v3 script stays within 4,750 bytes", () => {
   assert.ok(readFileSync(new URL("../public/assets/review/v3/review.js", import.meta.url)).byteLength <= 4750, "The shipped v3 script exceeds 4,750 bytes");

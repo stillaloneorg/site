@@ -213,7 +213,7 @@ describe("row 27: removal rule and scan reports", () => {
     expect(shown).not.toContain("paper-kites/paper-kites/");
     expect(shown).toContain('href="/assets/removals/v2/removals.css"');
     expect(shown).toContain('<script defer="" src="/assets/removals/v1/report.js"></script>');
-    absent(await review("/review"));
+    expect(await review("/review")).toMatch(/id="help"[^>]*>[\s\S]*?popovertarget="scan-report"/);
     absent(await review("/review/line?collection=paper-kites", false));
     await db.prepare("UPDATE units SET scan_use = 'holder_link', holder_url = 'https://holder.example.org/scan' WHERE id = ?")
       .bind(fixture.page).run();

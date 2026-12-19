@@ -1429,11 +1429,11 @@ describe("what people see", () => {
       .toEqual({ state: "empty", withheld: [] });
     expect(await personLines(db, "owner-a", s.source.collection)).toEqual({ own: 0, by: { "other-slips": 0 } });
     const page = await peoplePage("/review/line?collection=" + s.source.collection, p.cookie);
-    expect(page.match(/<svg\b[^>]*viewBox="0 0 320 120"[^>]*>/)?.[0]).toContain('overflow="visible"');
+    expect(page).toContain("No lines are waiting for you.");
     const html = peopleText(page);
-    expect(html).toContain("0 lines waiting · 1 waiting for a third check");
+    expect(html).toContain("No lines are waiting for you.");
     expect(html).toContain("Painted paper slips has no lines for a person yet: 1 is waiting for a third check by an agent.");
-    expect(html).toContain("1 lines wait in Painted paper slips.");
+    expect(html).not.toContain(aText);
     expect((await readTotals(db)).values["lines_waiting:" + s.source.collection]).toBe(0);
     expect(await rows("SELECT status, third FROM lines WHERE id = ?", doc.lines[0])).toEqual([{ status: "open", third: null }]);
   });
@@ -1446,7 +1446,7 @@ describe("what people see", () => {
     for (const cookie of [p.cookie, undefined]) {
       const text = peopleText(await peoplePage("/review/line", cookie));
       expect(text).toContain("No collection has lines for a person yet: 1 is waiting for a third check by an agent.");
-      expect(text).toContain("0 lines waiting · 1 waiting for a third check");
+      expect(text).toContain("No lines are waiting for you.");
     }
   });
 
@@ -1462,8 +1462,8 @@ describe("what people see", () => {
     await setup();
     await peopleTotals();
     const text = peopleText(await peoplePage("/review/line"));
-    expect(text).toContain("No collection has lines for a person yet: agents are still reading them.");
-    expect(text).toContain("0 lines waiting · 0 pages to read first");
+    expect(text).toContain("They appear when two agent readings differ and a third agent cannot settle them.");
+    expect(text).toContain("Three practice lines");
     expect(text).not.toContain("waiting for a third check");
   });
 
@@ -1478,7 +1478,7 @@ describe("what people see", () => {
     });
     try {
       const text = peopleText(await peoplePage("/review/line"));
-      expect(text).toContain("Lines waiting –");
+      expect(text).toContain("Lines –");
       expect(text).not.toContain("0 lines waiting");
       expect(text).not.toContain("0 are waiting for a third check");
     } finally { failed.mockRestore(); }
@@ -1591,7 +1591,7 @@ describe("what people see", () => {
     await peopleTotals();
     expect((await readTotals(db)).values.lines_settled_today).toBe(2);
     const html = peopleText(await peoplePage("/review"));
-    expect(html).toContain("Settled today, everyone 2");
+    expect(html).not.toContain("Settled today, everyone");
   });
 
   it("Flag totals count only checked not-held flags and keep their oldest wait", async () => {
@@ -1711,7 +1711,7 @@ describe("what people see", () => {
   });
 
   for (const [name, path, before, after] of [
-    ["Review subtitle", "/review", "Where a person decides what two readings could not agree on.", "Where a person decides what the agents could not settle."],
+    ["Review subtitle", "/review", "Where a person decides what two readings could not agree on.", "They appear when two agent readings differ and a third agent cannot settle them."],
     ["Home step two", "/", "Where the two readings differ, a person looks at the scan and decides.", "Where the two readings differ, a third AI model reads the page. A person looks at the scan and decides only what it cannot settle."],
     ["Benchmark intro", "/benchmark", "Two models read each file. A disagreement sends a word to a person.", "Two blind readers; a third model, then a person, settles disagreements."],
     ["Docs checking", "/docs", "A fixed rule will settle spacing-only differences. A person will decide every other differing line.", "A fixed rule will settle spacing-only differences. A third agent running Fable 5.2, Opus 5.5, GPT-6.2 Astra or GPT-6.3 Astra will read the page again; a line it confirms is settled, and a person will decide the rest."],
