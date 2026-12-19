@@ -19,7 +19,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Change | File |
 | --- | --- |
 | Health response | `src/index.tsx` |
-| Indexing header table, `robots.txt`, page descriptions and the project's structured data | `src/discovery/indexing.ts` (`indexingRules`), `src/discovery/robots.ts`, `src/discovery/site.ts` |
+| HTML framing and HSTS headers, indexing header table, `robots.txt`, page descriptions and the project's structured data | `src/discovery/indexing.ts` (`indexingRules`), `src/discovery/robots.ts`, `src/discovery/site.ts` |
 | Design tokens | `public/assets/v6/tokens.css` (`v1` to `v5` stay for cached pages; `v6` adds the Benchmark chart and language colours) |
 | Site stylesheet and font faces | `public/assets/v6/site.css` (`public/assets/v2/site.css` to `v5/site.css` stay for cached pages) |
 | Self-hosted fonts and their licences | `public/assets/fonts/v1/` |
@@ -215,7 +215,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Totals read, stale rule and time format shared by Status and Analytics | `readPublication` and `utc` in `src/pages/status.tsx` |
 | Ledger size alarm: `ledger_rows` in the minute totals, the Status notice (`LEDGER_NOTICE_ROWS`) and the daily check of production's Status | `src/desk/totals.ts`, `src/pages/status.tsx`, `.github/workflows/size-alarm.yml` |
 | Analytics tests | `test/analytics.test.ts` |
-| Mission control reads | `src/mission-control/catalogue.ts`, `src/mission-control/reads.ts`, the first block of `src/index.tsx` |
+| Mission control reads | `src/mission-control/catalogue.ts`, `src/mission-control/reads.ts`, the `/internal/mission-control` block of `src/index.tsx` |
 | Visit measurement: left-out paths, consent regions, middleware, notice, choice form and "Your choice" block | `src/tracking/consent.tsx` (left-out paths in `eligiblePath()`, consent countries in `consentCountries`), the `// row 33` block of `src/index.tsx` |
 | Measurement loader | `public/assets/tracking/v4/measure.js` (`v1`, `v2` and `v3` stay for cached pages) |
 | Measurement IDs (public, empty in staging and production) | `GA4_MEASUREMENT_ID` and `CLARITY_PROJECT_ID` in `wrangler.jsonc` |
@@ -223,7 +223,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Desk and sign-in limits, desk pause flag and network key | `src/desk/safeguards.ts`, the `ratelimits` of each environment in `wrangler.jsonc` |
 | `DESK_PAUSED` type declaration | `src/desk/env.d.ts` |
 | `PUBLICATION_PAUSED` type declaration | `src/desk/env.d.ts` |
-| Agreement report (`agreement()`) and its period rules (`period()`) | `src/desk/agreement.ts` |
+| Agreement report and nightly check of new owner pairs | `src/desk/agreement.ts` (`agreement`, `period`, `validComparisons`), `src/desk/pair-check.ts` (`checkPairs`) |
 | Desk safeguards and agreement report tests | `test/desk-safeguards.test.ts` |
 | Page notes and telemetry on reading sends: validation, derived counts (`countsVersion`), doubt spans, rule ids (`ruleIds`, the `Rule 9.<word>:` ids of `agents.txt` section 9) and the notes report (`notesReport`) | `src/desk/notes.ts` |
 | The 15 page kinds (`pageKinds`) | `src/desk/kinds.ts` |
