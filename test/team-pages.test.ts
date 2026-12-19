@@ -585,6 +585,7 @@ it("A team page links back to its board", async () => {
   const path = "/team/" + (await team()).id;
   for (const query of ["", "?period=all"]) {
     const html = await get(path + query);
+    expect(html).not.toMatch(/<a [^>]*title="Progress"[^>]*>See the Teams board/);
     const links = [...html.matchAll(/href="([^"]+)">See the Teams board/g)].map(m => m[1]);
     expect(links).toEqual([query ? "/progress?view=teams&amp;period=all#people" : "/progress?view=teams#people"]);
   }

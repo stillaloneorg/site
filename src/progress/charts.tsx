@@ -1,9 +1,6 @@
 import { n } from "../home/shared";
-import { raw } from "hono/html";
-import { planned, figure, type PlannedProject, type Denominator } from "../home/coming";
-import { scienceArt } from "../home/coming-art";
+import { planned, figure, scienceSprite, type PlannedProject, type Denominator } from "../home/coming";
 import type { readHours } from "../home/counts";
-
 
 function Grid({ id, denominator, feature }: { id: string; denominator: Denominator; feature: boolean }) {
   const { value, scale } = denominator;
@@ -21,12 +18,10 @@ function Grid({ id, denominator, feature }: { id: string; denominator: Denominat
 function Project({ project, feature = false }: { project: PlannedProject; feature?: boolean }) {
   const { id, title, stamp, opener, denominator } = project;
   const shown = figure(project);
-  const art = scienceArt[id];
   return <article class={feature ? "pn sky-feat" : "sk"}>
     <span class={feature ? "sky-art" : "sk-art"}>
-      <svg viewBox={art.viewBox} aria-hidden="true" preserveAspectRatio="xMidYMid slice">
-        <defs><symbol id={`sci-${id}`} viewBox={art.viewBox}>{raw(art.body)}</symbol></defs>
-        <use href={`#sci-${id}`} />
+      <svg viewBox="0 0 280 204" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
+        <use href={`${scienceSprite}#sci-${id}`} />
       </svg>
     </span>
     <div class={feature ? "sf" : "sk-b"}>
@@ -46,7 +41,7 @@ export function Sky() {
   const [feature, ...checking] = planned.filter(project => project.kind === "checking");
   const contests = planned.filter(project => project.kind === "contest");
   return <section class="sec wrap" id="sky">
-    <div class="sec-h"><div><span class="kick">The sky</span><h2>Searched so far</h2>
+    <div class="sec-h"><div><span class="kick">The sky</span><h2>Measured, not yet searched</h2>
       <p>Each planned project sits beside the grid it will fill. The scale is shown below each grid.</p></div></div>
     <Project project={feature} feature />
     <p class="sky-sub">Checking · {checking.length} more</p>
@@ -64,12 +59,12 @@ function Chart({ samples, daily }: { samples: Sample[]; daily?: boolean }) {
   const ceiling = high < 4 ? high : Math.ceil(high / 4) * 4;
   const y = (v: number) => Math.round((1 - v / ceiling) * 1000) / 10;
   const times = samples.map(s => s.label);
-  const empty = daily && samples.every(s => s.value === 0 && s.decisions === 0);
+  const empty = samples.every(s => s.value === 0 && (!daily || s.decisions === 0));
   const text = samples.map(s => s.label + " · " + (s.value === null ? "gap" : daily ?
     `${n(s.value)} pages, ${n(s.decisions!)} lines` : n(s.value) + " agents"));
   return <>
     <div class="ch">
-      {empty ? <p class="ch-note">No accepted work in the last 30 days.</p> : <>
+      {empty ? <p class="ch-note">{daily ? "No accepted work in the last 30 days." : "No agent has worked in the last 24 hours."}</p> : <>
         <span class="ch-y">{n(ceiling)}</span><span class="ch-y zero">0</span>
         <div class="ch-in"><svg class={daily ? "daily" : "hourly"} viewBox={`0 0 ${samples.length * 10} 100`} preserveAspectRatio="none" role="img" aria-label={text.join(". ")}>
           {[0, 25, 50, 75].map(v => <path class="gl" d={`M0 ${v}h${samples.length * 10}`} />)}

@@ -343,7 +343,7 @@ export function TeamTab({ model }: { model: TeamModel }) {
 }
 export function Moonwatch({ model, period }: { model: TeamModel; period: "month" | "all" }) {
   return <div class="wrap teams-page public"><NoticeLine model={model} /><Card model={model} publicView>
-    <p class="hint season-note">{monthWords(model.at)}, closes 00:00 UTC on {dateWords(monthStart(model.at, 1), false)} · {model.kept ? "as of " + new Date(model.kept.asOf * 1000).toISOString().slice(11, 16) + " UTC" : gap} · <a title="Progress" href={rankingsUrl({ view: "teams", period, collection: null })}>See the Teams board</a></p>
+    <p class="hint season-note">{monthWords(model.at)}, closes 00:00 UTC on {dateWords(monthStart(model.at, 1), false)} · {model.kept ? "as of " + new Date(model.kept.asOf * 1000).toISOString().slice(11, 16) + " UTC" : gap} · <a href={rankingsUrl({ view: "teams", period, collection: null })}>See the Teams board</a></p>
     </Card>
     {model.team!.closed_at != null && <p>This team is closed. Its page and past points stay.</p>}
     {model.team!.closed_at == null && <><p class="hint membership-note">{membershipNotice}</p><Action model={model} team={model.team!} /></>}
