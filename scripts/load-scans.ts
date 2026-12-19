@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createRequire } from "node:module";
-import { isNode, isSeq, parseDocument, Scalar, type YAMLSeq } from "yaml";
+import { isMap, isNode, isSeq, parseDocument, Scalar, type YAMLSeq } from "yaml";
 import { effectivePage, validatePageList, type PageList, type PageEntry } from "../src/registry/validate.ts";
 import { ACCOUNT_ID, LoaderError, endpointOverride, fail, pageId, runCopies, safeFetch, sha256, stagingClient, scansClient,
   productionProbes, originalsClient, readCatalogue, readFetchRecords, readCopiesRecord, type Client } from "./blue-book.ts";
@@ -29,7 +29,7 @@ function argumentsForRun() {
       scan: { type: "string" }, text: { type: "string" }, apply: { type: "boolean" }, ready: { type: "boolean" },
       pages: { type: "string" }, originals: { type: "string" }, missing: { type: "string" },
       "copies-record": { type: "string" }, batch: { type: "string" }, "originals-check": { type: "boolean" },
-      only: { type: "string", multiple: true }, render: { type: "string" },
+      only: { type: "string", multiple: true }, render: { type: "string" }, expect: { type: "string" },
     }, tokens: true });
     const seen = new Set<string>();
     for (const token of parsed.tokens) {
@@ -71,8 +71,10 @@ function argumentsForRun() {
   // Opt-in only: without --render every page keeps today's refusals (decision 419).
   const render = values.render === undefined ? undefined : Number(values.render);
   if (render !== undefined && (!/^\d+$/.test(values.render!) || render < 72 || render > 600)) fail("--render must be a whole number of dpi from 72 to 600");
+  // The dry run prints the batch's fingerprint; --apply --expect refuses a batch that would load other bytes.
+  if (values.expect !== undefined && (render === undefined || !apply || !/^[0-9a-f]{64}$/.test(values.expect))) fail("--expect takes the 64-character fingerprint the dry run printed, with --render and --apply");
   return { env: env as Environment, project, checkout: resolve(index), inventory, file, url, source, ready: !!ready, apply: !!apply, scan, text,
-    pages, originals: values.originals, missing: values.missing, copiesRecord, batch: Number(values.batch), originalsCheck, only: values.only ?? [], render };
+    pages, originals: values.originals, missing: values.missing, copiesRecord, batch: Number(values.batch), originalsCheck, only: values.only ?? [], render, expect: values.expect };
 }
 type Options = ReturnType<typeof argumentsForRun>;
 
@@ -241,7 +243,7 @@ function prepareLists(options: Options, rows: Row[]) {
     const shown = count ? list.pages.some(entry => effectivePage(list, entry).scan === "shown") : list.scan === "shown";
     if (!shown && !row.pages) fail("Link-only files require a pages count");
     if (shown && options.inventory && !row.source) fail("Shown inventory pages require a local source");
-    return { row, path, destination, original, previous, doc, list, checked, applyHolds, shown, images: [] as Image[], copies: [] as Image[], flagged: [] as number[], rendered: new Map<number, { reason: Reason; note: string }>(), yaml: "", pdf: undefined as string | undefined, scans: [] as (PageScan | LoaderError)[] };
+    return { row, path, destination, original, previous, doc, list, checked, applyHolds, shown, images: [] as Image[], copies: [] as Image[], flagged: [] as number[], rendered: new Map<number, { reason: Reason; note: string }>(), commented: false, yaml: "", pdf: undefined as string | undefined, scans: [] as (PageScan | LoaderError)[] };
   }));
 }
 type Plan = ReturnType<typeof prepareLists>[number];
@@ -280,7 +282,9 @@ function inspectImages(pdf: string, render: boolean): (PageScan | LoaderError)[]
   });
 }
 function inspectPage(page: number, rows: string[][], size: [number, number] | undefined, render: boolean): PageScan {
-  const refuse = (reason: Reason, note: string, message: string): PageScan => render ? { reason, note } : fail(message);
+  // A stencil the rule above did not take stays refused with today's message, with or without --render (decision 360).
+  const renderable = render && !rows.some(columns => columns[2] === "stencil");
+  const refuse = (reason: Reason, note: string, message: string): PageScan => renderable ? { reason, note } : fail(message);
   // Extent in points along the image's own axes; a quarter turn shows as the swapped pairing.
   const extent = (columns: string[]) => [Number(columns[3]) / Number(columns.at(-4)) * 72, Number(columns[4]) / Number(columns.at(-3)) * 72];
   const covers = ([across, down]: number[], [width, height]: number[]) => Math.abs(across - width) <= .03 * width && Math.abs(down - height) <= .03 * height;
@@ -435,14 +439,16 @@ function finishList(plan: Plan, options: Options) {
     // A list written by this run holds plain values, which carry no comment until they become nodes.
     if (plan.rendered.size && !isSeq(doc.get("pages"))) doc.set("pages", doc.createNode(doc.get("pages")));
     for (const [page, scan] of plan.rendered) {
-      const index = list.pages.findIndex(entry => entry.page === page), pages = doc.get("pages") as YAMLSeq;
+      // The document keeps the operator's order (a list may hold page 2 before page 1), so find the entry by its number.
+      const pages = doc.get("pages") as YAMLSeq, index = pages.items.findIndex(item => (isMap(item) ? item.get("page") : (item as PageEntry | undefined)?.page) === page);
+      if (index === -1) fail(`page ${page}: no list entry for the rendered page`);
       if (!isNode(pages.items[index])) pages.items[index] = doc.createNode(pages.items[index]);
       const node = doc.getIn(["pages", index, "page"], true) as Scalar | undefined;
       const note = `rendered by pdftoppm ${renderer()} at ${options.render} dpi: ${scan.note}`;
-      if (node && !node.comment?.includes(note)) node.comment = `${node.comment ? node.comment + ";" : ""} ${note}`;
+      if (node && !node.comment?.includes(note)) { node.comment = `${node.comment ? node.comment + ";" : ""} ${note}`; plan.commented = true; }
     }
-    // An untouched document is kept byte for byte, even if the operator used unusual YAML formatting.
-    plan.yaml = plan.original !== null && JSON.stringify(previous) === JSON.stringify(list) ? plan.original : doc.toString();
+    // An untouched document is kept byte for byte, even if the operator used unusual YAML formatting; a new note is a change.
+    plan.yaml = plan.original !== null && !plan.commented && JSON.stringify(previous) === JSON.stringify(list) ? plan.original : doc.toString();
     const checked = validatePageList(plan.path, plan.yaml, previous, true, { repository: repository(options.env) });
     if (!checked.ok) fail(checked.error);
   });
@@ -491,8 +497,10 @@ async function displayCopies(plans: Plan[], options: Options, dir: string, clien
     try {
       // One pdftoppm call per size over the pages that need it; its file names carry the page number.
       const rendered = new Map<string, Buffer>();
+      // A rendered page's copies come from its scan, so they show the same crop box and nothing the holder cropped out.
+      const fromScan = (page: number) => !plan.pdf || plan.rendered.has(page);
       if (plan.pdf) for (const [size, width] of sizes) {
-        const pages = needed.filter(item => item.copy.copy === size).map(item => item.copy.page);
+        const pages = needed.filter(item => item.copy.copy === size && !fromScan(item.copy.page)).map(item => item.copy.page);
         if (pages.length === 0) continue;
         poppler("pdftoppm", ["-f", String(Math.min(...pages)), "-l", String(Math.max(...pages)), "-jpeg", "-jpegopt", "quality=80,optimize=y",
           "-scale-to-x", String(width), "-scale-to-y", "-1", plan.pdf, join(folder, `copy-${size}`)]);
@@ -502,7 +510,7 @@ async function displayCopies(plans: Plan[], options: Options, dir: string, clien
         }
       }
       for (const item of needed) {
-        if (plan.pdf) {
+        if (!fromScan(item.copy.page)) {
           const body = rendered.get(`${item.copy.copy}:${item.copy.page}`);
           if (!body) throw new Error("missing copy");
           item.copy.body = body;
@@ -524,6 +532,11 @@ async function displayCopies(plans: Plan[], options: Options, dir: string, clien
       plan.copies.push(copy);
     }
   }
+}
+// One digest of what a --render batch loads, in inventory and page order: the dpi, each file's SHA-256 and each shown page's scan.
+function batchFingerprint(plans: Plan[], options: Options) {
+  return sha256([`dpi ${options.render}`, ...plans.flatMap(plan => [`file ${plan.row.file} ${plan.list.file_sha256 ?? "-"}`,
+    ...plan.images.map(image => `page ${image.page} ${image.fingerprint}`)])].join("\n"));
 }
 function printPlan(plans: Plan[], options: Options, storedHeads = 0) {
   const lists = { new: 0, changed: 0, unchanged: 0 };
@@ -554,6 +567,7 @@ function printPlan(plans: Plan[], options: Options, storedHeads = 0) {
     }
     if (plan.yaml !== plan.original) console.log(`write ${plan.path}`);
   }
+  if (options.render !== undefined) console.log(`fingerprint ${batchFingerprint(plans, options)}`);
 }
 function objectUrl(options: Options, endpoint: string, file: string, page: number) {
   return `${endpoint.replace(/\/$/, "")}/stillalone-scans-${options.env}/scans/${options.project}/${encodeURIComponent(file)}/${pageId(page)}`;
@@ -944,6 +958,9 @@ async function run() {
     }
     for (const plan of plans) finishList(plan, options);
     renderChecks(plans, options);
+    if (options.expect !== undefined && options.expect !== batchFingerprint(plans, options)) {
+      fail(`The batch differs from the dry run's fingerprint. Nothing was sent.\nexpected ${options.expect}, batch ${batchFingerprint(plans, options)}`);
+    }
     const client = options.apply && plans.some(plan => plan.images.length > 0) ? await bucketClient(options, api, endpoint) : null;
     await displayCopies(plans, options, dir, client, endpoint);
     for (const plan of plans) finishList(plan, options);

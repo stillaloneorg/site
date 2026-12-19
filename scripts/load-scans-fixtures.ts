@@ -68,14 +68,14 @@ function pdfFile(objects: (string | Buffer)[]) {
 // A white 1×1 inline image stretched by the matrix, as on Forsvaret's pages.
 export const white = (matrix: string) => `q ${matrix} cm BI /CS /G /W 1 /H 1 /BPC 8 ID \xff EI Q `;
 // One page of `box` points with an all-white stencil /M of `mask` pixels (CCITT G4: one 1 bit per row, then the end of block),
-// or a Flate one, or damaged CCITT bytes (white samples paint nothing; `ink` inverts them), and the JPEG fixture as /J. `content` places them; it is written as Latin-1 for the inline image byte.
-export function stencilPdf(content: string, { box = [144, 288], rotate = 0, mask = [16, 8], flate = false, damaged = false, ink = false } = {}) {
+// (and a `crop` box from the origin, if given), or a Flate one, or damaged CCITT bytes (white samples paint nothing; `ink` inverts them), and the JPEG fixture as /J. `content` places them; it is written as Latin-1 for the inline image byte.
+export function stencilPdf(content: string, { box = [144, 288], rotate = 0, mask = [16, 8], flate = false, damaged = false, ink = false, crop = undefined as number[] | undefined } = {}) {
   const [width, height] = mask;
   const bits = "1".repeat(height) + "000000000001".repeat(2), g4 = Buffer.alloc(Math.ceil(bits.length / 8));
   for (let i = 0; i < bits.length; i++) if (bits[i] === "1") g4[i >> 3] |= 128 >> (i & 7);
   const encoded = flate ? ` /Filter /FlateDecode` : ` /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns ${width} /Rows ${height} >>`;
   return pdfFile(["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${box.join(" ")}] /Rotate ${rotate} /Contents 4 0 R /Resources << /XObject << /M 5 0 R /J 6 0 R >> >> >>`,
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${box.join(" ")}]${crop ? ` /CropBox [0 0 ${crop.join(" ")}]` : ""} /Rotate ${rotate} /Contents 4 0 R /Resources << /XObject << /M 5 0 R /J 6 0 R >> >> >>`,
     stream("", Buffer.from(content, "latin1")),
     stream(`/Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ImageMask true /BitsPerComponent 1${ink ? " /Decode [1 0]" : ""}${encoded}`,
       flate ? deflateSync(Buffer.alloc(Math.ceil(width / 8) * height, 255)) : damaged ? Buffer.alloc(g4.length, 0x0f) : g4),
