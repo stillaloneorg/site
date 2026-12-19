@@ -115,7 +115,7 @@ export function renderPdf(kind: "multiple" | "jpx" | "jbig2" | "none" | "tiny", 
 }
 
 export type Stored = { body: Buffer; hash: string; contentType: string; holderHash?: string };
-export type Row = { file: string; url?: string; source?: string; pages?: number | string; held?: string; checked?: string };
+export type Row = { file: string; url?: string; source?: string; pages?: number | string; held?: string; checked?: string; linked?: string };
 export const header = "file\turl\tsource\tpages\theld\tchecked";
 export type Result = { code: number; stdout: string; stderr: string };
 
@@ -242,8 +242,10 @@ export async function fixture(t: TestContext, environment = "staging", project =
     return path;
   }
   function inventory(rows: Row[], path = join(dir, "inventory.tsv")) {
-    writeFileSync(path, header + "\n" + rows.map(row => [row.file, row.url ?? "https://holder.invalid/file", row.source ?? "",
-      row.pages ?? "", row.held ?? "", row.checked ?? ""].join("\t")).join("\n") + "\n");
+    // The seventh column, linked, is written only when a row sets it, so every other test keeps a six-column file.
+    const seven = rows.some(row => row.linked !== undefined);
+    writeFileSync(path, header + (seven ? "\tlinked" : "") + "\n" + rows.map(row => [row.file, row.url ?? "https://holder.invalid/file", row.source ?? "",
+      row.pages ?? "", row.held ?? "", row.checked ?? "", ...seven ? [row.linked ?? ""] : []].join("\t")).join("\n") + "\n");
     return path;
   }
   async function invoke(args: string[], overrides: NodeJS.ProcessEnv = {}, script = "load-scans.ts"): Promise<Result> {

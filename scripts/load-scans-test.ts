@@ -1401,3 +1401,119 @@ test("--apply --expect refuses a batch other than the dry run's before any reque
     assert.equal(result.stderr, "--expect takes the 64-character fingerprint the dry run printed, with --render and --apply\n");
   }
 });
+
+// DIA C9a (COLL, 19/12): text published on every page, the scan linked on photo pages.
+test("A six-column inventory and a seven-column one with no linked pages write the same lists", async t => {
+  const f = await fixture(t);
+  const rows = [{ file: "plain", source: f.source("plain.pdf", fixturePdf([1, 2, 3])), pages: 3, held: "3" }];
+  const sevenRows = rows.map(row => ({ ...row, linked: "" }));
+  const six = await f.batch(rows);
+  ok(six);
+  assert.ok(readFileSync(join(f.dir, "inventory.tsv"), "utf8").startsWith(header + "\n"));
+  const seven = await f.batch(sevenRows);
+  ok(seven);
+  assert.ok(readFileSync(join(f.dir, "inventory.tsv"), "utf8").startsWith(header + "\tlinked\n"));
+  assert.equal(seven.stdout, six.stdout);
+  assert.doesNotMatch(seven.stdout, /^linked /m);
+  ok(await f.batch(rows, ["--apply"]));
+  const yaml = readFileSync(join(f.checkout, f.path("plain")), "utf8");
+  rmSync(join(f.checkout, f.path("plain")));
+  f.objects.clear();
+  ok(await f.batch(sevenRows, ["--apply"]));
+  assert.equal(readFileSync(join(f.checkout, f.path("plain")), "utf8"), yaml);
+});
+
+test("Linked pages publish their text, link the holder's scan and are never uploaded", async t => {
+  const f = await fixture(t);
+  const row = { file: "photos", url: "https://holder.invalid/photos.pdf", source: f.source("photos.pdf", fixturePdf([1, 2, 3, 4])), pages: 4, linked: "2;4" };
+  const dry = await f.batch([row]);
+  ok(dry);
+  line(dry, "pages shown=2 holder_link=2 none=0 publish=4 held=0");
+  line(dry, "linked photos pages=2");
+  assert.match(dry.stdout, /^upload pages=2 bytes=\d+ copies=4 /m);
+  ok(await f.batch([row], ["--apply"]));
+  const list = validList(f, "photos");
+  assert.equal(list.holder_url, "https://holder.invalid/photos.pdf");
+  for (const entry of list.pages) {
+    assert.deepEqual(effectivePage(list, entry), { scan: entry.page % 2 ? "shown" : "holder_link", text: "publish" });
+    if (entry.page % 2 === 0) assert.deepEqual(entry, { page: entry.page, scan: "holder_link" });
+  }
+  assert.deepEqual([...f.objects.keys()].sort(), [1, 3].flatMap(page => [f.key("photos", page), f.key("photos", page) + ".page", f.key("photos", page) + ".small"]).sort());
+  // A page shown by an earlier run and linked now drops its digests, as a held page does.
+  f.commit();
+  ok(await f.batch([{ ...row, linked: "2-4" }], ["--apply"]));
+  assert.deepEqual(validList(f, "photos").pages.slice(2), [{ page: 3, scan: "holder_link" }, { page: 4, scan: "holder_link" }]);
+});
+
+test("A page both held and linked, a linked page outside the file and linked pages without --scan shown are refused", async t => {
+  const f = await fixture(t);
+  const source = f.source("four.pdf", fixturePdf([1, 2, 3, 4]));
+  refused(f, await f.batch([{ file: "both", source, pages: 4, held: "1-2", linked: "2-3" }]), "both", /page 2 is both held and linked/);
+  refused(f, await f.batch([{ file: "outside", source, pages: 4, linked: "4-5" }]), "outside", /page outside page count/);
+  // Without a pages count the range is checked against the source's pages.
+  refused(f, await f.batch([{ file: "counted", source, linked: "5" }]), "counted", /page outside page count/);
+  for (const scan of ["holder_link", "none"]) {
+    refused(f, await f.batch([{ file: "links", pages: 4, linked: "1" }], ["--scan", scan]), "links", /linked pages need --scan shown/);
+  }
+  assert.equal(existsSync(join(f.checkout, "projects", f.project)), false);
+});
+
+test("Linking never releases a hold: --text held and a list's held page are refused", async t => {
+  const f = await fixture(t);
+  const source = f.source("four.pdf", fixturePdf([1, 2, 3, 4]));
+  refused(f, await f.batch([{ file: "run", source, pages: 4, linked: "2" }], ["--text", "held"]), "run", /^row 1 \(run\): linked pages publish their text; --text held would hold them\n$/);
+  // A list held by default (an earlier --text held run) and one held by a page's exception keep their holds.
+  ok(await f.batch([{ file: "default", source, pages: 4 }], ["--text", "held", "--apply"]));
+  f.commit();
+  ok(await f.batch([{ file: "exception", source, pages: 4, held: "3" }], ["--apply"]));
+  f.commit();
+  const lists = ["default", "exception"].map(name => readFileSync(join(f.checkout, f.path(name)), "utf8"));
+  f.requests.length = 0;
+  rmSync(f.marker, { force: true });
+  refused(f, await f.batch([{ file: "default", source, pages: 4, linked: "2" }], ["--apply"]), "default", /page 2 is linked but its text is held; linking never releases a hold/);
+  refused(f, await f.batch([{ file: "exception", source, pages: 4, linked: "3" }], ["--apply"]), "exception", /page 3 is linked but its text is held; linking never releases a hold/);
+  assert.deepEqual(["default", "exception"].map(name => readFileSync(join(f.checkout, f.path(name)), "utf8")), lists);
+});
+
+test("Under --render a linked page is neither rendered nor refused, and the fingerprint leaves it out", async t => {
+  const f = await fixture(t);
+  writeFileSync(join(f.dir, "a.pdf"), fixturePdf(["jpeg"]));
+  // A stencil the stencil rule does not take stays refused even with --render (decisions 360 and 419).
+  writeFileSync(join(f.dir, "large.pdf"), stencilPdf("0 g q 0 576 -288 0 288 0 cm /M Do Q"));
+  writeFileSync(join(f.dir, "none.pdf"), renderPdf("none"));
+  execFileSync("pdfunite", ["a.pdf", "large.pdf", "none.pdf", "mixed.pdf"].map(name => join(f.dir, name)));
+  const row = { file: "mixed", source: join(f.dir, "mixed.pdf"), pages: 3 };
+  refused(f, await f.batch([row], ["--render", "150"]), "mixed", /^row 1 \(mixed\): page 2: unsupported stencil encoding ccitt\n$/);
+  const dry = await f.batch([{ ...row, linked: "2-3" }], ["--render", "150"]);
+  ok(dry);
+  assert.doesNotMatch(dry.stdout, /^rendered /m);
+  line(dry, "linked mixed pages=2");
+  const fingerprint = /^fingerprint ([0-9a-f]{64})$/m.exec(dry.stdout)![1];
+  // Only page 1's scan and the whole source file count, worked out here apart from the loader.
+  assert.equal(fingerprint, sha256(Buffer.from(["dpi 150", `file mixed ${sha256(readFileSync(join(f.dir, "mixed.pdf")))}`, `page 1 ${sha256(jpeg)}`].join("\n"))));
+  // Linking other pages loads other bytes, so the old fingerprint refuses before any bucket access.
+  const relinked = await f.batch([{ ...row, linked: "1-2" }], ["--render", "150", "--apply", "--expect", fingerprint]);
+  assert.equal(relinked.code, 1);
+  assert.match(relinked.stderr, new RegExp(`^The batch differs from the dry run's fingerprint\\. Nothing was sent\\.\nexpected ${fingerprint}, batch (?!${fingerprint})[0-9a-f]{64}\n$`));
+  assert.deepEqual(f.requests, []);
+  assert.equal(f.objects.size, 0);
+  assert.equal(existsSync(join(f.checkout, f.path("mixed"))), false);
+  ok(await f.batch([{ ...row, linked: "2-3" }], ["--render", "150", "--apply", "--expect", fingerprint]));
+  const list = validList(f, "mixed");
+  assert.deepEqual(list.pages.map(entry => effectivePage(list, entry).scan), ["shown", "holder_link", "holder_link"]);
+  assert.doesNotMatch(readFileSync(join(f.checkout, f.path("mixed")), "utf8"), /rendered by/);
+  assert.deepEqual(f.objects.get(f.key("mixed", 1))!.body, jpeg);
+  assert.equal(f.objects.has(f.key("mixed", 2)) || f.objects.has(f.key("mixed", 3)), false);
+});
+
+test("The opening check reads a seven-column inventory and HEADs only the shown pages", async t => {
+  const f = await fixture(t);
+  const list = pageList("photos", "shown", 2);
+  list.pages[1] = { page: 2, scan: "holder_link" };
+  readyDatabase(f, [list]);
+  const result = await ready(f, f.inventory([{ file: "photos", pages: 2, linked: "2" }]));
+  ok(result);
+  line(result, "pages physical=2 held=0 readable=2 documents=1");
+  line(result, "opening check: PASS");
+  assert.deepEqual(f.requests.filter(r => r.startsWith("HEAD ")), ["HEAD " + f.key("photos", 1)]);
+});

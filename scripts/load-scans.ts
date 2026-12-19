@@ -14,7 +14,7 @@ export { LoaderError, stagingClient, visibleDrawing };
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 type Environment = "staging" | "production";
-type Row = { number: number; file: string; url: string; source: string; pages: string; held: string; checked: string };
+type Row = { number: number; file: string; url: string; source: string; pages: string; held: string; checked: string; linked: string };
 type Image = { page: number; body: Buffer; fingerprint: string; contentType: string; copy?: "page" | "small" };
 function rowFail(row: Row, message: string): never { fail(`row ${row.number} (${row.file}): ${message}`); }
 function repository(env: Environment) { return `stillaloneorg/${env === "staging" ? "index-staging" : "index"}`; }
@@ -139,20 +139,22 @@ function inventoryRows(options: Options): Row[] {
     const selected = options.ready || options.originalsCheck ? records : records.slice((options.batch - 1) * 199, options.batch * 199);
     if (!selected.length) fail("No records in the requested batch");
     return selected.map((record, i) => ({ number: i + 1, file: record, url: `https://catalog.archives.gov/id/${record}`,
-      source: "", pages: String(groups.get(record)!.length), held: "", checked: "" }));
+      source: "", pages: String(groups.get(record)!.length), held: "", checked: "", linked: "" }));
   }
-  if (!options.inventory) return options.ready ? [] : [{ number: 1, file: options.file!, url: options.url!, source: options.source ?? "", pages: "", held: "", checked: "" }];
+  if (!options.inventory) return options.ready ? [] : [{ number: 1, file: options.file!, url: options.url!, source: options.source ?? "", pages: "", held: "", checked: "", linked: "" }];
   const path = realpathSync(options.inventory);
   const within = relative(realpathSync(options.checkout), path);
   if (!within || (!within.startsWith(".." + sep) && within !== ".." && !isAbsolute(within))) fail("Inventory must stay outside the index checkout");
   const lines = readFileSync(path, "utf8").replace(/\r\n/g, "\n").split("\n");
-  if (lines.shift() !== "file\turl\tsource\tpages\theld\tchecked") fail("Inventory header must contain exactly six tab-separated columns: file url source pages held checked");
+  // A seventh column, linked, is optional (DIA C9a); a six-column inventory reads as before.
+  const first = lines.shift(), width = first === "file\turl\tsource\tpages\theld\tchecked" ? 6 : first === "file\turl\tsource\tpages\theld\tchecked\tlinked" ? 7 : 0;
+  if (!width) fail("Inventory header must contain exactly six tab-separated columns: file url source pages held checked (optionally a seventh, linked)");
   if (lines.at(-1) === "") lines.pop();
   if (!lines.length) fail("Inventory must contain rows");
   return lines.map((line, index) => {
     const columns = line.split("\t");
-    const row = { number: index + 1, file: columns[0], url: columns[1], source: columns[2], pages: columns[3], held: columns[4], checked: columns[5] };
-    if (columns.length !== 6) rowFail(row, "Expected exactly six tab-separated columns");
+    const row = { number: index + 1, file: columns[0], url: columns[1], source: columns[2], pages: columns[3], held: columns[4], checked: columns[5], linked: columns[6] ?? "" };
+    if (columns.length !== width) rowFail(row, `Expected exactly ${width === 6 ? "six" : "seven"} tab-separated columns`);
     if (!options.ready && index >= 199) rowFail(row, "Inventory must have fewer than 200 rows (199 maximum)");
     return row;
   });
@@ -213,7 +215,11 @@ function prepareLists(options: Options, rows: Row[]) {
     }
     if (row.pages && (!/^[1-9]\d*$/.test(row.pages) || !Number.isSafeInteger(Number(row.pages)))) fail("pages must be a positive integer count");
     const count = row.pages ? Number(row.pages) : previous?.page_count;
-    const held = ranges(row.held, count), checked = ranges(row.checked, count);
+    const held = ranges(row.held, count), checked = ranges(row.checked, count), linked = ranges(row.linked, count);
+    // A linked page's scan is a holder link where the others are shown; under any other --scan the column means nothing.
+    if (linked.length && options.scan !== "shown") fail("linked pages need --scan shown");
+    // Linking never releases a hold: the run's --text held would hold every page, so a linked page is refused.
+    if (linked.length && options.text === "held") fail("linked pages publish their text; --text held would hold them");
     const doc = parseDocument(original ?? "");
     if (!previous) {
       for (const [key, value] of Object.entries({ file: row.file, holder_url: row.url, file_sha256: null,
@@ -223,11 +229,18 @@ function prepareLists(options: Options, rows: Row[]) {
     // The inventory's address wins, so a corrected holder link (such as http:// to https://) reaches the list.
     list.holder_url = row.url;
     const applyHolds = (count: number) => {
-      ranges(row.held, count); ranges(row.checked, count);
+      ranges(row.held, count); ranges(row.checked, count); ranges(row.linked, count);
       list.page_count = count;
       list.pages = Array.from({ length: count }, (_, i) => ({ ...previous?.pages.find(entry => entry.page === i + 1), page: i + 1 }));
       for (const entry of list.pages) {
         if (contains(held, entry.page)) entry.text = "held";
+        // A linked page publishes its text and links the holder's scan, so nothing from it is uploaded, stored or checked.
+        if (contains(linked, entry.page)) {
+          if (contains(held, entry.page)) fail(`page ${entry.page} is both held and linked`);
+          // An existing list's hold (its default or the page's exception) stays: linking never releases a hold.
+          if (effectivePage(list, entry).text === "held") fail(`page ${entry.page} is linked but its text is held; linking never releases a hold`);
+          entry.scan = "holder_link";
+        }
         // A held page's scan is never uploaded, whether the held column, an exception or the default holds it.
         const use = effectivePage(list, entry);
         if (use.text === "held" && use.scan === "shown") entry.scan = "none";
@@ -243,7 +256,7 @@ function prepareLists(options: Options, rows: Row[]) {
     const shown = count ? list.pages.some(entry => effectivePage(list, entry).scan === "shown") : list.scan === "shown";
     if (!shown && !row.pages) fail("Link-only files require a pages count");
     if (shown && options.inventory && !row.source) fail("Shown inventory pages require a local source");
-    return { row, path, destination, original, previous, doc, list, checked, applyHolds, shown, images: [] as Image[], copies: [] as Image[], flagged: [] as number[], rendered: new Map<number, { reason: Reason; note: string }>(), commented: false, yaml: "", pdf: undefined as string | undefined, scans: [] as (PageScan | LoaderError)[] };
+    return { row, path, destination, original, previous, doc, list, checked, linked, applyHolds, shown, images: [] as Image[], copies: [] as Image[], flagged: [] as number[], rendered: new Map<number, { reason: Reason; note: string }>(), commented: false, yaml: "", pdf: undefined as string | undefined, scans: [] as (PageScan | LoaderError)[] };
   }));
 }
 type Plan = ReturnType<typeof prepareLists>[number];
@@ -565,6 +578,8 @@ function printPlan(plans: Plan[], options: Options, storedHeads = 0) {
   const seen = new Map<string, string>();
   for (const plan of plans) {
     if (!plan.list.pages.some(page => effectivePage(plan.list, page).scan === "shown")) console.log(`link-only ${plan.row.file} pages=${plan.list.page_count}`);
+    const linked = plan.list.pages.filter(page => contains(plan.linked, page.page)).length;
+    if (linked) console.log(`linked ${plan.row.file} pages=${linked}`);
     for (const page of plan.flagged) console.log(`flagged ${plan.row.file} p${page}`);
     if (plan.rendered.size) {
       const counts = reasons.map(reason => `${reason}=${[...plan.rendered.values()].filter(value => value.reason === reason).length}`).join(" ");
