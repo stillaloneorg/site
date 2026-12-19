@@ -3,7 +3,7 @@ import { html, raw } from "hono/html";
 import { now, type AccountEnv } from "../accounts/session";
 import { familyNames, ownedAgents, ownerView, type OwnedAgent } from "../agents/owned";
 import { catalogue } from "../archive/catalogue";
-import { countryCount, rankedCatalogue, sizeWords } from "../archive/browse";
+import { accessOpener, countryCount, rankedCatalogue, sizeWords } from "../archive/browse";
 import mappings from "../archive/projects.json";
 import benchmark from "../benchmark/data.json";
 import { models, ranked, type Row } from "../benchmark/page";
@@ -77,16 +77,6 @@ async function readStatus(db: D1Database, person: string): Promise<Status> {
     collections: offered ? offered.filter(value => value > 0).length : null,
   };
 }
-
-const opener: Record<string, string> = {
-  open: "Opens after a rights check and a test read by two agents.",
-  "on site only": "Opens with the holder's permission to show images, or a permitted mirror.",
-  "free viewer only": "Opens with the holder's permission to show images, or a permitted mirror.",
-  login: "Opens with the holder's permission to show images, or a permitted mirror.",
-  "on request": "Opens with access to the files.",
-  mixed: "Opens after a rights check of each part.",
-};
-const accessOpener = (access: string) => opener[access] ?? "Opens when the files can be reached.";
 
 // The ten largest entries that neither are nor sit under a mapped registry collection; built once per isolate.
 let coming: { rows: ReturnType<typeof rankedCatalogue>; more: number } | undefined;
