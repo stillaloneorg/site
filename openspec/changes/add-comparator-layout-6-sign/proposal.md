@@ -18,7 +18,7 @@ This is not the `add-comparator-layout-6` of decision 378, which was about lines
 
 ## Measured effect
 
-These measurements predate the check for a dash beside the gap. Readings replayed outside Git; T1 in both reader orders, third answers with each reading as the third reading where no third reading exists.
+These measurements predate the check for a dash beside the gap; that check can only remove insertions, so "Dashes kept" is an upper bound. Readings replayed outside Git; T1 in both reader orders, third answers with each reading as the third reading where no third reading exists.
 
 | Set | Page pairs | Open lines, `layout-5` and `layout-6` | Dashes kept | Line boundaries changed | Third answers changed | Other text changed |
 | --- | --- | --- | --- | --- | --- | --- |
