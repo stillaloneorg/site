@@ -218,6 +218,8 @@ function prepareLists(options: Options, rows: Row[]) {
     const held = ranges(row.held, count), checked = ranges(row.checked, count), linked = ranges(row.linked, count);
     // A linked page's scan is a holder link where the others are shown; under any other --scan the column means nothing.
     if (linked.length && options.scan !== "shown") fail("linked pages need --scan shown");
+    // Linking never releases a hold: the run's --text held would hold every page, so a linked page is refused.
+    if (linked.length && options.text === "held") fail("linked pages publish their text; --text held would hold them");
     const doc = parseDocument(original ?? "");
     if (!previous) {
       for (const [key, value] of Object.entries({ file: row.file, holder_url: row.url, file_sha256: null,
@@ -232,11 +234,12 @@ function prepareLists(options: Options, rows: Row[]) {
       list.pages = Array.from({ length: count }, (_, i) => ({ ...previous?.pages.find(entry => entry.page === i + 1), page: i + 1 }));
       for (const entry of list.pages) {
         if (contains(held, entry.page)) entry.text = "held";
-        // A linked page publishes its text and links the holder's scan, so it is never extracted, rendered or uploaded.
+        // A linked page publishes its text and links the holder's scan, so nothing from it is uploaded, stored or checked.
         if (contains(linked, entry.page)) {
           if (contains(held, entry.page)) fail(`page ${entry.page} is both held and linked`);
+          // An existing list's hold (its default or the page's exception) stays: linking never releases a hold.
+          if (effectivePage(list, entry).text === "held") fail(`page ${entry.page} is linked but its text is held; linking never releases a hold`);
           entry.scan = "holder_link";
-          if (effectivePage(list, entry).text !== "publish") entry.text = "publish";
         }
         // A held page's scan is never uploaded, whether the held column, an exception or the default holds it.
         const use = effectivePage(list, entry);

@@ -1458,6 +1458,23 @@ test("A page both held and linked, a linked page outside the file and linked pag
   assert.equal(existsSync(join(f.checkout, "projects", f.project)), false);
 });
 
+test("Linking never releases a hold: --text held and a list's held page are refused", async t => {
+  const f = await fixture(t);
+  const source = f.source("four.pdf", fixturePdf([1, 2, 3, 4]));
+  refused(f, await f.batch([{ file: "run", source, pages: 4, linked: "2" }], ["--text", "held"]), "run", /^row 1 \(run\): linked pages publish their text; --text held would hold them\n$/);
+  // A list held by default (an earlier --text held run) and one held by a page's exception keep their holds.
+  ok(await f.batch([{ file: "default", source, pages: 4 }], ["--text", "held", "--apply"]));
+  f.commit();
+  ok(await f.batch([{ file: "exception", source, pages: 4, held: "3" }], ["--apply"]));
+  f.commit();
+  const lists = ["default", "exception"].map(name => readFileSync(join(f.checkout, f.path(name)), "utf8"));
+  f.requests.length = 0;
+  rmSync(f.marker, { force: true });
+  refused(f, await f.batch([{ file: "default", source, pages: 4, linked: "2" }], ["--apply"]), "default", /page 2 is linked but its text is held; linking never releases a hold/);
+  refused(f, await f.batch([{ file: "exception", source, pages: 4, linked: "3" }], ["--apply"]), "exception", /page 3 is linked but its text is held; linking never releases a hold/);
+  assert.deepEqual(["default", "exception"].map(name => readFileSync(join(f.checkout, f.path(name)), "utf8")), lists);
+});
+
 test("Under --render a linked page is neither rendered nor refused, and the fingerprint leaves it out", async t => {
   const f = await fixture(t);
   writeFileSync(join(f.dir, "a.pdf"), fixturePdf(["jpeg"]));
@@ -1472,6 +1489,15 @@ test("Under --render a linked page is neither rendered nor refused, and the fing
   assert.doesNotMatch(dry.stdout, /^rendered /m);
   line(dry, "linked mixed pages=2");
   const fingerprint = /^fingerprint ([0-9a-f]{64})$/m.exec(dry.stdout)![1];
+  // Only page 1's scan and the whole source file count, worked out here apart from the loader.
+  assert.equal(fingerprint, sha256(Buffer.from(["dpi 150", `file mixed ${sha256(readFileSync(join(f.dir, "mixed.pdf")))}`, `page 1 ${sha256(jpeg)}`].join("\n"))));
+  // Linking other pages loads other bytes, so the old fingerprint refuses before any bucket access.
+  const relinked = await f.batch([{ ...row, linked: "1-2" }], ["--render", "150", "--apply", "--expect", fingerprint]);
+  assert.equal(relinked.code, 1);
+  assert.match(relinked.stderr, new RegExp(`^The batch differs from the dry run's fingerprint\\. Nothing was sent\\.\nexpected ${fingerprint}, batch (?!${fingerprint})[0-9a-f]{64}\n$`));
+  assert.deepEqual(f.requests, []);
+  assert.equal(f.objects.size, 0);
+  assert.equal(existsSync(join(f.checkout, f.path("mixed"))), false);
   ok(await f.batch([{ ...row, linked: "2-3" }], ["--render", "150", "--apply", "--expect", fingerprint]));
   const list = validList(f, "mixed");
   assert.deepEqual(list.pages.map(entry => effectivePage(list, entry).scan), ["shown", "holder_link", "holder_link"]);
