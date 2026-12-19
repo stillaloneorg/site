@@ -155,7 +155,7 @@ Home on production's preview host, Lighthouse 13.7 mobile, 19/12, before `home/v
 
 | File under `public/assets/` | Raw | gzip -9 |
 | --- | ---: | ---: |
-| `home/v6/home.css` (`content-visibility: auto` on every drawing box below the first screen; `v5` stays for cached pages) | 32,535 B | 7,306 B |
+| `home/v6/home.css` (`content-visibility: auto` on the drawing boxes listed in the rule (`.ap-map`, `.card-pic svg`, `.cat-stack`, `.sh-pic`, `.ba-sci`, `.door-pic`); `v5` stays for cached pages) | 32,535 B | 7,306 B |
 | `home/v5/pictures.svg` | 71,655 B | 11,939 B |
 | `home/v5/compare.js` | 211 B | 167 B |
 | `take-part/v2/take-part.css` | 23,658 B | 5,553 B |
