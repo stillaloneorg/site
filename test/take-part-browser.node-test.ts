@@ -6,7 +6,7 @@
 // laid out at desktop and phone widths. The 17 science drawings from the sprite draw as their inline originals did, in
 // both themes, at desktop and phone widths (Fred NB1a, decision 418).
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -51,13 +51,17 @@ class BodyAppender {
 // practice needs no data.
 let rows: (sql: string) => unknown[] = () => [];
 const statement = (sql: string): unknown => ({
-  bind: () => statement(sql), all: async () => ({ results: rows(sql), success: true, meta: {} }), first: async () => rows(sql)[0] ?? null,
+  bind: () => statement(sql), all: async () => ({ results: rows(sql), success: true, meta: {} }), first: async (column?: string) => {
+    const row = rows(sql)[0] as Record<string, unknown> | undefined;
+    return (column ? row?.[column] : row) ?? null;
+  },
   raw: async () => [], run: async () => ({ results: [], success: true, meta: { changes: 0 } }),
 });
 const emptyDb = { prepare: (sql: string) => statement(sql), batch: async (list: unknown[]) => list.map(() => ({ results: [], success: true, meta: {} })) };
 
 const ga = "G-PRACTICE00", clarity = "practice00";
 let server: Server, origin = "";
+let clearHomeKept: () => void;
 let scienceArt: Record<string, { viewBox: string; body: string }> = {}, scienceSprite = "";
 const served: string[] = [];
 const types: Record<string, string> = { ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webp": "image/webp" };
@@ -70,6 +74,7 @@ before(async () => {
   let app: { fetch: (request: Request, env: object, context: object) => Promise<Response> };
   try {
     app = (await vite.ssrLoadModule("/src/index.tsx")).default;
+    ({ clearHomeKept } = await vite.ssrLoadModule("/src/home/page.tsx"));
     ({ scienceArt } = await vite.ssrLoadModule("/src/home/coming-art.ts"));
     ({ scienceSprite } = await vite.ssrLoadModule("/src/home/coming.ts"));
   } finally { await vite.close(); }
@@ -77,6 +82,7 @@ before(async () => {
   server = createServer(async (request, response) => {
     served.push(request.method + " " + request.url);
     const path = new URL(request.url!, origin).pathname;
+    if (path === "/favicon.ico") { response.writeHead(204).end(); return; }
     if (path.startsWith("/assets/")) {
       const file = normalize(join(root, "public", path));
       if (!file.startsWith(join(root, "public", "assets")) || !existsSync(file)) { response.writeHead(404).end(); return; }
@@ -151,7 +157,7 @@ async function browser(width: number, scripts: boolean, cookies: { name: string;
     // Google's and Microsoft's own files never load in a test: only the site's origin answers.
     await devtools("Network.setBlockedURLs", { urls: ["https://*", "http://*.com/*", "http://*.ms/*"] });
     for (const cookie of cookies) await devtools("Network.setCookie", { ...cookie, url: origin + "/", path: "/", secure: true, sameSite: "Lax" });
-    await devtools("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+    await devtools("Emulation.setDeviceMetricsOverride", { width, height: width === 390 ? 844 : 900, deviceScaleFactor: 1, mobile: width < 600 });
     if (!scripts) await devtools("Emulation.setScriptExecutionDisabled", { value: true });
     const { errorText } = await devtools("Page.navigate", { url: origin + path });
     assert.equal(errorText, undefined);
@@ -357,7 +363,17 @@ function compare(a: ReturnType<typeof png>, b: ReturnType<typeof png>) {
   return { max, changed, over, pixels: a.width * a.height };
 }
 
-test("The 17 science drawings draw from the sprite as they did inline, in both themes, at 1440 and 390 px", async () => {
+const homeSprite = "/assets/home/v5/pictures.svg";
+const homeSvg = readFileSync(join(root, "public", homeSprite));
+
+test("The Home sprite matches the generator byte for byte", () => {
+  const generated = execFileSync(process.execPath, ["scripts/home-sprite.ts", "--stdout"], { cwd: root });
+  assert.deepEqual(generated, homeSvg);
+});
+
+test("The 17 science drawings match their originals and both sprites follow the theme at 1440 and 390 px", async () => {
+  const homeIds = [...homeSvg.toString().matchAll(/<symbol id="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(homeIds.length, 14);
   const ids = Object.keys(scienceArt);
   assert.equal(ids.length, 17);
   const inline = `<svg width="0" height="0" class="art-defs" aria-hidden="true" focusable="false"><defs>${ids.map(id =>
@@ -397,10 +413,10 @@ test("The 17 science drawings draw from the sprite as they did inline, in both t
         [["Catalogued", "10px", "10px", "matrix(0.997564, -0.0697565, 0.0697565, 0.997564, 0, 0)"]], `Catalogued at ${width} px`);
       assert.deepEqual(await labels("#science .fr-prep .prep-stamp", ["top", "right", "fontSize", "padding"]),
         [["In preparation", "8px", "8px", "9.5px", "5px 6px 4px"]], `In preparation at ${width} px`);
-      const capture = async () => {
+      const capture = async (selector = "#science .fr-pic svg.art", count = ids.length) => {
         const frames: Buffer[] = [];
-        for (let i = 0; i < ids.length; i++) {
-          const clip = await page.evaluate(`(() => { const svg = document.querySelectorAll("#science .fr-pic svg.art")[${i}];
+        for (let i = 0; i < count; i++) {
+          const clip = await page.evaluate(`(() => { const svg = document.querySelectorAll("${selector}")[${i}];
             svg.scrollIntoView({ block: "center", behavior: "instant" }); const r = svg.getBoundingClientRect();
             return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height, scale: 1 }; })()`);
           await new Promise(resolve => setTimeout(resolve, 60));
@@ -436,15 +452,63 @@ test("The 17 science drawings draw from the sprite as they did inline, in both t
             `${id} against ${other} at ${width} px, ${theme}: ${max} levels, ${over} of ${pixels} pixels over 6`);
         }
       }
-      drawn[theme] = sprite;
+      // Home normally shows only the open collections. Exercise every symbol on a fixed background so
+      // transparent tickets and the checks overlay cannot pass just because the page changes colour.
+      const pictures = homeIds.map(id => `<svg class="home-picture" style="display:block;width:50%;max-width:280px;aspect-ratio:4/3;background:Canvas;color-scheme:light"><use href="${homeSprite}#${id}"/></svg>`).join("");
+      await page.evaluate(`document.body.insertAdjacentHTML("beforeend", ${JSON.stringify(pictures)})`);
+      drawn[theme] = sprite.concat(await capture(".home-picture", homeIds.length));
     });
     // The tokens reach the sprite's shapes: each drawing changes with the theme.
-    for (const [i, id] of ids.entries()) {
+    for (const [i, id] of [...ids, ...homeIds].entries()) {
       const { changed } = compare(png(drawn.light[i].toString("base64")), png(drawn.dark[i].toString("base64")));
       const { width: w, height: h } = png(drawn.light[i].toString("base64"));
-      assert.ok(changed > w * h / 2, `${id} at ${width} px follows the theme (${changed} of ${w * h} pixels change)`);
+      const minimum = id === "checks" ? 0.02 : homeIds.includes(id) ? 0.2 : 0.5;
+      assert.ok(changed > w * h * minimum, `${id} at ${width} px follows the theme (${changed} of ${w * h} pixels change)`);
     }
   }
+});
+
+// Home uses the same real Worker, local assets and isolated Chrome as Take part.
+test("Home signed out keeps the queue in the first screen", async () => {
+  // Take part may still be keeping its empty ticket for this D1 binding.
+  clearHomeKept();
+  const document = "us-bluebook/file/d001";
+  rows = sql => {
+    if (sql.includes("FROM sessions s JOIN people p")) return [{ id: "reader", handle: "reader", last_seen: Date.now() / 1000, points: 34 }];
+    if (sql.includes("FROM agents a JOIN people")) return ["reading", "translation"].map(job_kind => ({ job_kind, job_target: document }));
+    if (sql.includes("WITH pending AS MATERIALIZED")) return [{ id: "us-bluebook", n: 14, own: 0 }];
+    if (sql.startsWith("SELECT u.collection, u.document")) return [{ collection: "us-bluebook", document }];
+    if (sql.startsWith("SELECT count(*) AS pages")) return [{ pages: 1 }];
+    if (sql.startsWith("SELECT data FROM projects")) return [{ data: '{"language":"en"}' }];
+    return [];
+  };
+  try {
+    for (const width of [1440, 390]) for (const signedIn of [false, true]) {
+      await browser(width, true, signedIn ? [{ name: "__Host-sa_session", value: "returning" }] : [], async page => {
+        const layout = await page.evaluate(`(() => {
+          const box = selector => {
+            const el = document.querySelector(selector);
+            if (!el) throw new Error("Missing " + selector);
+            const { top, bottom, height } = el.getBoundingClientRect();
+            return { selector, top, bottom, height, visible: el.checkVisibility({ visibilityProperty: true }) };
+          };
+          return { width: document.documentElement.scrollWidth, height: innerHeight,
+            boxes: ["h1", "${signedIn ? ".hero .status" : ".hero .connect"}", "#jobsH", "#docSlot", "#skySlot", "#docSlot .t-title", "#skySlot .t-time"].map(box) };
+        })()`);
+        assert.equal(layout.width, width);
+        for (const box of layout.boxes) assert.ok(box.visible && box.height > 0 && box.top >= 0 && box.bottom <= layout.height,
+          JSON.stringify({ width, signedIn, box }));
+        await page.devtools("Runtime.evaluate", { expression: 'document.querySelector("#skySlot").scrollIntoView({block:"nearest",inline:"end",behavior:"instant"})' });
+        assert.ok(await page.evaluate('document.querySelector("#skySlot").getBoundingClientRect().right <= innerWidth'));
+        assert.equal(await page.evaluate(`(() => {
+          const range = document.querySelector(".ba input");
+          range.value = "75";
+          range.dispatchEvent(new Event("input"));
+          return getComputedStyle(range.closest(".ba")).getPropertyValue("--pos").trim();
+        })()`), "75%");
+      }, "/");
+    }
+  } finally { rows = () => []; }
 });
 
 // Exercise the site's native disclosures on the same page, with and without the shell script.

@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
 import { shellUser, now, type AccountEnv } from "../accounts/session";
-import { familyNames, ownedAgents, ownerView, type OwnedAgent } from "../agents/owned";
+import { familyNames } from "../agents/owned";
 import { catalogue } from "../archive/catalogue";
 import { accessOpener, countryCount, rankedCatalogue, sizeWords } from "../archive/browse";
 import mappings from "../archive/projects.json";
@@ -22,8 +22,8 @@ import { Art, ArtDefs, ArtSymbols, collectionArt, PracticeCrop, ShelfIcon, type 
 import { figure, planned, scienceSprite } from "./coming";
 import { catalogueArt } from "./coming-art";
 import { readCollectionTotals } from "./counts";
-import { readTicket } from "./page";
-import { agentLine, documentName, isEnglish, isNew, languageName, n, readLines, readProjects, words, type Project } from "./shared";
+import { readTicket, readStatus, StatusLine, type Status } from "./page";
+import { agentLine, documentName, isEnglish, isNew, languageName, n, readProjects, words, type Project } from "./shared";
 
 const gap = "Not available right now";
 const families = ["claude", "gpt", "gemini", "grok", "muse", "other"] as const;
@@ -52,8 +52,6 @@ export function secondReadWords(barred: string[], rows: Row[] = benchmark.rows) 
 }
 
 type Counts = NonNullable<Awaited<ReturnType<typeof readCollectionTotals>>>[number]["data"];
-type Status = { owned: number | null; working: number | null; held: number | null; lines: number | null; collections: number | null };
-const readingKinds = new Set(["reading", "second_reading", "third_reading"]);
 const numbers = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const spelled = (count: number, word: string, first = false) => {
   const text = `${numbers[count] ?? n(count)} ${word}${count === 1 ? "" : "s"}`;
@@ -61,19 +59,6 @@ const spelled = (count: number, word: string, first = false) => {
 };
 const href = (id: string) => `/take-part?open=${encodeURIComponent(id)}#documents`;
 
-// Agents working: the person's agents with a live lease of any kind. Documents held: the distinct documents of live reading leases.
-async function readStatus(db: D1Database, person: string): Promise<Status> {
-  const [agents, lines] = await Promise.all([
-    ownedAgents(db, person).all<OwnedAgent>().then(({ results }) => ownerView(results)).catch(() => null),
-    readLines(db, person),
-  ]);
-  return {
-    owned: agents ? agents.counts.owned : null,
-    working: agents ? agents.counts.working : null,
-    held: agents ? new Set(agents.agents.filter(agent => agent.job_kind && readingKinds.has(agent.job_kind)).map(agent => agent.job_target)).size : null,
-    ...lines,
-  };
-}
 
 // The ten largest entries that neither are nor sit under a mapped registry collection; built once per isolate.
 let coming: { rows: ReturnType<typeof rankedCatalogue>; more: number } | undefined;
@@ -129,15 +114,6 @@ function PracticeLine({ number, name }: { number: 1 | 2 | 3; name: string }) {
       <p class="pl-yes"><b>Reading A.</b> {answer.yes} <span class="rule-ref mono">{answer.rule}</span></p>
       <p class="pl-no"><b>Not B.</b> {answer.no} <span class="rule-ref mono">{answer.rule}</span></p></div>
   </fieldset>;
-}
-
-function StatusLine({ status }: { status: Status }) {
-  const part = (value: number | null, child: (value: number) => unknown) => value === null ? <span class="na">{gap}</span> : child(value);
-  return <p class="status mono" data-private><GreenFireball />
-    {part(status.working, value => <span><b>{n(value)}</b> agent{value === 1 ? "" : "s"} working</span>)}<i>·</i>
-    {part(status.held, value => <span><b>{n(value)}</b> document{value === 1 ? "" : "s"} held</span>)}<i>·</i>
-    {part(status.lines, value => <a class="st-lines" href="/review"><b>{n(value)}</b> line{value === 1 ? "" : "s"} for you</a>)}<i>·</i>
-    <a class="link-arrow" href="/dashboard">Dashboard</a></p>;
 }
 
 function SettleDoor({ status, queues }: { status: Status | null; queues: [string, string, number | null][] }) {

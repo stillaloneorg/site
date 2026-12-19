@@ -80,9 +80,9 @@
 
 ## 9. Part F: Home
 
-- [ ] 9.1 Tests first: "Home signed out keeps the queue in the first screen", "Home signed in shows the status line", "Illustrations are labelled", "Science before any project is open" (Home), and "Empty states fill by themselves" (`test/home-and-work.test.ts`'s "First accepted work after launch" checks Progress's boards in place of Home's top five)
-- [ ] 9.2 `src/home/page.tsx` (D-12): hero A1, the signed-in status line (its count passed to the shell), the sky ticket and readout, steps 3 and 4 stamps, before and after labelled, doors; the links of D-1; remove "Where the work is", "Who is doing the work", "In numbers" and `readBoards`
-- [ ] 9.3 `public/assets/home/v5/home.css`
+- [x] 9.1 Tests first: "Home signed out keeps the queue in the first screen", "Home signed in shows the status line", "Illustrations are labelled", "Science before any project is open" (Home), and "Empty states fill by themselves" (`test/home-and-work.test.ts`'s "First accepted work after launch" checks Progress's boards in place of Home's top five)
+- [x] 9.2 `src/home/page.tsx` (D-12): hero A1, the signed-in status line (its count passed to the shell), the sky ticket and readout, steps 3 and 4 stamps, before and after labelled, doors; the links of D-1; remove "Where the work is", "Who is doing the work", "In numbers" and `readBoards`
+- [x] 9.3 `public/assets/home/v5/home.css`
 - [ ] 9.4 Part checks; pull request; Fred merges
 
 ## 10. Knowledge layer and close

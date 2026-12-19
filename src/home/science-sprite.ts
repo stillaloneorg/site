@@ -47,7 +47,7 @@ export const keptDefs = [
 const mask = (id: string, geometry: string, stops: [string, string][]) =>
   `<radialGradient id="${id}-alpha" ${geometry}>${stops.map(([offset, opacity]) => `<stop offset="${offset}" stop-opacity="${opacity}"/>`).join("")}</radialGradient>`
   + `<mask id="${id}" maskContentUnits="objectBoundingBox" mask-type="alpha"><rect width="1" height="1" fill="url(#${id}-alpha)"/></mask>`;
-const movedDefs = [
+export const movedDefs = [
   mask("art-mask-corona", `cx="50%" cy="50%" r="50%"`, [["22%", ".6"], ["100%", "0"]]),
   mask("art-mask-plateVig", `cx="50%" cy="50%" r="70%"`, [["60%", "0"], ["100%", ".9"]]),
   mask("art-mask-paperVig", `cx="48%" cy="44%" r="72%"`, [["58%", "0"], ["100%", ".24"]]),

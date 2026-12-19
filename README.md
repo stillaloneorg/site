@@ -239,7 +239,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Static asset headers | `public/_headers` |
 | Site icon and `/favicon.ico` | `public/assets/v1/icon.svg`, the `/favicon.ico` route in `src/index.tsx` |
 | Shell, components and gallery | `src/design/` |
-| Header and footer, account menu, points and lines | `src/design/shell.tsx`, `shellUser` in `src/accounts/session.ts`, `readLines` in `src/home/shared.ts` (Home and Take part only) |
+| Header and footer, account menu, points and lines | `src/design/shell.tsx`, `shellUser` in `src/accounts/session.ts`, `readStatus` in `src/home/page.tsx` (Home and Take part only) |
 | Gallery screenshots | `scripts/gallery-screenshots.sh` |
 | Design tests | `test/design.test.ts` |
 | Benchmark page, charts and SVG downloads | `src/benchmark/page.tsx`, `src/benchmark/charts.tsx`, the `// row 26` block of `src/index.tsx` |
