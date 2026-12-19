@@ -1,9 +1,16 @@
+import { copyFilters } from "../discovery/membership";
 import { readDescription, type DescriptionRow } from "./descriptions";
 import { parseEnglish, parseOriginal } from "./text";
 
 export type CopyRow = DescriptionRow & { document: string; collection: string; country: string; language: string;
+  revision: number; event_date: string | null; card: string | null;
   english: number; commit: string; finished_at: number; excerpt: string | null; contributors: number | null;
 };
+// Only the visible cards need a page count and the first public thumbnail.
+// Count all pages before choosing the first shown one. Never return a restricted page's id or digest.
+export const cardInfo = `(SELECT json_array(count(*) OVER (), CASE WHEN scan_use = 'shown' THEN id END,
+    CASE WHEN scan_use = 'shown' THEN scan_small_sha256 END)
+  FROM units WHERE document = c.document ORDER BY scan_use = 'shown' DESC, holder_page, id LIMIT 1)`;
 export type Hit = { rowid: number; document: string; line: string; lang: string; s: string };
 
 export function searchWords(words: string): string {
@@ -15,24 +22,15 @@ export function searchWords(words: string): string {
 // with a filter that matches nothing reads about 60,000 rows at 128,733 pages, not millions (docs/archive-pages-cost.md).
 export const searchWindow = 20_000;
 
-export async function searchArchive(db: D1Database, url: URL) {
+export async function searchArchive(db: D1Database, url: URL, namedCase?: string) {
   const expression = searchWords(url.searchParams.get("q") ?? "");
+  const requested = Number(url.searchParams.get("page") ?? 1);
+  const page = Number.isSafeInteger(requested) && requested > 0 ? requested : 1;
   let hits: Hit[] = [], failed = false, full = false;
+  let documents: string[] = [], shown: string[] = [];
   const metadata = new Map<string, CopyRow>();
   if (expression) {
-    const filters: string[] = [], bindings: (string | number)[] = [expression];
-    const next = () => "?" + (bindings.length + 1);
-    for (const field of ["country", "collection", "language"] as const) {
-      const value = url.searchParams.get(field);
-      if (value) { filters.push(`c.${field} = ${next()}`); bindings.push(value); }
-    }
-    if (url.searchParams.get("english") === "1") filters.push("c.english = 1");
-    for (const [parameter, comparison] of [["from", ">="], ["to", "<="]] as const) {
-      const year = url.searchParams.get(parameter);
-      if (year && /^\d{4}$/.test(year)) {
-        filters.push(`substr(c.date, 1, 4) ${comparison} ${next()}`); bindings.push(year);
-      }
-    }
+    const { where, bindings } = copyFilters(url.searchParams, namedCase);
     try {
       const result = await db.prepare(`SELECT p.rowid, p.document, p.line, p.lang,
         snippet(passages, 0, char(57344), char(57345), '…', 12) AS s
@@ -41,24 +39,24 @@ export async function searchArchive(db: D1Database, url: URL) {
           ORDER BY rowid DESC LIMIT ${searchWindow})), 0)
         AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = p.document AND h.text_use = 'held')
         AND EXISTS (SELECT 1 FROM projects p WHERE p.id = c.collection AND p.kind = 'collection' AND p.state IN ('open', 'paused'))
-        ${filters.length ? "AND " + filters.join(" AND ") : ""} ORDER BY p.rowid DESC LIMIT 2000`)
-        .bind(...bindings).all<Hit>();
+        ${where} ORDER BY p.rowid DESC LIMIT 2000`)
+        .bind(expression, ...bindings).all<Hit>();
       hits = result.results;
       // Under 2,000 hits the filters may have left out older matches, so say when the window was full.
       if (hits.length < 2000) full = (await db.prepare(`SELECT count(*) AS n FROM (SELECT rowid FROM passages
         WHERE passages MATCH ?1 ORDER BY rowid DESC LIMIT ${searchWindow})`).bind(expression).first<number>("n")) === searchWindow;
       if (hits.length) {
-        const rows = await db.prepare(`SELECT * FROM copies WHERE revision = 1 AND state = 'ready'
-          AND document IN (SELECT value FROM json_each(?))`)
-          .bind(JSON.stringify([...new Set(hits.map(hit => hit.document))])).all<CopyRow>();
+        documents = [...new Set(hits.map(hit => hit.document))];
+        shown = documents.slice((page - 1) * 10, page * 10);
+        const rows = await db.prepare(`SELECT c.*,
+          CASE WHEN c.document IN (SELECT value FROM json_each(?1)) THEN ${cardInfo} END AS card
+          FROM copies c WHERE revision = 1 AND state = 'ready'
+          AND document IN (SELECT value FROM json_each(?2))`)
+          .bind(JSON.stringify(shown), JSON.stringify(documents)).all<CopyRow>();
         for (const row of rows.results) metadata.set(row.document, row);
       }
-    } catch { hits = []; failed = true; full = false; }
+    } catch { hits = []; documents = []; shown = []; failed = true; full = false; }
   }
-  const documents = [...new Set(hits.map(hit => hit.document))];
-  const requested = Number(url.searchParams.get("page") ?? 1);
-  const page = Number.isSafeInteger(requested) && requested > 0 ? requested : 1;
-  const shown = documents.slice((page - 1) * 10, page * 10);
   const facets = { country: new Map<string, number>(), collection: new Map<string, number>(), language: new Map<string, number>(), year: new Map<string, number>() };
   for (const document of documents) {
     const row = metadata.get(document);
