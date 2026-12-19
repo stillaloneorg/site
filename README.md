@@ -255,7 +255,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Benchmark lab logo symbols | `src/benchmark/labs.tsx` |
 | Benchmark data (UAP-Bench v2 scoreboard and API cost, aggregates only, one refresh per commit) | `src/benchmark/data.json` |
 | Benchmark import | `node scripts/import-benchmark.ts <scoreboard.json> <api-cost.json>` (`scripts/import-benchmark.ts`) |
-| Benchmark page stylesheet and highlighting script | `public/assets/benchmark/v1/benchmark.css`, `public/assets/benchmark/v1/benchmark.js` (`public/assets/v1/benchmark.css` stays for cached pages) |
+| Benchmark page stylesheet and highlighting script | `public/assets/benchmark/v2/benchmark.css`, `public/assets/benchmark/v1/benchmark.js` (`public/assets/benchmark/v1/benchmark.css` and `public/assets/v1/benchmark.css` stay for cached pages) |
 | Benchmark tests | `test/benchmark.test.ts`, `test/benchmark-import.node-test.ts`, `test/benchmark-script.node-test.ts` |
 | Progress (`/progress`), totals, boards, Benchmark and points | `src/progress/page.tsx`, `src/index.tsx` |
 | Progress wall and rivers, sky and activity | `src/progress/record.tsx`, `src/progress/charts.tsx` |
@@ -276,9 +276,9 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Contest tests and fixtures | `test/contests.test.ts`, `test/contests-page.test.ts`, `test/fixtures/contests/` |
 | Contest cost | `docs/contest-rounds-cost.md` |
 | Archive routes (Browse and search, collection, file, Document, line address, scans) | the `// row 16` block of `src/index.tsx` |
-| Archive atlas, filters and results | `src/archive/browse.tsx`, word search in `src/archive/search.ts`, shared sighting keys and filters in `src/discovery/membership.ts` |
+| Archive atlas, filters and results (`catalogue_page` for groups of 20 holdings, `page` for documents) | `src/archive/browse.tsx`, word search in `src/archive/search.ts`, shared sighting keys and filters in `src/discovery/membership.ts` |
 | Archive country and collection drawings (`src/archive/art.ts` and `src/home/art.tsx`) | `public/assets/archive/art/v1/tiles.svg`, built by `src/home/cover-sprite.ts` with `node scripts/cover-sprite.ts --archive` |
-| Collection page, file page and line address | `src/archive/collection.tsx` |
+| Collection page, file page (50 documents per page) and line address | `src/archive/collection.tsx` |
 | Document page, its reader, scan pane, Source and Proof | `src/archive/document.tsx`; "How this text was made" in `src/archive/record.tsx` |
 | Document states (D-5 order) and their words | `src/archive/state.ts` (`documentState`, `fileDocuments`, `documentWords`) |
 | Document descriptions on the Archive pages (the copy's columns, the summary and its line) | `src/archive/descriptions.ts` (`descriptionColumns`, `readDescription`) |
@@ -341,7 +341,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Document cutting schema | `migrations/0006_document_cutting.sql` |
 | Page kinds schema and the one-off load for pages already cut | `migrations/0025_page_kinds.sql`, `scripts/load-kinds.ts` (`node --test scripts/load-kinds-test.ts`) |
 | Document cutting cost | `docs/document-cutting-cost.md` |
-| Reading comparison rules: `layout-5` for new comparisons, `layout-4`, `layout-3` and `layout-2` kept by pages compared under them | `src/desk/layout-5.ts`, `src/desk/layout-4.ts`, `src/desk/layout-3.ts` and `src/desk/compare.ts` (`layout-2`), each byte for byte as the archives pin it, chosen by the page's E4 rule in `src/desk/rules.ts` |
+| Reading comparison rules: `layout-5` for new comparisons, `layout-6` current only after Fred's decision, and `layout-4`, `layout-3` and `layout-2` kept by pages compared under them | `src/desk/layout-6.ts`, `src/desk/layout-5.ts`, `src/desk/layout-4.ts`, `src/desk/layout-3.ts` and `src/desk/compare.ts` (`layout-2`), each byte for byte as the archives pin it, chosen by the page's E4 rule in `src/desk/rules.ts` |
 | Pinned pair table and benchmark fixture | `src/desk/pairs.ts`, `test/fixtures/pairs.json` |
 | Reading pipeline schema | `migrations/0007_reading_pipeline.sql` |
 | Reading pipeline cost and wait query | `docs/reading-pipeline-cost.md` |
@@ -391,7 +391,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Checking engine tests and fixtures | `test/checking-engine.test.ts`, `test/science-review.test.ts`, `test/science-project.test.ts`, `test/science-publication.test.ts`, `test/science-fixtures.ts` |
 | Checking engine cost | `docs/checking-engine-cost.md` |
 | Contribution rules and decision history | `CONTRIBUTING.md`, `docs/decisions.md` |
-| Removal rule page, scan report dialog and their assets | `src/removals/`, `public/assets/removals/v2/removals.css`, `public/assets/removals/v1/report.js` |
+| Removal rule page, scan report dialog and their assets | `src/removals/`, `public/assets/removals/v3/removals.css` for the rule page, `public/assets/removals/v2/removals.css` for Review, `public/assets/removals/v1/report.js` (`v1/removals.css` stays for cached pages) |
 | Withdrawal command, its tests and the runbook | `scripts/withdraw.ts`, `scripts/withdraw-test.ts`, `docs/withdrawals.md` |
 | Withdrawal, deletion and export schema | `migrations/0019_removals_and_reports.sql` |
 | Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |

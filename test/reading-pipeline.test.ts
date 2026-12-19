@@ -6,11 +6,13 @@ import * as layout2 from "../src/desk/compare";
 import * as layout3 from "../src/desk/layout-3";
 import * as layout4 from "../src/desk/layout-4";
 import * as layout5 from "../src/desk/layout-5";
+import * as layout6 from "../src/desk/layout-6";
 import { current, ruleNamed, settledText } from "../src/desk/rules";
 import { queueChoiceSql, secondChoiceSql, secondFallbackSql, secondTaken } from "../src/desk/leases";
 import { digest, family, key, pairs, partners, projectWinners } from "../src/desk/pairs";
 import { readingStatements, recordReading } from "../src/desk/reading";
 import { write } from "../src/desk/write";
+import { thirdOutcome } from "../src/desk/third";
 import { publishTotals, readTotals } from "../src/desk/totals";
 import worker, { app } from "../src/index";
 import { fooFighter, db, decide, fileRow, first, firstReader, page, crashTestDummy, rows, second, secondReader, waiting, thirdChecked } from "./desk-fixtures";
@@ -1689,5 +1691,127 @@ describe("layout-5", () => {
     expect(settledText(a, b, "layout-4", closed).text).toBe(b);
     expect(() => settledText(a, b, "layout-5", closed)).toThrow("decision matches no open item");
     expect(settledText(a, b, "layout-5", []).text).toBe(b);
+  });
+});
+
+describe("layout-6", () => {
+  const same = (a: string, b: string) => expect(layout6.compare(a, b), JSON.stringify([a, b])).toEqual(layout5.compare(a, b));
+  const settle = (rule: typeof layout5 | typeof layout6, a: string, b: string) => rule.settledText(a, b, rule.rule, []).text;
+  // The settled text with every open line left as A.
+  const provisional = (a: string, b: string) => layout6.agreedText(a, b, layout6.compare(a, b).fromB.map(span => ({ span, side: "B" as const })));
+
+  it("A lone dash one reading has where the other has nothing is kept in either order", () => {
+    for (const [without, dashed] of [["Navn:\nStilling:\nSyn:", "Navn:\n— Stilling:\nSyn:"], ["Navn:\nStilling: Syn:", "Navn:\n– Stilling: Syn:"],
+      ["Testigos\nSlut", "Testigos -----\nSlut"], ["A | | B", "A | - | B"], ["Navn:\nStilling:", "Navn: —\nStilling:"],
+      ["Navn:\nStilling:\nAdresse:\nSlut", "Navn:\n— Stilling:\n– Adresse:\nSlut"]]) {
+      expect(settle(layout5, without, dashed), "layout-5 drops it").toBe(without);
+      expect(settle(layout6, without, dashed)).toBe(dashed);
+      expect(settle(layout6, dashed, without)).toBe(dashed);
+      expect(layout6.compare(without, dashed).open).toEqual(layout5.compare(without, dashed).open);
+    }
+  });
+
+  it("A dash that would add, remove or join a line settles as under layout-5", () => {
+    for (const [a, b] of [["Navn:\nStilling:", "Navn: — Stilling:"], ["Del\nSlut", "Del\n-\nSlut"], ["Navn:", "Navn:\n—"]]) {
+      same(a, b);
+      same(b, a);
+    }
+    expect(settle(layout6, "Navn:\nStilling:", "Navn: — Stilling:")).toBe("Navn:\nStilling:");
+  });
+
+  it("A moved dash blocks insertion even when it is part of a word", () => {
+    const pages = [["— Stilling:\nNavn:\nAlder:", "Navn:\n— Alder:"], ["—Stilling:\nNavn:\nAlder:", "Stilling:\nNavn:\n— Alder:"],
+      ["— Stilling: lærer\nAlder:", "Stilling: Lærer\n— Alder:"], ["Felt A:\n—\nFelt B:\nSlut", "Felt A:\nFelt B:\n—\nSlut"],
+      ["Navn—Stilling:\nAdresse:\nAlder:", "Navn Stilling:\nAdresse:\n— Alder:"],
+      ["Navn-Stilling:\nAdresse:\nAlder:", "Navn Stilling:\nAdresse:\n- Alder:"],
+      ["Navn − Stilling:\nAdresse:\nAlder:", "Navn Stilling:\nAdresse:\n— Alder:"]];
+    for (const [a, b] of pages) {
+      same(a, b);
+      same(b, a);
+      for (const [x, y] of [[a, b], [b, a]]) expect(provisional(x, y).match(/[-‐‑‒–—―−]/g)?.length, JSON.stringify([x, y])).toBe(1);
+    }
+  });
+
+  it("A word of A with a dash that B does not match byte for byte holds the dash back", () => {
+    for (const [a, b] of [["Ref. INT-20209\nNavn:\nStilling:", "Ref. INT-2o2o9\nNavn:\n— Stilling:"],
+      ["[handwritten: 2135 -]\nNavn:\nStilling:", "[handwritten: 2135 - 2142]\nNavn:\n— Stilling:"],
+      ["Del — to\nNavn:\nStilling:", "Del - to\nNavn:\n— Stilling:"]]) same(a, b);
+    expect(provisional("Del — to\nNavn:\nStilling:", "Del — to\nNavn:\n– Stilling:")).toBe("Del — to\nNavn:\n– Stilling:");
+  });
+
+  it("A third reading maps to the same side as under layout-5", () => {
+    const pages = [["— Stilling:\nNavn:\nAlder:", "Navn:\n— Alder:"], ["Stilling: — lærer\nNavn:\nAlder:", "-\nNavn:\n— Alder:"]];
+    for (const [a, b] of pages) for (const [x, y] of [[a, b], [b, a]]) {
+      const lines = layout6.compare(x, y).open;
+      for (const c of [a, b]) {
+        expect(thirdOutcome(x, y, c, lines, layout6), JSON.stringify([x, y, c])).toEqual(thirdOutcome(x, y, c, lines, layout5));
+      }
+    }
+    for (const [a, b] of pages) expect(thirdOutcome(a, b, b, layout6.compare(a, b).open, layout6), JSON.stringify([a, b])).toEqual([null]);
+  });
+
+  function settleThird(rule: typeof layout5 | typeof layout6, a: string, b: string, c: string) {
+    const { open } = rule.compare(a, b);
+    expect(open).toHaveLength(1);
+    const [answer] = thirdOutcome(a, b, c, open, rule);
+    if (answer === null) {
+      expect(() => settledText(a, b, rule.rule, [])).toThrow("final decision missing");
+      return null;
+    }
+    const closed = [{ ...open[0], status: "decided" as const, answer, text: null }];
+    return { answer, text: settledText(a, b, rule.rule, closed).text };
+  }
+
+  it("The insertion introduces no additional duplication when a third reading settles a moved dash", () => {
+    const a = "— Stilling:\nNavn:\nAlder:", b = "By:\nNavn:\n— Alder:", plain = "By:\nNavn:\nAlder:";
+    for (const [x, y] of [[a, b], [b, a]]) {
+      same(x, y);
+      for (const c of [a, b, plain]) {
+        expect(settleThird(layout6, x, y, c)).toEqual(settleThird(layout5, x, y, c));
+      }
+    }
+    // Both outcomes already occur under layout-5, with no insertion.
+    expect(settleThird(layout5, a, b, plain)).toEqual({ answer: "b", text: plain });
+    expect(settleThird(layout5, b, a, a)).toEqual({ answer: "b", text: "— Stilling:\nNavn:\n— Alder:" });
+  });
+
+  it("An insertion beside an existing dash is refused in either order", () => {
+    for (const [a, b] of [["— Stilling:", "— — Stilling:"], ["—Stilling:", "– —Stilling:"],
+      ["Stilling:—", "Stilling:— -"], ["Felt −", "Felt − —"]]) {
+      for (const [x, y] of [[a, b], [b, a]]) {
+        same(x, y);
+        expect(settle(layout6, x, y)).toBe(x);
+      }
+    }
+  });
+
+  it("A third reading settles the name and keeps a separate field's lone dash in either order", () => {
+    const a = "— Navn: Ole\nBy:\nStilling:", b = "— Navn: Per\nBy:\n— Stilling:";
+    for (const [x, y] of [[a, b], [b, a]]) for (const c of [a, b]) {
+      const answer = c === x ? "a" : "b";
+      const text = c === a ? "— Navn: Ole\nBy:\n— Stilling:" : b;
+      expect(settleThird(layout5, x, y, c)).toEqual({ answer, text: x === a ? text.replace("— Stilling:", "Stilling:") : text });
+      expect(settleThird(layout6, x, y, c)).toEqual({ answer, text });
+    }
+  });
+
+  it("Words, digits, spacing, hyphens and other signs settle as under layout-5", () => {
+    for (const [a, b] of [["— Stilling:", "— Skilling:"], ["Stilling:", "— Skilling:"], ["kl. 19 51", "kl. 1951"], ["kl. 35 - 36", "kl. 35-36"],
+      ["kl. 35 - 36", "kl. 35 36"], ["et lys-\nglimt", "et lys glimt"], ["et lys-\nglimt", "et lysglimt"], ["Felt — ti", "Felt + ti"],
+      ["[handwritten: SV]", "[handwritten: - SV]"], ["Felt", "Felt •"], ["(Del", "( Del"], ["Del", "Del . . ."], ["Stilling", "— stilling."], ["et lys-\nglimt\nNavn:", "et lysglimt\n— Navn:"]]) {
+      same(a, b);
+      same(b, a);
+    }
+    const pages = comparisons.flatMap(c => c.pages);
+    expect(pages.length).toBeGreaterThan(10);
+    for (const { a, b } of pages) same(a, b);
+  });
+
+  it("New comparisons still use layout-5 and a page compared under layout-6 keeps it", () => {
+    expect([current.rule, ...["layout-6", "layout-5", "layout-4", "layout-3", "layout-2"].map(name => ruleNamed(name).rule)])
+      .toEqual(["layout-5", "layout-6", "layout-5", "layout-4", "layout-3", "layout-2"]);
+    const a = "Navn:\nStilling:", b = "Navn:\n— Stilling:";
+    expect(settledText(a, b, "layout-5", []).text).toBe(a);
+    expect(settledText(a, b, "layout-6", []).text).toBe(b);
   });
 });

@@ -10,7 +10,7 @@ import { app } from "../src/index";
 import { signedInPerson, testEnv } from "./helpers/sign-in";
 
 const encoder = new TextEncoder();
-const styles = import.meta.glob<string>(["../public/assets/*/tokens.css", "../public/assets/benchmark/v1/benchmark.css"], {
+const styles = import.meta.glob<string>(["../public/assets/*/tokens.css", "../public/assets/benchmark/v2/benchmark.css"], {
   query: "?raw", import: "default", eager: true,
 });
 const media = /@media\s*\(\s*max-width\s*:[^)]+\)\s*\{\s*:root\s*\{[^{}]*\}\s*\}/g;
@@ -208,7 +208,7 @@ it("Anonymous rendering needs no D1, loads one deferred script and is complete w
   expect((await elements(html, 'link[rel~="preload"][as="font"]')).length).toBeLessThanOrEqual(1);
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v6/tokens.css", "/assets/v7/site.css", "/assets/benchmark/v1/benchmark.css",
+    "/assets/v6/tokens.css", "/assets/v7/site.css", "/assets/benchmark/v2/benchmark.css",
   ]));
   for (const { attrs } of resources) {
     const urls = [attrs.src, attrs.href];
@@ -220,7 +220,7 @@ it("Anonymous rendering needs no D1, loads one deferred script and is complete w
     for (const url of urls) if (url !== undefined) expect(new URL(url, origin).origin, url).toBe(origin);
   }
   expect((await elements(html, "main > *"))[0]).toMatchObject({
-    tag: "link", attrs: { rel: "stylesheet", href: "/assets/benchmark/v1/benchmark.css" },
+    tag: "link", attrs: { rel: "stylesheet", href: "/assets/benchmark/v2/benchmark.css" },
   });
   expect(await titles(html)).toEqual(approved);
   expect(await elements(html, ".chart > svg")).toHaveLength(14);
@@ -309,7 +309,7 @@ const approved = [
 const titles = async (html: string) => (await elements(html, "figure.card h2")).map(el => el.text);
 const css = {
   get tokens() { return styles["../public/assets/v6/tokens.css"]; },
-  get chart() { return styles["../public/assets/benchmark/v1/benchmark.css"]; },
+  get chart() { return styles["../public/assets/benchmark/v2/benchmark.css"]; },
 };
 const compareContrast = (tokens: Record<string, string>, foreground: string, background: string) => {
   const a = luminance(channels(tokens[foreground])), b = luminance(channels(tokens[background]));

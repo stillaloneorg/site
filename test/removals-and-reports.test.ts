@@ -91,11 +91,11 @@ describe("row 27: removal rule and scan reports", () => {
     for (const sentence of sentences) expect(words).toContain(sentence);
     for (const heading of ["Removal requests", "What happens next", "Received", "Under review", "Granted", "Done"])
       expect(html).toMatch(new RegExp(`<h[1-3][^>]*>${heading}</h[1-3]>`));
-    expect(html).toContain('<h3>Write a removal request</h3>');
+    expect(html).toContain('<h2>Write a removal request</h2>');
     expect(html.match(/href="mailto:firstcontact@stillalone.org\?subject=Removal%20request"/g)).toHaveLength(2);
     expect(html).toContain('<a class="btn btn-primary" href="mailto:firstcontact@stillalone.org?subject=Removal%20request">Write a removal request</a>');
     expect(html).toContain('href="/terms">Terms and privacy</a>');
-    expect(html).toContain('href="/assets/removals/v2/removals.css"');
+    expect(html).toContain('href="/assets/removals/v3/removals.css"');
     expect(html).toContain('<script defer="" src="/assets/removals/v1/report.js"></script>');
     expect(html).not.toMatch(/aria-current="page"/);
     rows(html, "Removal request");
@@ -108,7 +108,8 @@ describe("row 27: removal rule and scan reports", () => {
     const html = await (await rule()).text();
     expect(html.match(/<html\b[^>]*>/)?.[0]).not.toMatch(/\bjs-copy\b/);
     const assets = import.meta.glob<string>("../public/assets/removals/v*/*", { query: "?raw", import: "default", eager: true });
-    const css = assets["../public/assets/removals/v2/removals.css"];
+    const css = assets["../public/assets/removals/v3/removals.css"];
+    expect(css).toContain(".rq-card h2{font-size:16px");
     expect(css).toMatch(/(?:^|\})\s*\.copy-ico\s*\{[^}]*\bdisplay\s*:\s*none\s*[;}]/);
     expect(css).toMatch(/\.js-copy\s+\.copy-ico\s*\{\s*display\s*:\s*grid\s*;?\s*\}/);
     expect(assets["../public/assets/removals/v1/report.js"]).toContain("document.documentElement.classList.add('js-copy')");

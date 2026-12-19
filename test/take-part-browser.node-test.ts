@@ -129,10 +129,18 @@ async function browser(width: number, scripts: boolean, cookies: { name: string;
   const events: Message[] = [];
   const pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>();
   let id = 0, buffer = "";
-  const done = new Promise<void>(resolve => child.once("close", (code, signal) => {
-    for (const waiter of pending.values()) waiter.reject(new Error(`Chrome exited (${code ?? signal}) ${error.trim()}`));
-    resolve();
-  }));
+  // A renderer can inherit the pipes and keep "close" from firing after Chrome exits.
+  let exited: Error | undefined;
+  const done = new Promise<void>(resolve => {
+    const finish = (reason: Error) => {
+      exited = reason;
+      for (const waiter of pending.values()) waiter.reject(reason);
+      for (const pipe of child.stdio) pipe?.destroy();
+      resolve();
+    };
+    child.once("exit", (code, signal) => finish(new Error(`Chrome exited (${code ?? signal}) ${error.trim()}`)));
+    child.once("error", finish);
+  });
   const timeout = setTimeout(() => child.kill("SIGKILL"), 30_000);
   (child.stdio[4] as Readable).setEncoding("utf8").on("data", chunk => {
     buffer += chunk;
@@ -149,6 +157,7 @@ async function browser(width: number, scripts: boolean, cookies: { name: string;
     }
   });
   const send = (method: string, params?: object, sessionId?: string) => new Promise<any>((resolve, reject) => {
+    if (exited) return reject(exited);
     const request = ++id;
     pending.set(request, { resolve, reject });
     (child.stdio[3] as Writable).write(JSON.stringify({ id: request, method, params, sessionId }) + "\0", () => {});
@@ -158,7 +167,7 @@ async function browser(width: number, scripts: boolean, cookies: { name: string;
     const { sessionId } = await send("Target.attachToTarget", { targetId: targetInfos.find((t: { type: string }) => t.type === "page").targetId, flatten: true });
     const devtools = (method: string, params?: object) => send(method, params, sessionId);
     const evaluate = async (expression: string) => {
-      const { result, exceptionDetails } = await devtools("Runtime.evaluate", { expression, returnByValue: true });
+      const { result, exceptionDetails } = await devtools("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
       assert.ok(!exceptionDetails, result.description);
       return result.value;
     };
@@ -178,9 +187,12 @@ async function browser(width: number, scripts: boolean, cookies: { name: string;
     await run({ evaluate, devtools, events });
     assert.deepEqual(events.filter(event => event.method === "Runtime.exceptionThrown"), []);
   } finally {
-    clearTimeout(timeout);
-    child.kill("SIGKILL");
+    const shutdown = setTimeout(() => child.kill("SIGKILL"), 2_000);
+    // Chrome may exit before acknowledging Browser.close.
+    void send("Browser.close").catch(() => {});
     await done;
+    clearTimeout(shutdown);
+    clearTimeout(timeout);
   }
 }
 
@@ -525,31 +537,45 @@ test("Archive tiles match their inline originals in both themes", async () => {
 });
 
 // Home uses the same real Worker, local assets and isolated Chrome as Take part.
-// content-visibility changes when a box is drawn, never what is drawn. What it can break is a box's size,
-// so every drawing box keeps its place and size, and the page its height, under v6 as under v5, before and after each box is drawn.
-test("Home keeps every drawing box and the page height of v5 in both themes at 1440 and 390 px", async () => {
+// A content-sized box can collapse again when scrolled out of view. Draw all six groups at once.
+test("Home keeps the drawing boxes and page height of v5 in both themes at 1440, 1024 and 390 px", async () => {
   clearHomeKept();
   rows = sql => sql.includes("FROM projects p WHERE p.kind = 'collection'")
     ? ["us-bluebook", "us-fbi-vault", "us-rg615", "us-pursue", "es-defensa"].map(id => ({ id, data: "{}", opened: null }))
     : [];
   try {
-    for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
+    for (const width of [1440, 1024, 390]) for (const theme of ["light", "dark"]) {
       await browser(width, false, [{ name: "theme", value: theme }], async page => {
         assert.equal(await page.evaluate("document.documentElement.dataset.theme"), theme);
-        const boxes = "#skySlot .t-pic,.ap-map,.card-pic,.cat-stack,.sh-pic,.ba-sci,.door-pic";
-        assert.equal(await page.evaluate(`document.querySelectorAll("${boxes}").length`), 29);
-        const layout = `JSON.stringify([document.body.scrollHeight, ...[...document.querySelectorAll("${boxes}")].map(box => { const r = box.getBoundingClientRect(); return [r.x, r.y + scrollY, r.width, r.height].map(Math.round); })])`;
+        const targets = ".ap-map,.card-pic svg,.cat-stack,.sh-pic,.ba-sci,.door-pic";
+        // Keep the sky ticket and card frames in the comparison as well as the SVGs inside the cards.
+        const boxes = `#skySlot .t-pic,.card-pic,${targets}`;
+        const counts = await page.evaluate(`"${boxes}".split(",").map(selector => document.querySelectorAll(selector).length)`);
+        assert.deepEqual(counts, [1, 5, 1, 5, 1, 17, 1, 3], boxes);
+        const layout = `[document.body.scrollHeight, ...[...document.querySelectorAll("${boxes}")].map(box => {
+          const r = box.getBoundingClientRect();
+          return [r.x, r.y + scrollY, r.width, r.height].map(Math.round);
+        })]`;
         const current = await page.evaluate(layout);
-        for (let i = 0; i < 29; i++) {
-          await page.evaluate(`document.querySelectorAll("${boxes}")[${i}].scrollIntoView(); true`);
-          await new Promise(resolve => setTimeout(resolve, 30));
-        }
-        // Scrolling a box into view also scrolls the shelves sideways; put them back so only a real move counts.
-        await page.evaluate("for (const el of document.querySelectorAll('*')) if (el.scrollLeft) el.scrollLeft = 0; scrollTo(0, 0); true");
-        assert.equal(await page.evaluate(layout), current, `v6 boxes move once drawn at ${width} px, ${theme}`);
-        await page.evaluate(`document.querySelector('link[href="/assets/home/v6/home.css"]').href = "/assets/home/v5/home.css"; true`);
-        await new Promise(resolve => setTimeout(resolve, 500));
-        assert.equal(await page.evaluate(layout), current, `v6 boxes differ from v5 at ${width} px, ${theme}`);
+        const drawn = await page.evaluate(`(() => {
+          const style = document.createElement("style");
+          style.textContent = "${targets}{content-visibility:visible !important}";
+          document.head.append(style);
+          const boxes = ${layout};
+          style.remove();
+          return boxes;
+        })()`);
+        assert.deepEqual(drawn, current, `v6 boxes move once drawn at ${width} px, ${theme}`);
+        // The page loaded without scripts. Allow the link callbacks and their timeout to run.
+        await page.devtools("Emulation.setScriptExecutionDisabled", { value: false });
+        await page.evaluate(`new Promise((resolve, reject) => {
+          const link = document.querySelector('link[href="/assets/home/v6/home.css"]');
+          const timeout = setTimeout(() => reject(new Error("Timed out loading Home v5")), 5000);
+          link.onload = () => { clearTimeout(timeout); resolve(true); };
+          link.onerror = () => { clearTimeout(timeout); reject(new Error("Failed to load Home v5")); };
+          link.href = "/assets/home/v5/home.css";
+        })`);
+        assert.deepEqual(await page.evaluate(layout), current, `v6 boxes differ from v5 at ${width} px, ${theme}`);
       }, "/");
     }
   } finally { rows = () => []; }

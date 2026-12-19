@@ -8,7 +8,7 @@ const example = <span class="mono">br-an/ARX.0.0.184 · d003 · p007</span>;
 
 export function removalRequests(c: Context<AccountEnv>) {
   return staticPage(c, { title: "Removal requests" }, <>
-    <link rel="stylesheet" href="/assets/removals/v2/removals.css" />
+    <link rel="stylesheet" href="/assets/removals/v3/removals.css" />
     <script defer src="/assets/removals/v1/report.js" />
     <div class="wrap rq">
       <h1>Removal requests</h1>
@@ -21,7 +21,7 @@ export function removalRequests(c: Context<AccountEnv>) {
           <p class="rq-terms"><a class="link-arrow" href="/terms">Terms and privacy</a></p>
         </div>
         <section class="obj rq-card">
-          <h3>Write a removal request</h3>
+          <h2>Write a removal request</h2>
           <p>Email <a href={mailto}>firstcontact@stillalone.org</a> with the subject ‘Removal request’.</p>
           <a class="btn btn-primary" href={mailto}>Write a removal request</a>
           <CopyRows subject="Removal request" />

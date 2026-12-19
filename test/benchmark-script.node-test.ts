@@ -115,6 +115,31 @@ async function browser(width: number, scripts: boolean, run: (page: {
   }
 }
 
+test("Every chart keeps its place and size as it draws", async () => {
+  for (const width of [1440, 390]) await browser(width, true, async ({ evaluate, devtools }) => {
+    const charts = `document.querySelectorAll('.chart > ${width === 1440 ? ".wide" : ".narrow"}')`;
+    const layout = () => evaluate(`({
+      height: document.documentElement.scrollHeight,
+      boxes: Array.from(${charts}, svg => {
+        const box = svg.getBoundingClientRect();
+        return [box.left, box.top + scrollY, box.width, box.height];
+      })
+    })`);
+    const drawn = (i: number) => evaluate(`${charts}[${i}].querySelector('text').checkVisibility({contentVisibilityAuto:true})`);
+    const before = await layout();
+    assert.equal(before.boxes.length, 7);
+    assert.equal(await drawn(6), false, "the last chart starts off screen and skipped");
+    for (let i = 0; i < before.boxes.length; i++) {
+      await evaluate(`${charts}[${i}].scrollIntoView({block:'center', behavior:'instant'})`);
+      await devtools("Runtime.evaluate", {
+        expression: "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))", awaitPromise: true,
+      });
+      assert.equal(await drawn(i), true, `chart ${i} at ${width}px`);
+      assert.deepEqual(await layout(), before, `chart ${i} at ${width}px`);
+    }
+  });
+});
+
 test("Hover, pin and Escape in headless Chrome", async () => {
   for (const width of [1440, 390]) await browser(width, true, async ({ evaluate, key, devtools, events }) => {
     const svg = width === 1440 ? ".wide" : ".narrow", cost = "#cost " + svg;

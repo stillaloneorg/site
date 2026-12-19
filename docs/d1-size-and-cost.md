@@ -220,3 +220,26 @@ It fits on one line for `npx wrangler d1 execute stillalone-<environment> --env 
 ### Rebuild
 
 The rebuild is the migration's last two statements: `DELETE FROM document_totals;` and the `INSERT OR REPLACE … SELECT` fill under it. **The delete first empties the table. Once the readers have shipped, the two must run as one atomic batch, never statement by statement**: between them the minute totals and the collection figures can publish zeros for every page count, and writes between them can leave a wrong row the fill never overwrites, such as a held page cut into another document (`design.md` D6). D1 runs a batch as one transaction, and `wrangler d1 migrations apply` sends a migration file as one batch. Whether `wrangler d1 execute --remote --file` does the same was not tried [unverified]; if it is used, compare again right after. Then run both directions of the comparison.
+
+## Archive, registry and stamp reads
+
+Local D1, 2026-12-19 [measured]. The same statements ran after migrations `0001`–`0027` and again after `0028_growth_indexes.sql`, without `ANALYZE`. All results matched. The table shows the relevant part of `EXPLAIN QUERY PLAN` and the whole statement's `meta.rows_read`.
+
+The six open collections held 11,855 files with one page each. In id order they had 39, 100, 10,716 (Blue Book), 200, 300 and 500 files. The seed spread 100,000 registry and 50,000 finished events evenly over 1,000 days. Every tenth registry event was refused for `not_approver`, leaving 141 refusals in the inclusive 14-day window. All 225 publications in the stamp window (older than 60 hours, at most seven days old) had one matching path, so the check ran to completion.
+
+| Query | Plan through 0027 [measured] | Plan with 0028 [measured] | Before [measured] | After [measured] |
+| --- | --- | --- | ---: | ---: |
+| Browse, six opening dates | `SEARCH files` per project, no index | `SEARCH files USING COVERING INDEX files_opened (collection=?)` | 71,136 | 12 |
+| Blue Book, exact file count | `SCAN files` | `SEARCH files USING COVERING INDEX files_opened (collection=?)` | 11,855 | 10,717 |
+| Blue Book, first eight ascending | `SCAN files USING INDEX sqlite_autoindex_files_1` | `SEARCH files USING INDEX files_collection_id (collection=?)` | 210 | 71 |
+| Blue Book, first eight descending | Same id scan, reversed | Same collection search, reversed | 1,071 | 71 |
+| Blue Book, ascending, offset 8,000 | Same id scan | Same collection search | 8,210 | 8,071 |
+| Registry refusal recheck | `SEARCH e USING INDEX events_kind_id (kind=? AND id<?)` | `SEARCH e USING INDEX events_registry_refused_at (action=? AND at>?)` | 100,283 | 423 |
+| Stamp overdue | `SEARCH e USING INDEX events_kind_id (kind=?)` | `SEARCH e USING INDEX events_finished_at (kind=? AND at>? AND at<?)` | 50,451 | 676 |
+| Five newest Blue Book copies | `SCAN c USING INDEX copies_ready` | Unchanged | 1,005 | 1,005 |
+| Stamp keys | `SEARCH events USING COVERING INDEX sqlite_autoindex_events_1 (kind=?)` | Unchanged | 2,000 | 2,000 |
+| Proof overdue | `SEARCH w USING INDEX events_kind_id (kind=?)` | Unchanged | 2,997 | 2,997 |
+
+The last three reads use separate data. The newest 1,000 of 50,000 ready copies belonged to another collection, and each of 1,000 nights had a written and a confirmed event.
+
+The count still visits every file in the collection and pagination still walks the offset. Partial indexes on `at` alone left both event queries on `events_kind_id` [measured]. Keeping the equality column first let D1 choose the time ranges with the original SQL.

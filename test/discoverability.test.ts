@@ -52,7 +52,7 @@ describe("Site discoverability", () => {
   it("Production headers follow the indexing table and query rules", async () => {
     const env = { ...testEnv(), ENVIRONMENT: "production" as const };
     for (const path of ["/dashboard", "/l/abc", "/pair/approve", "/desk/jobs", "/agents/x", "/disputes/r1", "/status",
-      "/take-part?open=x", "/archive?q=x"]) {
+      "/take-part?open=x", "/archive?q=x", "/archive?catalogue_page=2", "/archive?country=us&catalogue_page=2"]) {
       const response = await app.request("https://stillalone.org" + path, undefined, env);
       expect(response.headers.get("X-Robots-Tag"), path).toBe("noindex");
     }
@@ -1261,6 +1261,63 @@ describe("Archive page structured data", () => {
     })) });
     await checkCrumbs(html, block, "https://another.test");
     expect(block).not.toHaveProperty("about");
+  });
+
+  it("A 300-document Blue Book file stays under budget and lists the same 50 documents in HTML and JSON-LD", async () => {
+    const id = "us-bluebook/28921348", path = "/archive/" + id, site = "https://stillalone.org";
+    await collection("us-bluebook");
+    await db.prepare("UPDATE files SET id = ? WHERE collection = 'us-bluebook'").bind(id).run();
+    await db.prepare(`INSERT INTO units (id, collection, file, document, holder_page, state, text_use, scan_use, opened_at, changed_at)
+      WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300)
+      SELECT ?1 || printf('/p%03d', i), 'us-bluebook', ?1, ?1 || printf('/d%03d', i), i,
+        'not_started', 'publish', 'shown', 1, 2 FROM n`).bind(id).run();
+    await db.prepare("INSERT INTO collection_totals (collection, as_of, data) VALUES ('us-bluebook', ?, ?)")
+      .bind(seconds(), JSON.stringify({ documents_finished: 0, documents_known: 300 })).run();
+    const address = (n: number) => path + (n === 1 ? "" : "?page=" + n);
+    for (let page = 1; page <= 6; page++) {
+      const response = await app.request(site + address(page), undefined, environment());
+      expect(response.status).toBe(200);
+      expect(response.headers.get("X-Robots-Tag")).toBe(page === 1 ? null : "noindex");
+      const html = await response.text();
+      expect(new TextEncoder().encode(html).byteLength).toBeLessThan(120_000);
+      expect(html).toContain('rel="canonical" href="' + site + path + '"');
+      expect(html).toContain("0 of 300 documents");
+      const expected = Array.from({ length: 50 }, (_, i) => path + "/d" + String((page - 1) * 50 + i + 1).padStart(3, "0"));
+      expect((await elements(html, ".ft tbody a")).map(el => el.attrs.href)).toEqual(expected);
+      const block = structured(html);
+      expect(block.mainEntity).toMatchObject({ "@type": "ArchiveComponent", identifier: id });
+      expect(block.hasPart).toEqual({ "@type": "ItemList", numberOfItems: 50,
+        itemListElement: expected.map((url, i) => ({ "@type": "ListItem", position: i + 1, url: site + url })) });
+      expect((await elements(html, ".file-paging a")).map(el => [el.text, el.attrs.href])).toEqual([
+        ...(page > 1 ? [["Previous", address(page - 1)]] : []),
+        ...(page < 6 ? [["Next", address(page + 1)]] : []),
+      ]);
+    }
+    const past = await app.request(site + address(7), undefined, environment());
+    expect(past.status).toBe(404);
+    expect(past.headers.get("Cache-Control")).toBe("private, no-cache");
+    const line = await app.request(site + path + "/p300/l1", undefined, environment());
+    expect(line.status).toBe(302);
+    expect(line.headers.get("Location")).toBe(path + "/d300#p300-l1");
+    expect((await app.request(site + path + "/d300", undefined, environment())).status).toBe(200);
+  });
+
+  it("File pages exclude d000, keep held rows unlinked and reject invalid page numbers", async () => {
+    await db.prepare(`INSERT INTO units (id, collection, file, document, holder_page, state, text_use, opened_at, changed_at)
+      WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 52)
+      SELECT ?1 || printf('/p%03d', i + 1), ?2, ?1, ?1 || printf('/d%03d', i), i + 1,
+        'not_started', CASE WHEN i = 51 THEN 'held' ELSE 'publish' END, 1, 2 FROM n`).bind(file, project).run();
+    const path = "/archive/" + file;
+    const html = await body(path + "?page=2");
+    expect(await elements(html, ".ft tbody tr")).toHaveLength(2);
+    expect(html).toContain("Held back: rights not cleared");
+    expect(html).not.toContain(document(51));
+    expect(structured(html).hasPart).toEqual({ "@type": "ItemList", numberOfItems: 1,
+      itemListElement: [{ "@type": "ListItem", position: 1, url: origin + path + "/d052" }] });
+    expect((await elements(html, ".file-paging a")).map(el => el.attrs.href)).toEqual([path]);
+    for (const value of ["0", "01", "1.5", "1&page=2", "9007199254740992"]) {
+      expect((await app.request(origin + path + "?page=" + value, undefined, environment())).status, value).toBe(404);
+    }
   });
 
   // Mutation: archiveDocument keeps ArchiveComponent at the root, uses the page language for the original, or publishes an unseen summary.
