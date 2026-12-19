@@ -173,14 +173,20 @@ export function ArtSymbols({ ids, placements: used }: { ids: readonly string[]; 
   }</defs></svg>;
 }
 
-export function Art({ id, placement }: { id: string; placement: ArtPlacement }) {
+// Home shares pictures across placements and registry aliases. Take part uses its inline symbols.
+export function homePictures() {
+  return [...new Set(Object.values(placements).flatMap(({ card, ticket }) => [card, ticket]))]
+    .map(index => ({ id: "picture-" + index, ...drawings[index] }));
+}
+
+export function Art({ id, placement, sprite }: { id: string; placement: ArtPlacement; sprite?: string }) {
   const art = picture(id, placement);
   if (!art) return <svg viewBox="0 0 280 204" class="art" aria-hidden="true" focusable="false">
     <rect width="280" height="204" fill="var(--pic-bg)" />
     {raw(shelf[0].replace("<svg ", '<svg x="120" y="82" width="40" height="40" '))}
   </svg>;
   return <svg viewBox={art.viewBox} class={`art art-${placement}`} preserveAspectRatio={placement === "ticket" ? "xMidYMid meet" : "xMidYMid slice"} aria-hidden="true" focusable="false">
-    <use href={`#${symbolId(id, placement)}`} />
+    <use href={sprite ? `${sprite}#picture-${placements[id][placement]}` : `#${symbolId(id, placement)}`} />
   </svg>;
 }
 

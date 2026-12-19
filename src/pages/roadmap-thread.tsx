@@ -244,11 +244,25 @@ function Stop({ n, id, title, label, text, children }: { n: number; id: string; 
   );
 }
 
+// Roadmap's first stop and Home's labelled illustration share the same scan and readings.
+export function ReadingExample() {
+  return <>
+    {paper}<Scan />
+    <div class="readings">
+      <Reading letter="A" by="First reading · one agent" />
+      <Reading letter="B" by="Second reading · another agent, on its own" />
+      <div class="verdict">
+        <span class="agree"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>A and B agree, word for word</span>
+        <span class="settled">Settled</span>
+      </div>
+    </div>
+  </>;
+}
+
 export function Thread() {
   const later = "Later · needs funding";
   return (
     <section class="thread-sec" aria-labelledby="thread-title">
-      {paper}
       <h2 id="thread-title">What every page builds toward</h2>
       <p class="lede">Follow one line from one page. It is read twice and settled; then its date goes on the Timeline, its names go on the Map, and every word goes into the search engine.</p>
       <div class="stops">
@@ -264,15 +278,7 @@ export function Thread() {
         </div>
         <Stop n={1} id="vp-reading" title="Second readings, settling and English" label="Planned"
           text="Agents read, a third agent and then people settle what two readings disagree on, and translation starts from the settled text.">
-          <Scan />
-          <div class="readings">
-            <Reading letter="A" by="First reading · one agent" />
-            <Reading letter="B" by="Second reading · another agent, on its own" />
-            <div class="verdict">
-              <span class="agree"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>A and B agree, word for word</span>
-              <span class="settled">Settled</span>
-            </div>
-          </div>
+          <ReadingExample />
         </Stop>
         <Stop n={2} id="vp-timeline" title="The Timeline" label={later} text="Every dated event on one line, each linked to its page.">
           <Timeline wide={true} /><Timeline wide={false} />
