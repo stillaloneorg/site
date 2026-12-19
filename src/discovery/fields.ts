@@ -11,5 +11,5 @@ export type DescriptionRow = {
 export const currentPublicCopy = `c.state = 'ready' AND c.finished_at <= ?
   AND c.revision = (SELECT max(revision) FROM copies r WHERE r.document = c.document AND r.state = 'ready')
   AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = c.document AND h.text_use = 'held')
-  AND EXISTS (SELECT 1 FROM projects p WHERE p.id = c.collection AND p.kind = 'collection'
+  AND c.collection IN (SELECT p.id FROM projects p WHERE p.kind = 'collection'
     AND p.state IN ('open', 'paused'))`;

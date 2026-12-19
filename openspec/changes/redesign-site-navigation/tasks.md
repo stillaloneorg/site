@@ -54,11 +54,11 @@
 
 ## 6. Part C: Archive filters, atlas band and the Sightings hub
 
-- [ ] 6.1 Tests first: every scenario of the `archive-pages` and `discoverability` deltas but "The settling screen in production" (part D), with place and year fixtures kept apart and the sitemap and IndexNow lists asserted separately (no `/sightings` link in the header or footer is part E's check), and the `design-system` delta's "Rendered pages and their headers carry no egg"
-- [ ] 6.2 `src/discovery/membership.ts` (`sightingKeys` and its SQL fragments), used by `src/discovery/browse.ts`, the list, the count and `searchArchive`, with the test that both forms give the same members
-- [ ] 6.3 `src/archive/browse.tsx`: filters (`place`, `year`, `case`, `collection`, `conclusion`, `language`) on one list without `q` and through `searchArchive` with `q`; the catalogue search; `rel="nofollow"` filter links; the atlas band; the being-read and catalogued grids; "Where and when"; the `browse_pages` read
-- [ ] 6.4 `src/discovery/pages.tsx`: delete the hub, breadcrumb root "Archive" in the page and `BreadcrumbList`; `/sightings` in the redirect block; `sitemap.ts` (no hub address), `llms.ts`
-- [ ] 6.5 `public/assets/archive/v5/archive.css`; `archive.js` only if needed (then `v2`)
+- [x] 6.1 Tests first: every scenario of the `archive-pages` and `discoverability` deltas but "The settling screen in production" (part D), with place and year fixtures kept apart and the sitemap and IndexNow lists asserted separately (no `/sightings` link in the header or footer is part E's check), and the `design-system` delta's "Rendered pages and their headers carry no egg"
+- [x] 6.2 `src/discovery/membership.ts` (`sightingKeys` and its SQL fragments), used by `src/discovery/browse.ts`, the list, the count and `searchArchive`, with the test that both forms give the same members
+- [x] 6.3 `src/archive/browse.tsx`: filters (`place`, `year`, `case`, `collection`, `conclusion`, `language`) on one list without `q` and through `searchArchive` with `q`; the catalogue search; `rel="nofollow"` filter links; the atlas band; the being-read and catalogued grids; "Where and when"; the `browse_pages` read
+- [x] 6.4 `src/discovery/pages.tsx`: delete the hub, breadcrumb root "Archive" in the page and `BreadcrumbList`; `/sightings` in the redirect block; `sitemap.ts` (no hub address), `llms.ts`
+- [x] 6.5 `public/assets/archive/v5/archive.css`; `archive.js` only if needed (then `v2`)
 - [ ] 6.6 Part checks; pull request; Fred merges
 
 ## 7. Part D: The settling screen
