@@ -868,7 +868,9 @@ test("A conditional PUT race is checked again and counted as stored", async t =>
   f.races.add(f.key("race"));
   const result = await f.batch([{ file: "race", source: f.source("race.jpg", jpeg) }], ["--apply"]);
   ok(result);
-  assert.deepEqual(f.requests.filter(r => /^(HEAD|PUT) /.test(r)), ["HEAD " + f.key("race") + ".page", "HEAD " + f.key("race") + ".small",
+  // The two copies go up at once (parallel-load-uploads), so their order is not fixed.
+  const sent = f.requests.filter(r => /^(HEAD|PUT) /.test(r));
+  assert.deepEqual([...sent.slice(0, 5), ...sent.slice(5).sort()], ["HEAD " + f.key("race") + ".page", "HEAD " + f.key("race") + ".small",
     "HEAD " + f.key("race"), "PUT " + f.key("race"), "HEAD " + f.key("race"),
     "PUT " + f.key("race") + ".page", "PUT " + f.key("race") + ".small"]);
   assert.deepEqual(f.conditionals, ["*", "*", "*"]);
