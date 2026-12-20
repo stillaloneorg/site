@@ -661,25 +661,30 @@ function atomicList(plan: Plan) {
 }
 async function applyPlans(plans: Plan[], options: Options, client: Client | null, endpoint: string, start: number) {
   let uploaded = 0, skipped = 0, bytes = 0, copies = 0, copyBytes = 0;
-  for (const plan of plans) {
-    for (const image of [...plan.images, ...plan.copies]) {
-      const url = objectUrl(options, endpoint, plan.row.file, image.page) + (image.copy ? "." + image.copy : "");
-      if (!image.copy) {
-        const stored = await head(client!, url);
-        if (stored.exists) { compareStored(stored, plan, image); skipped++; continue; }
-      }
-      const response = await put(client!, url, new Uint8Array(image.body).buffer, image.contentType, image.fingerprint);
-      if (response.status === 412) {
-        const raced = await head(client!, url);
-        if (!raced.exists) fail("Conditional PUT lost a race but no stored scan was found");
-        if (image.copy) adoptCopy(raced, plan, image);
-        else { compareStored(raced, plan, image); skipped++; }
-        continue;
-      }
-      if (!response.ok) fail(`page ${image.page}: PUT returned HTTP ${response.status}`);
-      if (image.copy) { copies++; copyBytes += image.body.length; }
-      else { uploaded++; bytes += image.body.length; }
+  async function store(plan: Plan, image: Image) {
+    const url = objectUrl(options, endpoint, plan.row.file, image.page) + (image.copy ? "." + image.copy : "");
+    if (!image.copy) {
+      const stored = await head(client!, url);
+      if (stored.exists) { compareStored(stored, plan, image); skipped++; return; }
     }
+    const response = await put(client!, url, new Uint8Array(image.body).buffer, image.contentType, image.fingerprint);
+    if (response.status === 412) {
+      const raced = await head(client!, url);
+      if (!raced.exists) fail("Conditional PUT lost a race but no stored scan was found");
+      if (image.copy) adoptCopy(raced, plan, image);
+      else { compareStored(raced, plan, image); skipped++; }
+      return;
+    }
+    if (!response.ok) fail(`page ${image.page}: PUT returned HTTP ${response.status}`);
+    if (image.copy) { copies++; copyBytes += image.body.length; }
+    else { uploaded++; bytes += image.body.length; }
+  }
+  // Each file's objects go up eight at a time (parallel-load-uploads, Fred C47a): its scans first, then its copies,
+  // so a scan that differs still stops the run before a copy made from it is stored; files stay one after another,
+  // so a stopped batch keeps the lists of the files before it, as before.
+  for (const plan of plans) {
+    await inOrder(plan.images, image => store(plan, image));
+    await inOrder(plan.copies, image => store(plan, image));
     finishList(plan, options);
     if (plan.yaml !== plan.original) atomicList(plan);
   }
