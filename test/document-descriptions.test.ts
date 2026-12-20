@@ -689,7 +689,7 @@ describe("document descriptions: pages", () => {
     expect(html).toContain('<meta name="description" content="' + summary + '"');
     expect(html).toContain('<p class="document-summary">' + summary + '</p>');
     expect(html).toContain('<p class="addr-note">Summary written by an agent.</p>');
-    expect(html).toContain('href="/assets/archive/v4/archive.css"');
+    expect(html).toContain('href="/assets/archive/v6/archive.css"');
     expect(plain(html)).toContain("Summary written by an agent.");
     expect(structured(html)).toMatchObject({ name: title, description: summary, mainEntity: { name: title, alternateName: printed, description: summary, dateCreated: facts.doc_date } });
   });

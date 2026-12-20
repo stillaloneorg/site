@@ -896,7 +896,7 @@ it("Escaped handles, no private fields, no page script, same-origin resources", 
       url,
     ).toBe(true);
   }
-  expect(html).toContain('href="/assets/progress/v2/progress.css"');
+  expect(html).toContain('href="/assets/progress/v3/progress.css"');
 
   const found = await body(await app.request("https://site.test/progress?find=%3Cb%3Ex", undefined, env));
   expect(found).not.toContain("<b>x");
@@ -904,10 +904,10 @@ it("Escaped handles, no private fields, no page script, same-origin resources", 
 
 // Mutation: drop `min-width:0` from `.rk-collection`, and a long collection title widens the page at 390 px.
 it("The collection form may shrink below its longest option", () => {
-  const sheets = import.meta.glob<string>("../public/assets/progress/v2/progress.css", {
+  const sheets = import.meta.glob<string>("../public/assets/progress/v3/progress.css", {
     query: "?raw", import: "default", eager: true,
   });
-  const css = sheets["../public/assets/progress/v2/progress.css"];
+  const css = sheets["../public/assets/progress/v3/progress.css"];
   expect(css).toBeTruthy();
   const rule = Array.from(css.matchAll(/([^{}]+)\{([^{}]*)\}/g))
     .find(([, head]) => head.split(",").map(item => item.trim()).includes(".rk-collection"));

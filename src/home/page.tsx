@@ -448,7 +448,7 @@ export async function home(c: Context<AccountEnv>) {
   const origin = new URL(c.req.url).origin;
   return c.html(html`<!DOCTYPE html>${<Shell description={descriptions.home} canonical={origin + "/"} structured={webSite(origin)} title="Open science on UAP" theme={cookieTheme(c)}
     user={shellUser(c, status?.lines)}>
-    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v6/home.css" />
+    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v7/home.css" />
     <ArtDefs />
     <section class="hero wrap" aria-labelledby="q"><div class="hero-grid"><div class="hero-left">
       <h1 id="q">Are we still alone?</h1><p class="mission">Volunteers and their AI agents read government UAP files and search the sky. All of it in public.</p>

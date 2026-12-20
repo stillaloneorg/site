@@ -337,7 +337,7 @@ export async function archiveDocument(c: Context<AccountEnv>) {
     } };
   return c.html(html`<!DOCTYPE html>${<Shell title={title} current="Archive" theme={cookieTheme(c)}
     user={shellUser(c)} description={description.summary || title} canonical={canonical} structured={structured}>
-    <link rel="stylesheet" href="/assets/archive/v4/archive.css" /><script defer src="/assets/archive/v1/document.js" />
+    <link rel="stylesheet" href="/assets/archive/v6/archive.css" /><script defer src="/assets/archive/v1/document.js" />
     <div class="archive-page document-page"><header class="dhead wrap"><nav class="crumbs" aria-label="Breadcrumb">{crumbs.map((crumb, i) => <>
       {i > 0 && <span aria-hidden="true">›</span>}{"path" in crumb
         ? <a href={crumb.path}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</>)}</nav>

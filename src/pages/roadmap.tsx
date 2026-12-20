@@ -123,7 +123,7 @@ export async function roadmap(c: Context<AccountEnv>) {
       url: canonical, description, inLanguage: "en",
     },
   }, (<>
-    <link rel="stylesheet" href="/assets/roadmap/v2/roadmap.css" />
+    <link rel="stylesheet" href="/assets/roadmap/v3/roadmap.css" />
     <div class="wrap roadmap-page">
       <div class="plan-intro">
         <p class="plan-kicker">What we are building toward</p>

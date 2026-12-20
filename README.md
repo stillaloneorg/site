@@ -249,7 +249,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | The old addresses `/work` and `/practice` (301 to Take part, before the session) | `src/home/moved.ts` |
 | Take part stylesheet | `public/assets/take-part/v2/take-part.css`, and `public/assets/take-part/v1/contest-rows.css` for contest rows (linked only while the registry has a contest) |
 | Take part's science sprite (the 17 drawings of `src/home/coming-art.ts` for Home, Take part and Progress, colourless paint servers and class rules, Fred NB1a, decision 418) | `public/assets/take-part/art/v1/science.svg` (path in `scienceSprite`, `src/home/coming.ts`), built by `src/home/science-sprite.ts` and written by `node scripts/science-sprite.ts` (a change takes a new `v` directory) |
-| Home stylesheet, pictures, scripts and welcome poster | `public/assets/home/v6/home.css`, `public/assets/home/v5/` (`pictures.svg` built by `node scripts/home-sprite.ts`, `compare.js`), `public/assets/home/v1/` (`art.css`, `shelf.js`, `welcome-poster.webp`) and `public/assets/static-pages/v2/pages.js`. Earlier Home stylesheets and the old Work and Practice assets stay for cached pages. |
+| Home stylesheet, pictures, scripts and welcome poster | `public/assets/home/v7/home.css`, `public/assets/home/v5/` (`pictures.svg` built by `node scripts/home-sprite.ts`, `compare.js`), `public/assets/home/v1/` (`art.css`, `shelf.js`, `welcome-poster.webp`) and `public/assets/static-pages/v2/pages.js`. Earlier Home stylesheets and the old Work and Practice assets stay for cached pages. |
 | Design tests | `test/design.test.ts` |
 | Benchmark page, charts and SVG downloads | `src/benchmark/page.tsx`, `src/benchmark/charts.tsx`, the `// row 26` block of `src/index.tsx` |
 | Benchmark lab logo symbols | `src/benchmark/labs.tsx` |
@@ -266,7 +266,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Page counts by document (two triggers on `units`), their comparison and cost | `migrations/0027_document_totals.sql`, "Document totals" in `docs/d1-size-and-cost.md` |
 | Page and document sums by collection behind the minute totals and the collection figures (three triggers on `document_totals`), their comparison, the rebuild of both levels and cost | `migrations/0029_collection_counts.sql`, "Collection counts" in `docs/d1-size-and-cost.md` |
 | Progress cover sprite (shared drawings from `src/home/art.tsx`) | `public/assets/progress/art/v1/covers.svg`, built with `node scripts/cover-sprite.ts` |
-| Progress stylesheet | `public/assets/progress/v2/progress.css` (`progress/v1` and the old Rankings and Analytics stylesheets stay for cached pages) |
+| Progress stylesheet | `public/assets/progress/v3/progress.css` (`progress/v1`, `progress/v2` and the old Rankings and Analytics stylesheets stay for cached pages) |
 | Progress and board tests | `test/progress.test.ts`, `test/rankings.test.ts` |
 | Contest page, chart downloads and gallery section | `src/contests/page.tsx`, `src/contests/gallery.tsx`, the `// row 32` block of `src/index.tsx` |
 | Contest reads (one per section, D1 only) | `src/contests/read.ts` |
@@ -286,7 +286,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Archive project guard and scan route (page and small copies only) | `src/archive/guard.ts` (`archiveProject`), `src/archive/scan.ts` |
 | Checked copies and the word index (`copies` job, minute chain after publication) | `src/archive/copies.ts`, `src/archive/text.ts` |
 | Catalogue of holdings, its import and the open projects' catalogue ids | `src/archive/catalogue.json`, `src/archive/catalogue.ts`, `scripts/import-catalogue.ts` (`node scripts/import-catalogue.ts <collections.json>`), `src/archive/projects.json`, `src/archive/cases.json` |
-| Archive stylesheets and scripts | `public/assets/archive/v5/archive.css` for Browse (tile layout, with drawing colours in the sprite from site tokens), `public/assets/archive/v4/archive.css` for Collection, File, Document and the discovery pages (`v1` to `v3` stay for cached pages), `public/assets/archive/v1/` (`archive.js`, `document.js`) |
+| Archive stylesheets and scripts | `public/assets/archive/v5/archive.css` for Browse (tile layout, with drawing colours in the sprite from site tokens), `public/assets/archive/v6/archive.css` for Collection, File, Document and the discovery pages (`v1` to `v4` stay for cached pages), `public/assets/archive/v1/` (`archive.js`, `document.js`) |
 | Archive schema (`copies`, `passages`, the display-copy digests on `units`) | `migrations/0014_archive_pages.sql` |
 | Archive tests | `test/archive.test.ts`, `test/take-part-browser.node-test.ts` (tile comparisons in both themes), `scripts/import-catalogue-test.ts` (run `node --test scripts/import-catalogue-test.ts`) |
 | Document descriptions: validation, settling, the text check, the title, the facts sentence and `dNNN.description.md` | `src/desk/describe.ts` |
@@ -399,7 +399,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Film player | `src/design/film.tsx` |
 | Row 25 stylesheet, script and poster | `public/assets/static-pages/v2/pages.css` (`v1/pages.css` stays for cached pages), `public/assets/static-pages/v1/` (script and poster) |
 | Roadmap's five stops ("What every page builds toward") and their drawings | `src/pages/roadmap-thread.tsx` (the Now, Next and Later items stay in `src/pages/roadmap.tsx`) |
-| Roadmap stylesheet and its one script (the film and the line) | `public/assets/roadmap/v2/roadmap.css` (loaded after `static-pages/v2/pages.css`; `v1` stays for cached pages), `public/assets/static-pages/v1/roadmap.js` |
+| Roadmap stylesheet and its one script (the film and the line) | `public/assets/roadmap/v3/roadmap.css` (loaded after `static-pages/v2/pages.css`; `v1` and `v2` stay for cached pages), `public/assets/static-pages/v1/roadmap.js` |
 | Static page tests | `test/static-pages.test.ts`, `test/roadmap-script.node-test.ts` (the line, in headless Chrome) |
 | Support page (`/support`) and its sections | `src/support/page.tsx`, the `// row 28` block of `src/index.tsx` |
 | Giving links and addresses per environment, their checks and allowed hosts (production's three links and eight crypto addresses set, NIGHT and all of staging `UNSET`; Fred sets an entry only by a pull request that records what he checked in the provider's dashboard or wallet) | `src/support/rails.ts` |

@@ -26,3 +26,5 @@ export type Catalogue = {
 };
 
 export const catalogue: Catalogue = data as Catalogue;
+// The catalogue's years carry the researcher's note after the range ("1978–2002 (third party, …)"). Pages show the range.
+export const shortYears = (years: string | undefined) => years?.split(/ \(|\. /)[0] || undefined;
