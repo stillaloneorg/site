@@ -1,6 +1,6 @@
 import { n } from "../home/shared";
 import { accessOpener, pagesOf, primaryOf, rankedCatalogue, sizeWords } from "../archive/browse";
-import { catalogue } from "../archive/catalogue";
+import { catalogue, shortYears } from "../archive/catalogue";
 import mappings from "../archive/projects.json";
 import { Art, collectionArt } from "../home/art";
 import { ArtLibrary, CataloguePicture } from "../home/take-part";
@@ -101,8 +101,8 @@ function Wall({ rows }: { rows: Row[] }) {
       <div class="w-desk w-top">
         <div class="w-countries" style={span(0, main)}>{[...groups].map(([country, list]) =>
           <span><b>{country}</b>{list.length} collection{list.length === 1 ? "" : "s"}
-            {list.every(r => r.figures) && <> · {n(list.reduce((sum, r) => sum + r.figures!.total, 0))} pages</>}</span>)}</div>
-        {enlarged.map(({ row, x, columns }) => <span class="w-lab" style={span(inset + x * 8, columns * 8)}>
+            {list.every(r => r.figures) && (pages => <> · {n(pages)} {pages === 1 ? "page" : "pages"}</>)(list.reduce((sum, r) => sum + r.figures!.total, 0))}</span>)}</div>
+        {enlarged.map(({ row, x, columns }) => <span class="w-lab" style={span(inset + x * 8, columns * 8)} title={row.short}>
           <b>{row.short}</b>{n(row.figures!.total)}</span>)}
       </div>
       <svg role="img" aria-labelledby="wall-title" viewBox={`0 0 ${width} ${height * 2}`} preserveAspectRatio="xMinYMin meet">
@@ -127,7 +127,8 @@ function Wall({ rows }: { rows: Row[] }) {
       </svg>
       <div class="w-desk w-bottom">
         {blocks.map(({ row, x, width }) => <span class="w-lab" style={span(x, width)}>
-          {!detail.includes(row) && <><b>{label(row)}</b>{n(row.figures!.total)}
+          {/* Name only a run wide enough to hold it; the country list above names every collection. */}
+          {!detail.includes(row) && width >= .06 * main && <><b>{label(row)}</b>{n(row.figures!.total)}
             {row.id === "us-bluebook" && " pages · US National Archives"}</>}</span>)}
         {detail.length > 0 && <>
           <span class="w-link" style={span(0, main)}>{detail.map(row => row.id === "us-fbi-vault" ? "FBI" : row.short).join(" · ")}, enlarged →</span>
@@ -192,7 +193,7 @@ export function RecordSection({ collections, totals, at }: {
           const primary = primaryOf(id);
           return <div class="rv-row">
             <span class="cov"><Art id={id} placement="card" external /></span>
-            <div class="rv-n"><b>{title}</b><span>{[country, primary?.holder, primary?.years, state === "paused" && "paused"].filter(Boolean).join(" · ")}</span></div>
+            <div class="rv-n"><b>{title}</b><span>{[country, primary?.holder, shortYears(primary?.years), state === "paused" && "paused"].filter(Boolean).join(" · ")}</span></div>
             {f ? <><River values={f.cumulative} max={max} /><div class="rv-f">
               <b>{n(f.total)}</b><span>pages measured</span>
               {f.total > 0 && f.cumulative[1] > 0 && <span>{Math.round(f.cumulative[4] / f.total * 100)}% published · {Math.round(f.cumulative[2] / f.total * 100)}% read twice</span>}

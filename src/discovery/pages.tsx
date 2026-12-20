@@ -89,7 +89,7 @@ function render(c: Context<AccountEnv>, title: string, description: string, cano
   return c.html(html`<!DOCTYPE html>${<Shell title={title} current="Archive" theme={cookieTheme(c)}
     user={shellUser(c)}
     description={description} canonical={canonical} structured={structured}>
-    <link rel="stylesheet" href="/assets/archive/v4/archive.css" /><link rel="stylesheet" href="/assets/sightings/v2/sightings.css" />
+    <link rel="stylesheet" href="/assets/archive/v6/archive.css" /><link rel="stylesheet" href="/assets/sightings/v2/sightings.css" />
     <div class="archive-page">{content}</div></Shell>}`);
 }
 

@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import { html } from "hono/html";
 import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
-import { catalogue } from "./catalogue";
+import { catalogue, shortYears } from "./catalogue";
 import cases from "./cases.json";
 import { archiveProject } from "./guard";
 import { documentState, documentWords, fileDocuments, publishedSql } from "./state";
@@ -190,9 +190,11 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
     } catch { /* An unavailable export has no download link and no coverage. */ }
   }
   const shownDocuments = documents?.documents.filter(row => row.found) ?? [];
-  const structured = { "@context": "https://schema.org", "@type": "CollectionPage", name: data.title,
+  // A file page is named by its file, with the collection beneath (Fred's UI sweep, 20 Dec).
+  const heading = file ? file.slice(project.id.length + 1) : data.title;
+  const structured = { "@context": "https://schema.org", "@type": "CollectionPage", name: heading,
     url: canonical, inLanguage: "en", breadcrumb, ...(file ? {
-      mainEntity: { "@type": "ArchiveComponent", name: data.title, identifier: file,
+      mainEntity: { "@type": "ArchiveComponent", name: heading, identifier: file,
         holdingArchive: { "@type": "ArchiveOrganization", name: data.holder }, isPartOf: origin + path(project.id) },
       hasPart: { "@type": "ItemList", numberOfItems: shownDocuments.length,
         itemListElement: shownDocuments.map((row, i) => ({ "@type": "ListItem", position: i + 1, url: origin + path(row.document) })) },
@@ -210,13 +212,13 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   return c.html(html`<!DOCTYPE html>${<Shell title={file ? file.slice(project.id.length + 1) : data.title} current="Archive" theme={cookieTheme(c)}
     user={shellUser(c)}
     description={data.title} canonical={canonical} structured={structured}>
-    <link rel="stylesheet" href="/assets/archive/v4/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
+    <link rel="stylesheet" href="/assets/archive/v6/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
     <div class="archive-page"><div class="collection-page wrap"><nav class="crumbs" aria-label="Breadcrumb">{crumbs.map((crumb, i) => <>
       {i > 0 && <span class="sep" aria-hidden="true">›</span>}{"path" in crumb
         ? <a href={crumb.path}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</>)}</nav>
-      <header class="cp-head"><div><h1>{data.title}</h1>{otherName && otherName !== data.title && <p class="en">{otherName}</p>}
+      <header class="cp-head"><div><h1>{heading}</h1>{file ? <p class="en">{data.title}</p> : otherName && otherName !== data.title && <p class="en">{otherName}</p>}
         <dl class="cp-facts"><dt>Holder</dt><dd>{data.holder}</dd><dt>Reference</dt><dd class="mono">{project.id}</dd>
-          {primary?.years && <><dt>Years</dt><dd class="mono">{primary.years}</dd></>}
+          {shortYears(primary?.years) && <><dt>Years</dt><dd class="mono">{shortYears(primary?.years)}</dd></>}
           {size && <><dt>Size</dt><dd class="mono">{size} · {languageName(data.language)}</dd></>}
           <dt>Finished</dt><dd class="mono">{finished(totals)}</dd></dl>
         {paragraph && <><p class="cp-data">{paragraph}</p>{csv && <p class="cp-csv"><a href={`/data/${project.id}.csv`}>Download the document list (CSV)</a></p>}</>}

@@ -1379,10 +1379,11 @@ describe("Archive page structured data", () => {
       expect(encoded).not.toMatch(/<\/script/i); expect(encoded).not.toMatch(/[<>&]/);
       expect(html).not.toContain("</script><b>");
       if (path.startsWith("/archive/")) {
-        expect(block.name).toBe(title);
+        // A file page is named by its file; the title still reaches its breadcrumb, escaped.
+        expect(block.name).toBe(path === "/archive/" + file ? file.slice(project.length + 1) : title);
         expect(encoded).toContain("\\u003c/script");
       }
-      expect((await elements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toContain(path === "/archive" ? "/assets/archive/v5/archive.css" : "/assets/archive/v4/archive.css");
+      expect((await elements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toContain(path === "/archive" ? "/assets/archive/v5/archive.css" : "/assets/archive/v6/archive.css");
     }
   });
 });
