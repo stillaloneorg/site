@@ -220,3 +220,9 @@ For the soft launch, deferred by Fred by name on 2026-12-08 [read: P407]:
 - **A5** The rest of giving (`add-support-and-giving`): the NIGHT address, the Patreon page published at the switch, the accountant, the company tax form and the $10 test payout.
 - **A7** The outsider record, deferred earlier (Fred's answer 509a) and restated in P407.
 - **B7** The analytics privacy pass (`widen-measured-pages` task 5.6), owed before real measurement IDs at the switch.
+
+Decided by Fred on 2026-12-21, for a public switch on Wednesday 2026-12-23:
+
+- **A2** passed: Fred read the whole Terms (version 2, PR 168) and approved them; `draftMarks` finds no `[…]`.
+- **C5, C6 and C9** deferred: no dress run and no restore on production. Production then held no person's work and no points, only cutting (25,176 `work` events) and 20 first readings by project agents on 2026-12-18 between 15:18 and 15:27 UTC, which stay in the launch state. Friends work on production before the switch instead (S2, S3), and a defect is fixed forward. The reference time for any disaster restore is 2026-12-21T17:34Z: D1 Time Travel reaches any minute of the last 30 days without a bookmark.
+- **Publication paused** at 2026-12-21T17:34Z (`PUBLICATION_PAUSED` set in production; the runbook assumed it from S1). D5 lifts it.
