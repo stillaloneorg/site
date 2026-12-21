@@ -44,7 +44,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Page counts by document (two triggers on `units`), their comparison and cost | `migrations/0027_document_totals.sql`, "Document totals" in `docs/d1-size-and-cost.md` |
 | Page and document sums by collection behind the minute totals and the collection figures (three triggers on `document_totals`), their comparison, the rebuild of both levels and cost | `migrations/0029_collection_counts.sql`, "Collection counts" in `docs/d1-size-and-cost.md` |
 | Progress cover sprite (shared drawings from `src/home/art.tsx`) | `public/assets/progress/art/v1/covers.svg`, built with `node scripts/cover-sprite.ts` |
-| Progress stylesheet | `public/assets/progress/v4/progress.css` (`progress/v1` to `progress/v3` and the old Rankings and Analytics stylesheets stay for cached pages) |
+| Progress stylesheet | `public/assets/progress/v5/progress.css` (`progress/v1` to `progress/v4` and the old Rankings and Analytics stylesheets stay for cached pages) |
 | Progress and board tests | `test/progress.test.ts`, `test/rankings.test.ts` |
 | Contest page, chart downloads and gallery section | `src/contests/page.tsx`, `src/contests/gallery.tsx`, the `// row 32` block of `src/index.tsx` |
 | Contest reads (one per section, D1 only) | `src/contests/read.ts` |

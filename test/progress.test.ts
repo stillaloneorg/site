@@ -218,29 +218,25 @@ it("The wall carries no per-page nodes", async () => {
   const env = testEnv();
   await collection(env, "us-bluebook", "Blue Book", [128730, 60, 40, 20, 5]);
   await collection(env, "us-fbi-vault", "FBI", [1616, 0, 0, 0, 0]);
+  await collection(env, "es-defensa", "Expedientes", [30, 0, 0, 0, 0]);
   const wall = await fragment(await getPage(env, path), ".wall");
-  const svg = await fragment(wall, "svg");
-  expect(svg.match(/<[a-z]/gi)!.length).toBeLessThan(200);
-  expect(svg).toContain("<pattern");
-  expect(pageText(svg)).toMatch(/Blue Book.*128,730.*40 read at least twice/);
-  expect(pageText(svg)).toMatch(/FBI.*1,616/);
-  const detail = await fragment(svg, ".w-detail");
-  expect(pageText(detail)).toBe("FBI");
-  expect(detail).not.toContain("url(#stage-4)");
-  const width = Number(svg.match(/viewBox="0 0 (\d+)/)![1]);
-  const inset = Number(detail.match(/translate\((\d+) 0\) scale\(8\)/)![1]);
-  expect(width - inset).toBeLessThanOrEqual(width * .4);
-  expect((await elements(wall, "div.w-phone b")).map(el => el.text)).toEqual(["Project Blue Book", "FBI Vault", "Enlarged 8×"]);
-  expect(wall).toContain("first 968 pages of Blue Book");
+  expect(wall.match(/<[a-z]/gi)!.length).toBeLessThan(200);
+  expect(wall).toContain("<pattern");
+  const label = (await elements(wall, ".w-plot"))[0].attrs["aria-label"];
+  expect(label).toMatch(/Blue Book.*128,730.*40 read at least twice/);
+  expect(label).toMatch(/FBI.*1,616/);
+  // One block per country, the largest beside the rest; a country under 50 pages is one small dot.
+  expect((await elements(wall, ".w-l b")).map(el => el.text)).toEqual(["United States", "Spain"]);
+  expect(await elements(wall, ".w-big")).toHaveLength(1);
+  expect(await fragment(wall, ".w-big svg")).toMatch(/viewBox="0 0 (\d+) 26"/);
+  expect(await fragment(wall, ".w-rest")).toContain('class="w-o"');
 });
 
-it("The drawing labels the two large blocks and points to the smaller three in country order", async () => {
+it("Every stage with a page keeps at least one dot", async () => {
   const env = testEnv();
-  for (const [id, title, size] of projects.slice(0, 5)) await collection(env, id, title, [size, 0, 0, 0, 0]);
-  const html = await getPage(env, path);
-  expect((await elements(html, ".w-bottom b")).map(el => el.text)).toEqual(["Project Blue Book", "PURSUE 01–08"]);
-  expect((await elements(html, ".w-top .w-lab b")).map(el => el.text)).toEqual(["RG 615", "FBI Vault", "Spain"]);
-  expect(html).toContain("RG 615 · FBI · Spain, enlarged →");
+  await collection(env, "us-bluebook", "Blue Book", [128730, 60, 40, 20, 5]);
+  const svg = await fragment(await getPage(env, path), ".w-big svg");
+  for (const i of [0, 1, 2, 3, 4]) expect(svg).toContain(`url(#dot-${i})`);
 });
 
 it("Stages are disjoint and sum to the measured pages", async () => {
@@ -248,11 +244,9 @@ it("Stages are disjoint and sum to the measured pages", async () => {
   await collection(env, "a", "First", [100, 60, 40, 30, 10]);
   await collection(env, "b", "Second", [100, 60, 40, 30, 35], 0, true);
   const html = await getPage(env, path);
-  const wall = pageText(await fragment(html, ".wall svg"));
+  const wall = (await elements(html, ".w-plot"))[0].attrs["aria-label"];
   expect(wall).toContain("10 published, 20 settled, 10 read twice, not settled, 20 read once, 40 not started");
   expect(wall).toContain("Second · Not available right now");
-  expect(html).not.toContain('class="w-detail"'); // Just one collection has figures.
-  expect(html).toContain("first 100 pages of First");
   expect((await elements(html, ".rv-row"))[1].text).toContain("Not available right now");
   const stages = await elements(html, ".legend b");
   expect(stages.map(s => +s.text).reduce((a, b) => a + b, 0)).toBe(100);
@@ -276,7 +270,7 @@ it("A stale collection is a gap", async () => {
   await addProject(env, "c", "collection", "open", "Absent");
   const html = await getPage(env, path);
   for (const name of ["Old", "Before rollout", "Absent"]) {
-    expect(pageText(await fragment(html, ".wall svg"))).toContain(name + " · Not available right now");
+    expect(pageText(await fragment(html, ".wall"))).toContain(name + " · Not available right now");
     const row = (await elements(html, ".rv-row")).find(r => r.text.startsWith(name))!;
     expect(row.text).toContain("Not available right now");
     expect(row.html).not.toContain("rv-svg");
@@ -446,13 +440,13 @@ it.each(["today", "full", "signed-in"])("Progress HTML stays under 120 KB (%s)",
     expect(attrs.href.startsWith(coverSprite + "#")).toBe(true);
     expect(covers).toContain(`<symbol id="${attrs.href.split("#")[1]}"`);
   }
-  expect((await fragment(html, ".wall svg")).match(/<[a-z]/gi)!.length).toBeLessThan(200);
+  expect((await fragment(html, ".wall")).match(/<[a-z]/gi)!.length).toBeLessThan(200);
   expect(new TextEncoder().encode(html).byteLength).toBeLessThan(120_000);
 });
 
 it("Progress keeps the chart and the boards within its stylesheet budget", () => {
-  const sheets = import.meta.glob<string>("../public/assets/progress/v4/progress.css", {
+  const sheets = import.meta.glob<string>("../public/assets/progress/v5/progress.css", {
     query: "?raw", import: "default", eager: true,
   });
-  expect(new TextEncoder().encode(sheets["../public/assets/progress/v4/progress.css"]).length).toBeLessThanOrEqual(20_000);
+  expect(new TextEncoder().encode(sheets["../public/assets/progress/v5/progress.css"]).length).toBeLessThanOrEqual(20_000);
 });

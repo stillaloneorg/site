@@ -52,7 +52,7 @@ export function sizeWords(primary?: Sized) {
   const figure = pagesOf(primary);
   return figure ? `${figure.as_written}${/[\d+]$/.test(figure.as_written) ? " pages" : ""}, ${tierWords[figure.tier]}` : null;
 }
-const countryOf = (project: string) => primaryOf(project)?.country.toLowerCase() ?? project.split("-")[0];
+export const countryOf = (project: string) => primaryOf(project)?.country.toLowerCase() ?? project.split("-")[0];
 
 function Examples() {
   const examples = checkedCases().slice(0, 4);
@@ -363,7 +363,7 @@ const artKey = (code: string) => {
   return illustrations[key] ? key : "generic";
 };
 
-function CountryArt({ code }: { code: string }) {
+export function CountryArt({ code }: { code: string }) {
   return <svg class="art" viewBox="0 0 280 204" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href={tileSprite + "#ca-" + artKey(code)} width="280" height="204" /></svg>;
 }
 
