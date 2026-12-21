@@ -37,6 +37,7 @@ export function languageName(code: string) {
 const path = (document: string) => "/archive/" + document.split("/").map(encodeURIComponent).join("/");
 const query = (values: Record<string, string>) => "/archive?" + new URLSearchParams(values);
 const checkedCases = () => (cases as NamedCase[]).filter(item => item.checked);
+export const countriesOf = (project: string) => catalogueIds(project).flatMap(id => catalogue.collections.find(entry => entry.id === id)?.country ?? []);
 export const primaryOf = (project: string) => catalogue.collections.find(primary => primary.id === catalogueIds(project)[0]);
 // The first tier with a figure: measured, then stated by the holder, then claimed by others (design.md D-7). `value` only ranks and scales.
 export type Tier = "measured" | "stated" | "claimed";

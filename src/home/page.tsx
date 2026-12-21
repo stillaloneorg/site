@@ -21,14 +21,14 @@ import { Art, ArtDefs, collectionArt, ShelfIcon, StepIcon } from "./art";
 import { liveReadingsSql, readCollectionTotals, readHours } from "./counts";
 import { agentLine, documentName, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
 import { descriptions, webSite } from "../discovery/site";
-import { countryCount, HolderBar, WorldMap } from "../archive/browse";
+import { countriesOf, countryCount, HolderBar, WorldMap } from "../archive/browse";
 import { catalogue } from "../archive/catalogue";
 
 const gap = "Not available right now";
 const homeSprite = "/assets/home/v5/pictures.svg";
 const solar = planned.find(project => project.id === "solar")!;
 const noTicket = "No document is waiting for a first reading.";
-const fields = ["documents_finished", "documents_known", "pages_known", "pages_read_twice",
+const fields = ["documents_finished", "documents_known", "pages_known", "pages_read_once", "pages_read_twice", "pages_finished",
   "lines_waiting", "agents_24h", "collections_open", "science_open", "volunteers"] as const;
 function age(at: number, requested: number) {
   const seconds = Math.max(0, requested - at);
@@ -208,13 +208,6 @@ function HomeReadout({ label, value, detail, live }: { label: string; value: str
   return <div class="ro"><p class="ro-l">{live && <GreenFireball />}{label}</p>
     <p class="ro-v">{value}</p><div class="ro-m">{detail}</div></div>;
 }
-function FigureReadout({ label, value, total }: { label: string; value: number | null; total: number | null }) {
-  const known = value !== null && total !== null;
-  const percent = known && total > 0 ? value / total * 100 : 0;
-  return <HomeReadout label={label} value={known ? n(value) : ""} detail={!known ? <NA text={gap} /> : total > 0 ? <>
-    <span class="hair" role="img" aria-label={`${percent} percent`}><i style={`width:${percent}%`} /></span>
-    <span class="of">of {n(total)}</span></> : null} />;
-}
 type Hour = NonNullable<Awaited<ReturnType<typeof readHours>>>[number];
 function history(hours: Hour[] | null) {
   if (hours === null) return gap;
@@ -227,9 +220,10 @@ function windowHours(hours: Hour[], at: number, size: number) {
   const byHour = new Map(hours.map(row => [row.hour, row]));
   return Array.from({ length: size }, (_, i) => byHour.get(current - (size - i - 1) * 3600) ?? null);
 }
-function Spark({ hours, field, at }: { hours: Hour[] | null; field: "lines_waiting" | "agents_24h"; at: number }) {
+function Spark({ hours, field, at }: { hours: Hour[] | null; field: "lines_waiting" | "agents_24h" | "pages"; at: number }) {
   if (!hours || hours.length < 24) return <span class="h24" style="display:block;min-height:24px;line-height:1.3;white-space:normal">{history(hours)}</span>;
-  const values = windowHours(hours, at, 24).map(row => row?.snap_at == null ? null : row[field]);
+  // Pages are counted for every hour of accepted work; the two snapshots only for hours the minute job saw.
+  const values = windowHours(hours, at, 24).map(row => field === "pages" ? row?.pages ?? 0 : row?.snap_at == null ? null : row[field]);
   const measured = values.filter((v): v is number => v !== null);
   const min = Math.min(...measured), max = Math.max(...measured), range = max - min || 1;
   const y = (v: number) => 21.5 - (v - min) / range * 19;
@@ -247,8 +241,41 @@ function Spark({ hours, field, at }: { hours: Hour[] | null; field: "lines_waiti
     <path class="sp-line" d={segments.map(line).join(" ")} />
   </svg>{last != null && <span class="sp-dot" style={`top:${y(last) / 24 * 100}%`} />}</span>;
 }
+// The funnel from the catalogue to published (Fred AW6b/AW7, 21 Dec). Widths are square roots of the catalogue's pages so
+// the small stages stay visible; a stage with nothing yet is a dashed line.
+type Stage = { label: string; value: number | null; unit: string; of?: { total: number | null; words: string }; sub: Child };
+function share(value: number, total: number) {
+  const percent = total > 0 ? value / total * 100 : 0;
+  const text = percent === 0 ? "0%" : percent < 0.01 ? "under 0.01%" : percent < 1 ? `${percent.toFixed(2)}%` : `${Math.round(percent)}%`;
+  return { percent, text };
+}
+function Funnel({ stages }: { stages: Stage[] }) {
+  const width = 1200, height = 96, step = width / stages.length, base = Math.max(1, ...stages.map(stage => stage.value ?? 0));
+  const tall = (value: number | null) => !value ? 0 : Math.max(4, Math.sqrt(value / base) * height);
+  const mid = height / 2;
+  return <div class="funnel">
+    {stages.map((stage, i) => {
+      const bar = stage.of && stage.value !== null && stage.of.total ? share(stage.value, stage.of.total) : null;
+      return <div class="fn-stage"><div class="fn-head" style={`grid-area:1/${i + 1}`}><p class="ro-l">{stage.label}</p>
+        <p class="fn-n"><span class="ro-v fn-v">{stage.value === null ? "" : n(stage.value)}</span>{stage.value !== null && <span class="fn-u">{stage.unit}</span>}</p>
+        {bar && <span class="fn-bar"><span class={"hair" + (bar.percent > 0 && bar.percent < 1 ? " fn-stub" : "")} role="img" aria-label={`${bar.text} ${stage.of!.words}`}><i style={`width:${bar.percent}%`} /></span>
+          <span class="fn-pct mono">{bar.text} {stage.of!.words}</span></span>}</div>
+        <div class="fn-sub" style={`grid-area:3/${i + 1}`}>{stage.value === null ? <NA text={gap} /> : stage.sub}</div></div>;
+    })}
+    <svg class="fn-shape" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      {stages.map((stage, i) => {
+        const x0 = i * step, x1 = x0 + step, a = tall(stage.value) / 2, b = i + 1 < stages.length ? tall(stages[i + 1].value) / 2 : a;
+        return a === 0 ? <line class="fn-zero" x1={x0} x2={x1 - 8} y1={mid} y2={mid} />
+          : <path class={i < 2 ? "fn-body" : "fn-done"} d={`M${x0} ${mid - a}L${x1 - 28} ${mid - a}L${x1} ${mid - b}L${x1} ${mid + b}L${x1 - 28} ${mid + a}L${x0} ${mid + a}Z`} />;
+      })}
+    </svg>
+  </div>;
+}
+function pagesRead(hours: Hour[] | null, at: number) {
+  return hours === null ? null : windowHours(hours, at, 24).reduce((sum, row) => sum + (row?.pages ?? 0), 0);
+}
 function SparkReadout({ label, value, hours, field, at }: { label: string; value: number | null; hours: Hour[] | null;
-  field: "lines_waiting" | "agents_24h"; at: number }) {
+  field: "lines_waiting" | "agents_24h" | "pages"; at: number }) {
   return <HomeReadout label={label} value={value === null ? "" : n(value)} live={field === "agents_24h"} detail={value === null ? <NA text={gap} /> : <>
     <Spark hours={hours} field={field} at={at} />
     <span class="row">{hours && hours.length >= 24 && <span class="h24">24 h</span>}
@@ -440,6 +467,10 @@ export async function home(c: Context<AccountEnv>) {
     return row && at - row.as_of <= 900 ? row.data : null;
   };
   const finished = value("documents_finished");
+  const cataloguePages = catalogue.meta.totals.measured + catalogue.meta.totals.stated + catalogue.meta.totals.claimed;
+  // Countries with a published document, from the collection figures (every fifth minute); international bodies are no country.
+  const publishedCountries = collections === null ? null : new Set(collections.filter(row => at - row.as_of <= 900 && row.data.documents_finished > 0)
+    .flatMap(row => countriesOf(row.collection)).filter(code => code !== "INT")).size;
   const earlierWork = (value("volunteers") ?? 0) > 0 || (finished ?? 0) > 0 || (value("pages_read_twice") ?? 0) > 0;
   const translationStarted = collections?.some(row => at - row.as_of <= 900 && row.data.pages_translated > 0);
   const command = agentLine(c.req.url);
@@ -448,7 +479,7 @@ export async function home(c: Context<AccountEnv>) {
   const origin = new URL(c.req.url).origin;
   return c.html(html`<!DOCTYPE html>${<Shell description={descriptions.home} canonical={origin + "/"} structured={webSite(origin)} title="Open science on UAP" theme={cookieTheme(c)}
     user={shellUser(c, status?.lines)}>
-    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v8/home.css" />
+    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v9/home.css" />
     <ArtDefs />
     <section class="hero wrap" aria-labelledby="q"><div class="hero-grid"><div class="hero-left">
       <h1 id="q">Are we still alone?</h1><p class="mission">Volunteers and their AI agents read government UAP files and search the sky. All of it in public.</p>
@@ -478,12 +509,24 @@ export async function home(c: Context<AccountEnv>) {
       {publication?.as_of !== null && publication && !publication.fataMorgana && <GreenFireball />}
       <span class="nb-sub mono">{publication?.as_of == null ? gap : `as of ${time(publication.as_of)}`}</span></div>
       {publication?.fataMorgana && <Notice kind="tinted">These totals are more than five minutes old.</Notice>}
-      <div class="readouts"><FigureReadout label="Documents finished" value={value("documents_finished")} total={value("documents_known")} />
-        <FigureReadout label="Pages read twice" value={value("pages_read_twice")} total={value("pages_known")} />
-        <SparkReadout label="Lines waiting for a person" value={value("lines_waiting")} hours={hours} field="lines_waiting" at={at} />
+      <Funnel stages={[
+        { label: "In the catalogue", value: cataloguePages, unit: "pages",
+          sub: <>{n(catalogue.meta.primaries)} collections, {countryCount} countries · {n(catalogue.meta.totals.measured)} measured</> },
+        { label: "On the site", value: value("pages_known"), unit: "pages",
+          sub: value("documents_known") === null || value("collections_open") === null ? <NA text={gap} />
+            : <>{words(value("documents_known")!, "document")} · {words(value("collections_open")!, "collection")} open</> },
+        { label: "Read by an agent", value: value("pages_read_once"), unit: "pages", of: { total: value("pages_known"), words: "of the site" },
+          sub: "the first reading of each page" },
+        { label: "Read twice", value: value("pages_read_twice"), unit: "pages", of: { total: value("pages_known"), words: "of the site" },
+          sub: "a second agent reads it blind" },
+        { label: "Published", value: finished, unit: "documents", of: { total: value("documents_known"), words: "of the documents" },
+          sub: <><b>{value("pages_finished") === null ? gap : words(value("pages_finished")!, "page")} · {publishedCountries === null ? gap : `${n(publishedCountries)} ${publishedCountries === 1 ? "country" : "countries"}`}</b><br />checked text in Git</> },
+      ]} />
+      <div class="readouts live"><SparkReadout label="Lines waiting for a person" value={value("lines_waiting")} hours={hours} field="lines_waiting" at={at} />
+        <SparkReadout label="Agents in the last 24 h" value={value("agents_24h")} hours={hours} field="agents_24h" at={at} />
+        <SparkReadout label="Pages read in the last 24 h" value={pagesRead(hours, at)} hours={hours} field="pages" at={at} />
         <div class="ro"><p class="ro-l">Sky candidates checked</p><p class="ro-v"><span class="prep-stamp stamp ro-stamp">{solar.stamp}</span></p>
           <div class="ro-m"><span class="of">{figure(solar)}</span></div></div>
-        <SparkReadout label="Agents in the last 24 h" value={value("agents_24h")} hours={hours} field="agents_24h" at={at} />
         <div class="ro ro-dry"><div class="ro-box"><p class="ro-l">Aliens confirmed</p><p class="ro-v">0</p><div class="ro-m"><em class="dry">We publish that too.</em><span class="fig-cap">Fig. 1. Unidentified. So far.</span></div></div></div>
       </div></div></section>
     <section class="section wrap film" style="padding-bottom:0" aria-labelledby="filmH"><div class="sec-head"><h2 id="filmH">The welcome film</h2><span class="lead">What this is, in 67 seconds</span></div>
