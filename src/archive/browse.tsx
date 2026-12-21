@@ -2,7 +2,7 @@ import { usStates } from "../discovery/places";
 import { currentPublicCopy } from "../discovery/fields";
 import { conclusions, copyFilters } from "../discovery/membership";
 import { isEnglish } from "../home/shared";
-import { Art, tileSprite } from "../home/art";
+import { Art, hasArt, tileSprite } from "../home/art";
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
 import { shellUser, now, type AccountEnv } from "../accounts/session";
@@ -415,7 +415,7 @@ function Collections({ projects, entries, progress, failed, today, totals, more,
     {!failed && !projects.length && !entries.length && <p>No matching collections.</p>}
     {projects.length > 0 && <><h3 class="sub-h"><i class="dot" />Being read now {totals && <Gauge totals={totals} />}</h3>
       <div class="grid5">{projects.map(p => <a class="ocard" href={path(p.id)}>
-        <span class="oc-pic"><Art id={p.id} placement="tile" external /><span class="pill-open"><i class="dot" />Being read</span></span>
+        <span class="oc-pic">{hasArt(p.id, "tile") ? <Art id={p.id} placement="tile" external /> : <CountryArt code={countryOf(p.id)} />}<span class="pill-open"><i class="dot" />Being read</span></span>
         <span class="oc-b"><span class="oc-k mono">{countryName(countryOf(p.id))} · {languageName(p.language)}</span>
           <b class="oc-n">{p.title}</b><span class="oc-h">{[p.holder, shortYears(primaryOf(p.id)?.years)].filter(Boolean).join(" · ")}</span>
           <span>{p.state === "paused" && <span class="chip">Paused</span>} <Tags project={p} /></span>
