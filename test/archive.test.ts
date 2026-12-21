@@ -15,7 +15,7 @@ import projects from "../src/archive/projects.json";
 import { illustrations } from "../src/archive/art";
 import { coverIds, tileSprite } from "../src/home/art";
 import { buildArchiveSprite } from "../src/home/cover-sprite";
-import tiles from "../public/assets/archive/art/v3/tiles.svg?raw";
+import tiles from "../public/assets/archive/art/v4/tiles.svg?raw";
 import { crashTestDummy, db, fooFighter, page, rows, thirdChecked } from "./desk-fixtures";
 import { FakeArchive } from "./archive-github-fake";
 import { registryEnv } from "./registry-github-fake";
@@ -535,9 +535,9 @@ it("Archive tiles match the generator and resolve their styles, filters and text
   expect(tiles).not.toMatch(/#[\da-f]{3,8}\b|<feFlood|@import|href="(?!#)/i);
 });
 
-it("The committed catalogue totals match its 56 countries and project mappings resolve", () => {
-  expect(catalogue.meta.countries).toBe(56);
-  expect(Object.keys(catalogue.countries)).toHaveLength(56);
+it("The committed catalogue totals match its 64 countries and project mappings resolve", () => {
+  expect(catalogue.meta.countries).toBe(64);
+  expect(Object.keys(catalogue.countries)).toHaveLength(64);
   for (const tier of ["measured", "stated", "claimed"] as const) {
     expect(catalogue.meta.totals[tier]).toBe(Object.values(catalogue.countries).reduce((sum, country) => sum + country[tier], 0));
   }
@@ -1002,7 +1002,7 @@ describe("Archive Browse and results", () => {
     for (const card of cards.split('class="ccat"').slice(1)) {
       expect(text(card)).toMatch(/Catalogued .* (measured|stated by the holder|claimed) Opens /);
     }
-    expect(text(cards)).toContain("670 more catalogued collections are listed by country in the atlas above.");
+    expect(text(cards)).toContain("857 more catalogued collections are listed by country in the atlas above.");
     expect(cards).not.toContain('class="dcard"');
     const filters = text(html.split('id="filters"')[1].split('class="browse')[0]);
     expect(filters.match(/In preparation/g)).toHaveLength(3);
@@ -1290,7 +1290,7 @@ describe("Archive Browse and results", () => {
     expect(encoded.length).toBeLessThan(1024);
     expect(JSON.parse(encoded)).toMatchObject({ "@type": ["CollectionPage", "DataCatalog"], name: "Archive", dataset: [] });
     expect(encoded).not.toMatch(/[<>&]/);
-    expect(html).toContain('content="Government files on unidentified things in the sky, from 55 countries and international bodies."');
+    expect(html).toContain('content="Government files on unidentified things in the sky, from 63 countries and international bodies."');
   });
   it("S01 word syntax is inert and bounded", () => {
     expect(searchWords('operacao OR *')).toBe('"operacao" AND "OR"');
@@ -1864,12 +1864,12 @@ describe("Archive collection, file and document states", () => {
     const html = await (await device(environment).get("/archive/br-an?dir=desc")).text();
     const primary = catalogue.collections.find(row => row.id === projects["br-an"])!;
     expect(html).toContain(primary.original);
-    expect(plain(html)).toContain("Pages here are the holder's count for this fonds: 3,300 measured.");
+    expect(plain(html)).toContain("Pages here are the holder's count for this fonds: 3,566 measured.");
     expect(html).not.toContain("<dt>Rights</dt>");
     expect(html).toContain('Translated</span><span class="v">—</span>');
     const structured = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1];
     expect(structured.length).toBeLessThan(1024); expect(structured).not.toContain("</script>");
-    expect(JSON.parse(structured)).toMatchObject({ "@type": "CollectionPage", about: { "@type": "Collection", identifier: "br-an", numberOfPages: 3300 } });
+    expect(JSON.parse(structured)).toMatchObject({ "@type": "CollectionPage", about: { "@type": "Collection", identifier: "br-an", numberOfPages: 3566 } });
   });
 
   it("A collection mapped to several catalogue entries takes the first as its primary", async () => {

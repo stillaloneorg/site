@@ -1409,7 +1409,7 @@ describe("Home words and shipped slots", () => {
     const panel = await homeBox(html, "figure", "The archive atlas");
     expect(panel.attrs.id).toBe("earthPanel");
     expect((await homeOne(panel.html, ".ap-key")).text).toBe("open now catalogued");
-    expect(await homeElements(panel.html, "svg#worldMap a.ctry")).toHaveLength(56);
+    expect(await homeElements(panel.html, "svg#worldMap a.ctry")).toHaveLength(64);
     expect((await homeOne(panel.html, ".ap-strip a")).attrs.href).toBe("/archive");
     const holder = await homeOne(html, ".holders");
     expect((await homeOne(holder.html, "h3")).text).toBe("Who holds the files");
@@ -1434,7 +1434,7 @@ describe("Home words and shipped slots", () => {
     const us = countries.find(country => country.attrs["data-country"] === "us")!;
     expect(us.attrs.href).toBe("/archive?country=us");
     expect(us.text).toContain("Open now · 1 of ");
-    expect((await homeOne(panel.html, ".ap-strip")).text).toBe("676 collections · 55 countries · international bodies · 1 open now Browse the archive");
+    expect((await homeOne(panel.html, ".ap-strip")).text).toBe("863 collections · 63 countries · international bodies · 1 open now Browse the archive");
   });
 
   it("Failed read of the open collections", async () => {
@@ -1444,7 +1444,7 @@ describe("Home words and shipped slots", () => {
     const panel = await homeBox(html, "figure", "The archive atlas");
     expect(await homeElements(panel.html, "circle.c-open")).toHaveLength(0);
     const titles = await homeElements(panel.html, "a.ctry > title");
-    expect(titles).toHaveLength(56);
+    expect(titles).toHaveLength(64);
     for (const title of titles) expect(title.text).toMatch(/— Collection status unavailable\.$/);
     expect((await homeOne(panel.html, ".ap-strip .mono")).text).toMatch(/· 1 open now$/);
   });
@@ -1454,7 +1454,7 @@ describe("Home words and shipped slots", () => {
     const { html } = await getHome();
     const panel = await homeBox(html, "figure", "The archive atlas");
     const strip = (await homeOne(panel.html, ".ap-strip .mono")).text;
-    expect(strip).toBe(`676 collections · 55 countries · international bodies · ${gap}`);
+    expect(strip).toBe(`863 collections · 63 countries · international bodies · ${gap}`);
     expect(strip).not.toMatch(/\b0 open/);
     expect(await homeElements(panel.html, 'a.ctry[data-country="us"] circle.c-open')).toHaveLength(1);
   });
@@ -1466,7 +1466,7 @@ describe("Home words and shipped slots", () => {
     const home = await labels(html);
     expect(home).toEqual(await labels(archive));
     expect(home).toHaveLength(9);
-    expect(home[0]).toBe("193 National archives and presidential libraries");
+    expect(home[0]).toBe("202 National archives and presidential libraries");
   });
 
   it("A missing Review count does not become zero or hide working agents", async () => {
@@ -3136,8 +3136,8 @@ describe("Take part", () => {
       .toEqual(["1,200 pages, measured", "7,388 digital objects, stated by the holder",
         "7,700+ (pages on the mirror only, not the holder's total), claimed", "9,358 pages, stated by the holder", null]);
     // The same words on every page that shows an entry: C0283 is claimed in the committed catalogue.
-    const expected: Record<string, string> = { C0019: "7,700+ (pages on the mirror only, not the holder's total), claimed",
-      C0283: "9,358 pages, claimed", C0562: "7,388 digital objects, stated by the holder" };
+    const expected: Record<string, string> = { C0019: "10,781 pages, measured",
+      C0283: "9,358 pages, claimed" };
     const takePart = (await homeOne((await getTakePart()).html, "#coming")).text;
     for (const words of Object.values(expected)) expect(takePart).toContain(words);
     for (const [id, country] of [["C0019", "au"], ["C0283", "gb"]]) {
@@ -3153,10 +3153,10 @@ describe("Take part", () => {
   });
 
   it("Each catalogue entry ranks once, by its first tier", async () => {
-    // Denmark C0175 and Spain C0189 state and claim the same figure: the stated one is shown, never the claimed copy.
+    // Denmark C0175 and Spain C0189 state, claim and measure a figure: the measured one is shown, never a copy.
     const titles = (await homeElements((await getHome()).html, "#circles title")).map(title => title.text);
-    expect(titles.find(title => title.startsWith("Denmark,"))).toContain("Largest: Danish Air Force UFO archive · 329 pages, stated by the holder.");
-    expect(titles.find(title => title.startsWith("Spain,"))).toContain("Largest: Spanish Air Force declassified UFO case files · 1,900 pages, stated by the holder.");
+    expect(titles.find(title => title.startsWith("Denmark,"))).toContain("Largest: Danish Air Force UFO archive · 339 pages, measured.");
+    expect(titles.find(title => title.startsWith("Spain,"))).toContain("Largest: Spanish Air Force declassified UFO case files · 2,033 pages, measured.");
     // A measured figure outranks the same entry's larger claim: the entry ranks by 10, below another's stated 500.
     const largest = (await takePartBrowse["../src/archive/browse.tsx"]()).largest!;
     const sized = (id: string, english: string, pages: Record<string, { as_written: string; value: number } | null>) =>

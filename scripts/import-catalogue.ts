@@ -2,16 +2,16 @@ import { createHash } from "node:crypto";
 import type { Catalogue } from "../src/archive/catalogue.ts";
 
 const countryNames: Record<string, string> = {
-  AR: "Argentina", AU: "Australia", BE: "Belgium", BG: "Bulgaria", BR: "Brazil", CA: "Canada",
-  CH: "Switzerland", CL: "Chile", CN: "China", CR: "Costa Rica", CZ: "Czechia", DE: "Germany",
+  AR: "Argentina", AT: "Austria", AU: "Australia", BE: "Belgium", BG: "Bulgaria", BR: "Brazil", CA: "Canada",
+  CH: "Switzerland", CL: "Chile", CN: "China", CO: "Colombia", CR: "Costa Rica", CZ: "Czechia", DE: "Germany",
   DK: "Denmark", DZ: "Algeria", EE: "Estonia", ES: "Spain", ET: "Ethiopia", FK: "Falkland Islands",
-  FR: "France", GB: "United Kingdom", HK: "Hong Kong", HN: "Honduras", IE: "Ireland", IL: "Israel",
-  IN: "India", INT: "International bodies", IT: "Italy", JE: "Jersey", JO: "Jordan", JP: "Japan",
+  FR: "France", GB: "United Kingdom", HK: "Hong Kong", HN: "Honduras", ID: "Indonesia", IE: "Ireland", IL: "Israel",
+  IN: "India", INT: "International bodies", IS: "Iceland", IT: "Italy", JE: "Jersey", JO: "Jordan", JP: "Japan",
   KE: "Kenya", KR: "South Korea", LR: "Liberia", LU: "Luxembourg", LV: "Latvia", MA: "Morocco",
   MX: "Mexico", MY: "Malaysia", NG: "Nigeria", NL: "Netherlands", NO: "Norway", NZ: "New Zealand",
-  PE: "Peru", PH: "Philippines", PL: "Poland", RU: "Russia", SE: "Sweden", SM: "San Marino",
-  TR: "Turkey", TW: "Taiwan", UA: "Ukraine", UG: "Uganda", US: "United States", UY: "Uruguay",
-  UZ: "Uzbekistan", ZA: "South Africa",
+  PE: "Peru", PH: "Philippines", PL: "Poland", PT: "Portugal", RU: "Russia", SE: "Sweden", SG: "Singapore", SM: "San Marino",
+  TH: "Thailand", TR: "Turkey", TW: "Taiwan", UA: "Ukraine", UG: "Uganda", US: "United States", UY: "Uruguay",
+  UZ: "Uzbekistan", VN: "Vietnam", ZA: "South Africa",
 };
 const kinds: Record<string, Catalogue["collections"][number]["kind"]> = {
   "national archive or presidential library": "National archives and presidential libraries",
