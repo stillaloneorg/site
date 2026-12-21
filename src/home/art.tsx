@@ -88,7 +88,7 @@ const placements: Record<string, Record<ArtPlacement, number>> = {
 };
 // One card and tile for each distinct drawing, before the registry aliases below.
 export const coverSprite = "/assets/progress/art/v1/covers.svg";
-export const tileSprite = "/assets/archive/art/v1/tiles.svg";
+export const tileSprite = "/assets/archive/art/v2/tiles.svg";
 export const coverIds = Object.keys(placements);
 
 // Production's ids reuse the drawings made for staging's ids.
@@ -152,6 +152,8 @@ export function collectionArt(id: string): CollectionArt | null {
 export function ArtDefs() {
   return <svg width="0" height="0" class="art-defs" aria-hidden="true" focusable="false"><defs>{raw(`<filter id="art-def-grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="1.05" numOctaves="2" seed="7" stitchTiles="stitch" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .7 -.25" result="grainAlpha"/><feFlood flood-color="var(--grain-ink)" result="grainColour"/><feComposite in="grainColour" in2="grainAlpha" operator="in"/></filter><filter id="art-def-rough" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="2.4" numOctaves="1" seed="3" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="1.1" xChannelSelector="R" yChannelSelector="G" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="11" result="t2"/><feColorMatrix in="t2" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.4 1.95" result="m"/><feComposite in="d" in2="m" operator="in"/></filter><filter id="art-def-pageShadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="var(--page-shadow-ink)" flood-opacity="0.22"/></filter><filter id="art-def-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter><filter id="art-def-softer" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6"/></filter><radialGradient id="art-def-paperVig" cx="48%" cy="44%" r="72%"><stop offset="58%" stop-color="var(--paper-vignette)" stop-opacity="0"/><stop offset="100%" stop-color="var(--paper-vignette)" stop-opacity="0.24"/></radialGradient><radialGradient id="art-def-corona" cx="50%" cy="50%" r="50%"><stop offset="22%" class="cs0"/><stop offset="100%" class="cs1"/></radialGradient><radialGradient id="art-def-plateVig" cx="50%" cy="50%" r="70%"><stop offset="60%" class="pv0"/><stop offset="100%" class="pv1"/></radialGradient>`)}</defs></svg>;
 }
+
+export const hasArt = (id: string, placement: ArtPlacement) => picture(id, placement) !== null;
 
 function picture(id: string, placement: ArtPlacement) {
   return Object.hasOwn(placements, id) ? drawings[placements[id][placement]] : null;

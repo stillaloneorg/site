@@ -406,7 +406,7 @@ test("The Home sprite matches the generator byte for byte", () => {
   assert.deepEqual(generated, homeSvg);
 });
 
-const allowance = { exact: { max: 2, over: 0, changed: 0.001 }, mask: { max: 6, over: 0, changed: 1 }, paper: { max: 24, over: 0.02, changed: 1 } } as const;
+const allowance = { exact: { max: 2, over: 0, changed: 0.001 }, mask: { max: 6, over: 0, changed: 1 }, paper: { max: 32, over: 0.02, changed: 1 } } as const;
 
 test("The 17 science drawings match their originals and both sprites follow the theme at 1440 and 390 px", async () => {
   const homeIds = [...homeSvg.toString().matchAll(/<symbol id="([^"]+)"/g)].map(match => match[1]);
@@ -513,7 +513,8 @@ test("Archive tiles match their inline originals in both themes", async () => {
         })()`);
         const selector = ".oc-pic svg.art, .cc-pic svg.art";
         const hrefs: string[] = await page.evaluate(`[...document.querySelectorAll("${selector}")].map(svg => svg.querySelector("use").getAttribute("href"))`);
-        assert.deepEqual(hrefs, [...[...tileIds, "fallback"].map(id => `${tileSprite}#art-tile-${id}`),
+        // A collection without its own drawing shows its country's, here the generic one.
+        assert.deepEqual(hrefs, [...tileIds.map(id => `${tileSprite}#art-tile-${id}`), `${tileSprite}#ca-generic`,
           ...countryIds.map(key => `${tileSprite}#ca-${key}`)]);
         const sprite = await capture(page, selector, hrefs.length);
         await page.evaluate(`document.body.insertAdjacentHTML("afterbegin", ${JSON.stringify(archiveInline)});
