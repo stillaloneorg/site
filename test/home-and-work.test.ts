@@ -1772,6 +1772,9 @@ describe("Home published figures", () => {
     const { html } = await getHome();
     const finished = await homeReadout(html, "Published");
     expect(finished.text).toMatch(/^Published 0 documents/);
+    await homePublication({ documents_finished: 1, documents_known: 1, pages_finished: 1 });
+    await clearHome();
+    expect((await homeReadout((await getHome()).html, "Published")).text).toMatch(/^Published 1 document 100% of the documents 1 page · 0 countries/);
     expect(await homeElements(finished.html, '.hair, [role="img"]')).toHaveLength(0);
   });
 

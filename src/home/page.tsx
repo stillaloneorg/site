@@ -257,7 +257,7 @@ function Funnel({ stages }: { stages: Stage[] }) {
     {stages.map((stage, i) => {
       const bar = stage.of && stage.value !== null && stage.of.total ? share(stage.value, stage.of.total) : null;
       return <div class="fn-stage"><div class="fn-head" style={`grid-area:1/${i + 1}`}><p class="ro-l">{stage.label}</p>
-        <p class="fn-n"><span class="ro-v fn-v">{stage.value === null ? "" : n(stage.value)}</span>{stage.value !== null && <span class="fn-u">{stage.unit}</span>}</p>
+        <p class="fn-n"><span class="ro-v fn-v">{stage.value === null ? "" : n(stage.value)}</span>{stage.value !== null && <span class="fn-u">{stage.value === 1 ? stage.unit.slice(0, -1) : stage.unit}</span>}</p>
         {bar && <span class="fn-bar"><span class={"hair" + (bar.percent > 0 && bar.percent < 1 ? " fn-stub" : "")} role="img" aria-label={`${bar.text} ${stage.of!.words}`}><i style={`width:${bar.percent}%`} /></span>
           <span class="fn-pct mono">{bar.text} {stage.of!.words}</span></span>}</div>
         <div class="fn-sub" style={`grid-area:3/${i + 1}`}>{stage.value === null ? <NA text={gap} /> : stage.sub}</div></div>;
