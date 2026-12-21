@@ -352,7 +352,7 @@ export async function progressPage(c: Context) {
   return c.render(<Shell title="Progress" description={description} canonical={canonical} structured={structured} theme={cookieTheme(c)}
     current="Progress" user={shellUser(c)}>
     <link rel="stylesheet" href="/assets/home/v1/art.css" />
-    <link rel="stylesheet" href="/assets/progress/v4/progress.css" />
+    <link rel="stylesheet" href="/assets/progress/v5/progress.css" />
     <Head publication={publication} open={collections?.filter(item => item.state === "open").length} />
     <RecordSection collections={collections} totals={totals} at={at} />
     <Sky />
