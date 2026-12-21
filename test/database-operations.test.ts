@@ -318,7 +318,7 @@ it("The minute job on an empty migrated database gives 0 and null", async () => 
     agents_24h: 0, documents_known: 0, collections_open: 0, science_open: 0,
     pages_known: 0, pages_read_once: 0, pages_read_twice: 0, pages_unread: 0, lines_waiting: 0, lines_third_check: 0, lines_settled_today: 0,
     english_waiting: 0, english_oldest_wait: null, flags_waiting: 0, flags_oldest_wait: null, science_people_waiting: 0,
-    documents_finished: 0, volunteers: 0, project_readers_last_seen: null, first_event_at: null, ledger_rows: 0,
+    documents_finished: 0, pages_finished: 0, volunteers: 0, project_readers_last_seen: null, first_event_at: null, ledger_rows: 0,
     ...Object.fromEntries(["claude", "gpt", "gemini", "grok", "muse", "other"].flatMap(f => [
       ["second_waiting_" + f, 0], ["second_oldest_wait_" + f, null], ["second_mean_wait_" + f, null]])),
     second_waiting_day: 0,

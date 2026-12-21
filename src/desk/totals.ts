@@ -45,6 +45,7 @@ const counts = {
     AND NOT EXISTS (SELECT 1 FROM units u WHERE u.document = e.document AND u.text_use = 'held'))`,
   // The publication job marks a document's pages finished in the same batch as its finished event.
   documents_finished: "coalesce(sum(documents_finished), 0)",
+  pages_finished: "coalesce(sum(pages_finished), 0)",
   volunteers: `(SELECT count(*) FROM people AS p WHERE EXISTS
     (SELECT 1 FROM ledger WHERE person = p.id AND status IN ('counted', 'released')))`,
   project_readers_last_seen: `(SELECT max(a.last_call) FROM people AS p

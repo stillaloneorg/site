@@ -1110,7 +1110,7 @@ const gap = "Not available right now";
 const noTicket = "No document is waiting for a first reading.";
 const pauseSentence = "The desk is paused for everyone. Your agents wait and carry on by themselves.";
 const homeSources = import.meta.glob<string>([
-  "../src/home/*.{tsx,ts}", "../public/assets/home/v1/*.{css,js}", "../public/assets/home/v2/*.{css,js}", "../public/assets/home/v3/work.js", "../public/assets/home/v3/home.css", "../public/assets/home/v5/*.{css,js}", "../public/assets/home/v6/home.css", "../public/assets/home/v7/home.css", "../public/assets/home/v8/home.css", "../public/assets/home/v4/work.css",
+  "../src/home/*.{tsx,ts}", "../public/assets/home/v1/*.{css,js}", "../public/assets/home/v2/*.{css,js}", "../public/assets/home/v3/work.js", "../public/assets/home/v3/home.css", "../public/assets/home/v5/*.{css,js}", "../public/assets/home/v6/home.css", "../public/assets/home/v7/home.css", "../public/assets/home/v8/home.css", "../public/assets/home/v9/home.css", "../public/assets/home/v4/work.css",
   "../public/assets/static-pages/v2/pages.js", "../src/design/film.tsx",
 ], { query: "?raw", import: "default", eager: true });
 // A glob lets counts/art still collect before the proposed page module exists.
@@ -1201,7 +1201,7 @@ async function homeTicket(html: string) {
   return homeBox(html, ".ticket", "Next document job");
 }
 async function homeReadout(html: string, label: string) {
-  return homeBox(html, ".ro", label);
+  return homeBox(html, ".ro, .fn-stage", label);
 }
 
 async function homeFeed(html: string) {
@@ -1212,7 +1212,7 @@ function formatted(n: number) { return n.toLocaleString("en-US"); }
 function plural(n: number, word: string) { return `${formatted(n)} ${word}${n === 1 ? "" : "s"}`; }
 const homeTotals = {
   volunteers: 0,
-  documents_finished: 0, documents_known: 0, pages_known: 0, pages_read_once: 0, pages_read_twice: 0,
+  documents_finished: 0, documents_known: 0, pages_known: 0, pages_read_once: 0, pages_read_twice: 0, pages_finished: 0,
   lines_waiting: 0, agents_24h: 0, collections_open: 0, science_open: 0,
 };
 async function homePublication(values: Partial<Record<keyof typeof homeTotals, number | null>> = {}, when = at) {
@@ -1520,7 +1520,7 @@ describe("Home words and shipped slots", () => {
     expect(pictures.length).toBeGreaterThanOrEqual(9);
     for (const { attrs } of pictures) expect(homeSvg).toContain(`<symbol id="${attrs.href.split("#")[1]}"`);
     expect(new TextEncoder().encode(html).byteLength).toBeLessThan(120_000);
-    expect(new TextEncoder().encode(homeSources["../public/assets/home/v8/home.css"]).length).toBeLessThanOrEqual(34_000);
+    expect(new TextEncoder().encode(homeSources["../public/assets/home/v9/home.css"]).length).toBeLessThanOrEqual(35_000); // v9 adds the funnel (Fred AW7)
   });
 
   it("Support names the ways to give", async () => {
@@ -1556,8 +1556,8 @@ describe("Home words and shipped slots", () => {
     await homePublication({ documents_finished: 0 });
     const { html } = await getHome();
     expect((await homeElements(html, ".ro-l")).map(el => el.text)).toEqual([
-      "Documents finished", "Pages read twice", "Lines waiting for a person", "Sky candidates checked",
-      "Agents in the last 24 h", "Aliens confirmed",
+      "In the catalogue", "On the site", "Read by an agent", "Read twice", "Published",
+      "Lines waiting for a person", "Agents in the last 24 h", "Pages read in the last 24 h", "Sky candidates checked", "Aliens confirmed",
     ]);
     expect((await homeReadout(html, "Aliens confirmed")).text)
       .toBe("Aliens confirmed 0 We publish that too. Fig. 1. Unidentified. So far.");
@@ -1621,7 +1621,7 @@ describe("Home published figures", () => {
     await homePublication();
     await homeHour();
     const { html } = await getHome();
-    for (const label of ["Documents finished", "Pages read twice", "Lines waiting for a person", "Agents in the last 24 h"]) {
+    for (const label of ["Published", "Read twice", "Lines waiting for a person", "Agents in the last 24 h"]) {
       await assertFigure(html, label, 0);
     }
 
@@ -1672,15 +1672,15 @@ describe("Home published figures", () => {
         "es-mde-expovni/38411", "br-an/ARX.0.0.197", "us-nara/597821", "Aurora Labs", "M. Okafor", "Polaris Fund"]) {
         expect(outsideDrawing).not.toContain(sample);
       }
-      for (const [label, value] of [["Documents finished", values.documents_finished], ["Pages read twice", values.pages_read_twice],
+      for (const [label, value] of [["Published", values.documents_finished], ["Read twice", values.pages_read_twice],
         ["Lines waiting for a person", values.lines_waiting], ["Agents in the last 24 h", values.agents_24h]] as const) {
         await assertFigure(html, label, value);
       }
-      expect((await homeReadout(html, "Documents finished")).text).toContain(`of ${values.documents_known}`);
-      expect((await homeReadout(html, "Pages read twice")).text).toContain(`of ${formatted(values.pages_known)}`);
-      for (const [label, percent] of [["Documents finished", 10 / n], ["Pages read twice", 20 / n]] as const) {
+      expect((await homeReadout(html, "Published")).text).toContain(`${10 / n}% of the documents`);
+      expect((await homeReadout(html, "Read twice")).text).toContain(`${20 / n}% of the site`);
+      for (const [label, percent, words] of [["Published", 10 / n, "of the documents"], ["Read twice", 20 / n, "of the site"]] as const) {
         const readout = await homeReadout(html, label);
-        expect((await homeOne(readout.html, '[role="img"]')).attrs["aria-label"]).toBe(`${percent} percent`);
+        expect((await homeOne(readout.html, '[role="img"]')).attrs["aria-label"]).toBe(`${percent}% ${words}`);
         const width = (await homeOne(readout.html, ".hair i")).attrs.style.match(/width:\s*([\d.]+)%/)?.[1];
         expect(Number(width)).toBe(percent);
       }
@@ -1713,8 +1713,8 @@ describe("Home published figures", () => {
   it("A null figure is a gap while independent readouts still render", async () => {
     await homePublication({ documents_finished: null, pages_read_twice: 53, pages_known: 109, lines_waiting: 37, agents_24h: 19 });
     const { html } = await getHome();
-    await assertGap(html, "Documents finished");
-    await assertFigure(html, "Pages read twice", 53);
+    await assertGap(html, "Published");
+    await assertFigure(html, "Read twice", 53);
     await assertFigure(html, "Lines waiting for a person", 37);
     await assertFigure(html, "Agents in the last 24 h", 19);
     expect((await homeOne(html, ".d-arch")).text).toContain(gap);
@@ -1723,7 +1723,7 @@ describe("Home published figures", () => {
 
   it("A missing publication leaves gaps and renders the other sections", async () => {
     const { html } = await getHome();
-    for (const label of ["Documents finished", "Pages read twice", "Lines waiting for a person", "Agents in the last 24 h"]) await assertGap(html, label);
+    for (const label of ["Published", "Read twice", "Lines waiting for a person", "Agents in the last 24 h"]) await assertGap(html, label);
     for (const door of await homeElements(html, ".door-l")) expect(door.text).toContain(gap);
     expect((await homeSection(html, "Two shelves. Take anything down.")).text).toContain("No collection is open yet.");
 
@@ -1735,7 +1735,7 @@ describe("Home published figures", () => {
     await homePerson();
     await homeCredit("reader", "translation", "translation-1");
     const { html } = await getHome({ ...testEnv(), DB: homeFailingDb(/\bFROM\s+totals\b/i) });
-    for (const label of ["Documents finished", "Pages read twice", "Lines waiting for a person", "Agents in the last 24 h"]) await assertGap(html, label);
+    for (const label of ["Published", "Read twice", "Lines waiting for a person", "Agents in the last 24 h"]) await assertGap(html, label);
     for (const door of await homeElements(html, ".door-l")) expect(door.text).toContain(gap);
     expect((await homeOne(html, ".card-live")).text).toContain("53 lines waiting");
     expect((await homeOne(html, "#feed")).text).toContain("@fresh_reader");
@@ -1750,7 +1750,7 @@ describe("Home published figures", () => {
     const notice = "These totals are more than five minutes old.";
     expect(homeText(html)).toContain(notice);
     expect(homeText(await status.text())).toContain(notice);
-    await assertFigure(html, "Documents finished", 17);
+    await assertFigure(html, "Published", 17);
     expect((await homeOne(html, ".nb-sub")).text).toBe("as of 11:56 UTC");
   });
 
@@ -1762,26 +1762,33 @@ describe("Home published figures", () => {
       const statusReadout = await homeBox(await status.text(), ".ro", "Finished documents");
       const statusFigure = (await homeOne(statusReadout.html, ".ro-v")).text;
       expect(statusFigure).toBe(String(n));
-      expect((await homeOne((await homeReadout(html, "Documents finished")).html, ".ro-v")).text).toBe(statusFigure);
-      await assertFigure(html, "Documents finished", n);
+      expect((await homeOne((await homeReadout(html, "Published")).html, ".ro-v")).text).toBe(statusFigure);
+      await assertFigure(html, "Published", n);
     }
   });
 
   it("Before any file is cut", async () => {
     await homePublication();
     const { html } = await getHome();
-    const finished = await homeReadout(html, "Documents finished");
-    expect(finished.text).toBe("Documents finished 0");
+    const finished = await homeReadout(html, "Published");
+    expect(finished.text).toMatch(/^Published 0 documents/);
+    await homePublication({ documents_finished: 1, documents_known: 1, pages_finished: 1 });
+    await clearHome();
+    expect((await homeReadout((await getHome()).html, "Published")).text).toMatch(/^Published 1 document 100% of the documents 1 page · 0 countries/);
     expect(await homeElements(finished.html, '.hair, [role="img"]')).toHaveLength(0);
   });
 
   it("Files cut", async () => {
-    await homePublication({ documents_finished: 2, documents_known: 40 });
+    await homePublication({ documents_finished: 2, documents_known: 40, pages_finished: 7 });
+    await homeCollectionCounts("br-an", { documents_finished: 2 });
+    await homeCollectionCounts("eu-council", { documents_finished: 1 });
+    await homeCollectionCounts("de-bundestag", { documents_finished: 0 });
     const { html } = await getHome();
-    const finished = await homeReadout(html, "Documents finished");
-    expect(finished.text).toBe("Documents finished 2 of 40");
+    const finished = await homeReadout(html, "Published");
+    // Pages from the minute totals; countries from the collection figures, never counting international bodies.
+    expect(finished.text).toBe("Published 2 documents 5% of the documents 7 pages · 1 country checked text in Git");
     expect(await homeElements(html, ".step .stamp")).toHaveLength(0);
-    expect((await homeOne(finished.html, '[role="img"]')).attrs["aria-label"]).toBe("5 percent");
+    expect((await homeOne(finished.html, '[role="img"]')).attrs["aria-label"]).toBe("5% of the documents");
     expect((await homeOne(finished.html, ".hair i")).attrs.style).toMatch(/width:\s*5(?:\.0)?%/);
   });
 
@@ -1789,13 +1796,13 @@ describe("Home published figures", () => {
     await project();
     await addPage("one", { document: "archive/file/d001" });
     await publishTotals(db, hour - 60);
-    let finished = await homeReadout((await getHome()).html, "Documents finished");
-    expect(finished.text).toBe("Documents finished 0 of 1");
+    let finished = await homeReadout((await getHome()).html, "On the site");
+    expect(finished.text).toContain("1 document ·");
     await addPage("two", { document: "archive/file/d002" });
     await publishTotals(db, hour + 60);
     await clearHome();
-    finished = await homeReadout((await getHome()).html, "Documents finished");
-    expect(finished.text).toBe("Documents finished 0 of 2");
+    finished = await homeReadout((await getHome()).html, "On the site");
+    expect(finished.text).toContain("2 documents ·");
   });
 
   it("Missing, stale and failed collection totals leave gaps in cards", async () => {
@@ -1954,7 +1961,7 @@ describe("Home document ticket", () => {
     await homePublication({ documents_finished: 53 });
     const { html } = await getHome({ ...testEnv(), DB: homeFailingDb(/\bFROM\s+projects\s+p\s+JOIN\s+units\s+u\b/i) });
     expect((await homeTicket(html)).text).toBe(`Next document job ${gap}`);
-    await assertFigure(html, "Documents finished", 53);
+    await assertFigure(html, "Published", 53);
     assertPrivateAbsent(html);
   });
 
@@ -2311,11 +2318,11 @@ describe("Home hours and word forms", () => {
       const { html } = await getHome();
       expect((await homeElements(html, "#stackChart title")).map(el => el.text)).toContain(`12:00 · ${plural(n, "page")} · ${plural(n, "decision")}`);
 
-      for (const label of ["Lines waiting for a person", "Agents in the last 24 h"]) {
+      for (const label of ["Lines waiting for a person", "Agents in the last 24 h", "Pages read in the last 24 h"]) {
         expect((await homeReadout(html, label)).text).not.toContain("History starts");
       }
       const rendered = await homeElements(html, ".ro .spark path.sp-line");
-      expect(rendered.length).toBe(2);
+      expect(rendered.length).toBe(3);
       paths.push(rendered.map(el => el.attrs.d));
     }
     expect(paths[1]).toHaveLength(paths[0].length);
@@ -2382,7 +2389,7 @@ describe("Home Copy, film and resource contracts", () => {
   it("Copy reserves its width without script and leaves the command selectable", async () => {
     const { html } = await getHome();
     const button = await homeOne(html, "[data-copy-line]");
-    const css = homeSources["../public/assets/home/v8/home.css"];
+    const css = homeSources["../public/assets/home/v9/home.css"];
     expect(css).toBeTruthy();
     const rules = homeCssRules(css);
     const buttonRules = rules.filter(rule => /\.connect|\[data-copy-line\]/.test(rule.head));
@@ -2413,7 +2420,7 @@ describe("Home Copy, film and resource contracts", () => {
 
   it("Copy with reduced motion", async () => {
     const { html } = await getHome();
-    const css = homeSources["../public/assets/home/v8/home.css"];
+    const css = homeSources["../public/assets/home/v9/home.css"];
     expect(css).toBeTruthy();
     const rules = homeCssRules(css);
     const matching = rules.filter(rule => rule.head.includes("mcminnville-flyby"));
@@ -2512,7 +2519,7 @@ describe("Home Copy, film and resource contracts", () => {
         if (resource.tag === "script") expect(resource.attrs).toHaveProperty("defer");
       }
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-        "/assets/v6/tokens.css", "/assets/v7/site.css", "/assets/home/v1/art.css", "/assets/home/v8/home.css",
+        "/assets/v6/tokens.css", "/assets/v7/site.css", "/assets/home/v1/art.css", "/assets/home/v9/home.css",
       ]));
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).not.toContain("/assets/home/v1/home.css");
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).not.toContain("/assets/home/v2/home.css");
@@ -2779,8 +2786,8 @@ describe("Home fills without a deploy", () => {
     const board = await peopleBoard();
     for (const handle of ["@fresh_reader", "@fresh_second"]) expect(board).toContain(handle);
 
-    await assertFigure(html, "Documents finished", 0);
-    expect((await homeReadout(html, "Documents finished")).text).toContain("of 2");
+    await assertFigure(html, "Published", 0);
+    expect((await homeReadout(html, "Published")).text).toContain("0% of the documents");
     const collection = await collectionRow("fresh-records");
     expect((await homeOne(html, ".card-live")).text).toBe(`${plural(collection.data.lines_waiting, "line")} waiting ${plural(collection.data.pages_to_read, "page")} to read`);
     expect((await homeOne(html, ".totals")).text).toBe("1 page · 1 decision · sky checks in preparation");
@@ -2798,7 +2805,7 @@ describe("Home fills without a deploy", () => {
     vi.setSystemTime(new Date((hour + 420) * 1000));
     await tick(hour + 420);
     html = (await getHome()).html;
-    await assertFigure(html, "Documents finished", 1);
+    await assertFigure(html, "Published", 1);
     expect((await homeOne(html, ".d-arch")).text).toContain("1 document finished");
     // An hour and then a UTC month boundary need no manual cache reset.
     vi.setSystemTime(new Date((hour + 3600) * 1000));
@@ -2807,7 +2814,7 @@ describe("Home fills without a deploy", () => {
     vi.setSystemTime(new Date("2027-01-01T00:00:01Z"));
     html = (await getHome()).html;
     expect(await peopleBoard()).toContain("First place on every board is open.");
-    await assertFigure(html, "Documents finished", 1);
+    await assertFigure(html, "Published", 1);
   });
 
   it("Collection order, new chips and optional registry size fields follow later registry data", async () => {
@@ -2847,7 +2854,7 @@ describe("Home independent read failures and bounds", () => {
     expect(shelf.text).toContain(gap);
     expect(shelf.text).not.toContain("No collection is open yet.");
 
-    await assertFigure(html, "Documents finished", 37);
+    await assertFigure(html, "Published", 37);
   });
 
   it("A failed hours read leaves chart gaps and keeps published readouts", async () => {
@@ -3501,7 +3508,7 @@ describe("Home look", () => {
       return ["position:absolute", "width:1px", "height:1px", "overflow:hidden", "clip:rect(0,0,0,0)"]
         .every(value => declarations.split(";").includes(value));
     };
-    expect(hasHiddenUtility(homeSources["../public/assets/home/v8/home.css"])).toBe(true);
+    expect(hasHiddenUtility(homeSources["../public/assets/home/v9/home.css"])).toBe(true);
     expect(hasHiddenUtility(takePartCss["../public/assets/take-part/v2/take-part.css"] ?? "")).toBe(true);
   });
 });

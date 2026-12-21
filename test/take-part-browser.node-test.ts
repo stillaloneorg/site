@@ -539,7 +539,7 @@ test("Archive tiles match their inline originals in both themes", async () => {
 
 // Home uses the same real Worker, local assets and isolated Chrome as Take part.
 // A content-sized box can collapse again when scrolled out of view. Draw all six groups at once.
-test("Home keeps the drawing boxes and page height of v5 in both themes at 1440, 1024 and 390 px", async () => {
+test("Home keeps the drawing boxes of v5 in both themes at 1440, 1024 and 390 px", async () => {
   clearHomeKept();
   rows = sql => sql.includes("FROM projects p WHERE p.kind = 'collection'")
     ? ["us-bluebook", "us-fbi-vault", "us-rg615", "us-pursue", "es-defensa"].map(id => ({ id, data: "{}", opened: null }))
@@ -570,13 +570,16 @@ test("Home keeps the drawing boxes and page height of v5 in both themes at 1440,
         // The page loaded without scripts. Allow the link callbacks and their timeout to run.
         await page.devtools("Emulation.setScriptExecutionDisabled", { value: false });
         await page.evaluate(`new Promise((resolve, reject) => {
-          const link = document.querySelector('link[href="/assets/home/v8/home.css"]');
+          const link = document.querySelector('link[href="/assets/home/v9/home.css"]');
           const timeout = setTimeout(() => reject(new Error("Timed out loading Home v5")), 5000);
           link.onload = () => { clearTimeout(timeout); resolve(true); };
           link.onerror = () => { clearTimeout(timeout); reject(new Error("Failed to load Home v5")); };
           link.href = "/assets/home/v5/home.css";
         })`);
-        assert.deepEqual(await page.evaluate(layout), current, `v6 boxes differ from v5 at ${width} px, ${theme}`);
+        // v9's funnel band (Fred AW7) is taller than v5's readouts, so everything below it moves down: compare
+        // each box's place across and its size, not its height on the page.
+        const sizes = (boxes: number[][]) => boxes.slice(1).map(([x, , w, h]) => [x, w, h]);
+        assert.deepEqual(sizes(await page.evaluate(layout)), sizes(current), `v6 boxes differ from v5 at ${width} px, ${theme}`);
       }, "/");
     }
   } finally { rows = () => []; }
