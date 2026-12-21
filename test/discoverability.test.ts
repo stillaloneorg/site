@@ -1119,7 +1119,7 @@ describe("Archive page structured data", () => {
           url: requestOrigin + "/archive", description, inLanguage: "en",
           dataset: ["br-records", project].map(id => ({ "@id": requestOrigin + "/archive/" + id + "#dataset" })),
         });
-        expect(description).toBe("Government files on unidentified things in the sky, from 55 countries and international bodies.");
+        expect(description).toBe("Government files on unidentified things in the sky, from 63 countries and international bodies.");
         expect((await elements(html, 'link[rel="canonical"]'))[0].attrs.href).toBe(requestOrigin + "/archive");
       }
     }

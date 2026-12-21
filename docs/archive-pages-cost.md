@@ -7,7 +7,7 @@ Row 16, `add-archive-and-document-pages`. Figures are tagged [measured] or [esti
 | Item | Result |
 | --- | --- |
 | `src/archive/catalogue.json` (release of 2026-11-29) | 375,584 bytes raw, 82,826 gzip [measured]; the design estimated about 254 KB |
-| Primaries | 676 in 56 country codes; 657 in the nine drawn holder kinds [measured] |
+| Primaries | 863 in 64 country codes (catalogue of 21 Dec; 676 in 56 before); 657 in the nine drawn holder kinds [measured] |
 | Tier totals | measured 145,642, stated 159,085, claimed 35,049 pages, equal to the release's per-country totals [measured] |
 
 The file is bundled with the Worker and never sent whole to a browser.
@@ -199,6 +199,7 @@ Bytes before publication [measured], with the full committed catalogue. Gzip use
 | `/assets/archive/art/v1/tiles.svg` | — | — | 67,222 | 9,490 |
 | `/assets/archive/art/v2/tiles.svg` (28 countries, decision 431) | — | — | 126,879 | 20,995 |
 | `/assets/archive/art/v3/tiles.svg` (all 56 countries, decision 432) | — | — | 247,696 | 45,006 |
+| `/assets/archive/art/v4/tiles.svg` (all 64 countries, decision 433) | — | — | 277,388 | 50,240 |
 
 The saved response was replayed locally by removing the three inline definition blocks and rewriting their uses. This gave the same bytes as rerendering the Worker for all four fixtures in `test/archive.test.ts` (one, five, six and eight open). The six-collection fixture adds Denmark to the five above. The eight-collection fixture also includes Brazil and the UK. The test checks the HTML size and that every tile references a symbol in the generated file.
 
