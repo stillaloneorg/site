@@ -198,6 +198,7 @@ Bytes before publication [measured], with the full committed catalogue. Gzip use
 | Local Worker, eight open | 147,564 | 23,721 | 80,836 | 12,732 |
 | `/assets/archive/art/v1/tiles.svg` | — | — | 67,222 | 9,490 |
 | `/assets/archive/art/v2/tiles.svg` (28 countries, decision 431) | — | — | 126,879 | 20,995 |
+| `/assets/archive/art/v3/tiles.svg` (all 56 countries, decision 432) | — | — | 247,696 | 45,006 |
 
 The saved response was replayed locally by removing the three inline definition blocks and rewriting their uses. This gave the same bytes as rerendering the Worker for all four fixtures in `test/archive.test.ts` (one, five, six and eight open). The six-collection fixture adds Denmark to the five above. The eight-collection fixture also includes Brazil and the UK. The test checks the HTML size and that every tile references a symbol in the generated file.
 

@@ -15,7 +15,7 @@ import projects from "../src/archive/projects.json";
 import { illustrations } from "../src/archive/art";
 import { coverIds, tileSprite } from "../src/home/art";
 import { buildArchiveSprite } from "../src/home/cover-sprite";
-import tiles from "../public/assets/archive/art/v2/tiles.svg?raw";
+import tiles from "../public/assets/archive/art/v3/tiles.svg?raw";
 import { crashTestDummy, db, fooFighter, page, rows, thirdChecked } from "./desk-fixtures";
 import { FakeArchive } from "./archive-github-fake";
 import { registryEnv } from "./registry-github-fake";
