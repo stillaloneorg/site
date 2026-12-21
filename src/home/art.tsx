@@ -88,7 +88,7 @@ const placements: Record<string, Record<ArtPlacement, number>> = {
 };
 // One card and tile for each distinct drawing, before the registry aliases below.
 export const coverSprite = "/assets/progress/art/v1/covers.svg";
-export const tileSprite = "/assets/archive/art/v2/tiles.svg";
+export const tileSprite = "/assets/archive/art/v3/tiles.svg";
 export const coverIds = Object.keys(placements);
 
 // Production's ids reuse the drawings made for staging's ids.
