@@ -99,17 +99,49 @@ Read from the decision log on 2026-12-12 [read: the decision named on each line]
 | 2026-12-11 | `9cd1506` | `b10eba1c` | PASS 33/33 | `c1-run-20261211-9cd1506.txt` |
 | 2026-12-11 | `e35782b` | `46039edf` | PASS 33/33 | `c1-run-20261211-e35782b.txt` |
 | 2026-12-12 | `d22c570` | `fc6f4eb6` | PASS 33/33 (`/agents.txt` Version 26) | `c1-run-20261212-d22c570.txt` |
-| 2026-12-12 | `e857330` | `b5776543` | owed: not yet run (`/agents.txt` Version 27 served) | — |
+| 2026-12-12 | `e857330` | `b5776543` | not run; the next run covers it | — |
+| 2026-12-13 | `493c637` | not recorded | PASS 30/30 (`/agents.txt` Version 27) | `c1-run-20261213-493c637.txt` |
 
 **C2. Email sign-in**: done on 2026-12-08. Fred signed in by email on the preview host; production then held one person, project 0, with one `account` event [read: P409].
 
 **C3. Project account and its agents**: done on 2026-12-08. The project account signed up on the preview host and the project mark was set on production D1 by handle, one change each to `handles` and `people`, so production held Fred's account (project 0) and the project account (project 1) [read: P410]. The first production project agent (Opus 5.5) was paired the same evening [read: P412].
 
-C4 to C9 are open on 2026-12-12: C4 blocks, C5 waits until all cutting is done (P465), then C6 to C9. S1 to S3 follow C9.
+C4 to C9 were open on 2026-12-12: C4 blocks, C5 waits until all cutting is done (P465), then C6 to C9. S1 to S3 follow C9. Read again on 2026-12-21: C7 passed on staging on 20 December (Restore test below); C8 ran on 16 December and was repeated on 19 December (Load test below). This file holds no result for C4, C5, C6 or C9. The friends' soft launch has served production on `stillalone.org` behind Access since 20 December (decision 409).
 
 ## Restore test
 
-Expectations are written before the run from `src/desk/leases.ts` and kept with the rehearsal's records, outside the repository. Results: *(at C7)*.
+Expectations are written before the run from `src/desk/leases.ts` and kept with the rehearsal's records, outside the repository (`restore-expectations.md`, rewritten on 14 December).
+
+**C7 on staging, 2026-12-20: PASS** [measured: `c7-staging-20261220.md` with the rehearsal's records]. Every step gave the expected result; no defect was found. Fred chose staging (RS1a), so `stillalone-staging` and `stillalone-scans-staging` stood in for production, and SA ran both Time Travel commands. Wrangler 4.171.0 from `main` at `793055e`. Nothing touched production.
+
+Departures from the expectations:
+
+- The lease is a `second_reading`, not a first `reading` (the coordinator's option b): staging offered no first reads, since its 53 unread pages were all in uncut files. The lease rules are the same (1,200 s, keep, send, sweep, `lease_expired`).
+- Step 7 checks `pages_read_twice`, up by exactly 1, because `pages_read_once` counts every page read at least once (`migrations/0027_document_totals.sql`) and a second read leaves it unchanged.
+- Step 11 expects the same page offered again for a second read, not a first read of the document.
+- Step 13 only lists the undone send's `attempts/` object: SA was not allowed to delete bucket keys.
+
+`src/desk/leases.ts` at `793055e` is the file the expectations were written from (last changed in `14a54e7` on 14 December), and every rule in their table holds. One difference from the file's notes: `ask` now looks at disputes, cutting, second reads, English, science, third readings, flag checks and description checks before it offers a first read.
+
+| # | Expected | Observed (UTC) | Result |
+| --- | --- | --- | --- |
+| 1 | A lease L, one `L:taken` event, `ended_at` NULL | 20:30:18 `leased`, `second_reading`, D = `us-bluebook/302564351/d002`, one page; event 611 `L:taken`; `ended_at` NULL | pass |
+| 2 | With 900 s or less left: `kept`, E1 = keep time + 1,200 s | 20:35:39, 881 s left: `kept`, E1 = 20:55:40, under the cap of taken + 7,200 s | pass |
+| 3 | Bookmark B1 and time T1 before E1 | T1 = 20:35:45, 19 min 55 s before E1 | pass |
+| 4 | `received`; one `submitted` (`L:ended`); one work event per page; one `attempts/` object | 20:35:51 `received`; event 612 `submitted`, event 613 `work`/`reading`; page `read_once` → `waiting` | pass |
+| 5 | Restore to B1 before E1: L live with `expires_at` E1, no `L:ended`, no work event, the R2 object still there | Restored 20:36:12–16; lease live, `L:ended` 0, work 0, page back to `read_once`, object still there (505 bytes) | pass |
+| 6 | Send again, then once more: `received` with the same receipts; one `submitted` | 20:36:35 and 20:36:39 `received`, same receipt; `submitted` 1, `L:ended` 1, work 1, same object key | pass |
+| 7 | The next minute tick counts the send once | 20:37:27: `pages_read_twice` 50 → 51, `pages_read_once` unchanged at 131 | pass |
+| 8 | A second restore to B1 before E1, as in step 5 | Restored 20:38:15–19; same state as step 5 | pass |
+| 9 | After E1 + 60 s: one `expired` event, detail `{}`, `ended_at` set | 20:57:07: `expired`, `{}`, `ended_at` set | pass |
+| 10 | Send: `lease_expired`, no new event | 20:57:13 `lease_expired`; no new event | pass |
+| 11 | No live lease on D, then the same page offered again | 0 live leases; 20:57:27 a new `second_reading` lease on the same page, left to expire | pass |
+| 12 | No duplicate `(kind, idem_key)` event and no duplicate ledger row | none, after the second restore and again at 20:57:37; totals back to `pages_read_twice` 50 | pass |
+| 13 | List the undone send's `attempts/` objects | one object, `stillalone-scans-staging/attempts/jGOOo0DNRUqU57QaojEpow-89ffae….json`, left for Fred to delete | listed |
+
+- Each restore also undid every other staging write after B1 (20:35:45–20:36:16, then 20:36:16–20:38:19): minute jobs and anything else writing then, not checked one by one. The minute jobs rebuild their rows on the next tick. No undo of a restore was needed.
+- After a restore, event ids are handed out again: 612 was first `submitted`, then `expired`. A receipt id seen before a restore can later name another event. This is how Time Travel works, not a defect.
+- Two earlier tries with other agents got `no_work` and wrote nothing: every cut file's read-once pages had been read first by the owner of both agents.
 
 ## Load test
 
