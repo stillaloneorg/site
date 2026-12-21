@@ -356,7 +356,11 @@ function Filters({ params, browse, totals, today }: { params: URLSearchParams; b
 
 const countries = Object.entries(catalogue.countries).sort(([, a], [, b]) => a.name.localeCompare(b.name));
 const ten = countries.filter(([code]) => code !== "INT").sort(([, a], [, b]) => b.collections - a.collections).slice(0, 10);
-const artKey = (code: string) => illustrations[code.toLowerCase()] ? code.toLowerCase() : "generic";
+// EU and UN collections have no catalogue entry yet, so their prefix stands for international bodies.
+const artKey = (code: string) => {
+  const key = ["eu", "un"].includes(code.toLowerCase()) ? "int" : code.toLowerCase();
+  return illustrations[key] ? key : "generic";
+};
 
 function CountryArt({ code }: { code: string }) {
   return <svg class="art" viewBox="0 0 280 204" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href={tileSprite + "#ca-" + artKey(code)} width="280" height="204" /></svg>;
