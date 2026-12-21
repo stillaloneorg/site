@@ -44,7 +44,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Page counts by document (two triggers on `units`), their comparison and cost | `migrations/0027_document_totals.sql`, "Document totals" in `docs/d1-size-and-cost.md` |
 | Page and document sums by collection behind the minute totals and the collection figures (three triggers on `document_totals`), their comparison, the rebuild of both levels and cost | `migrations/0029_collection_counts.sql`, "Collection counts" in `docs/d1-size-and-cost.md` |
 | Progress cover sprite (shared drawings from `src/home/art.tsx`) | `public/assets/progress/art/v1/covers.svg`, built with `node scripts/cover-sprite.ts` |
-| Progress stylesheet | `public/assets/progress/v3/progress.css` (`progress/v1`, `progress/v2` and the old Rankings and Analytics stylesheets stay for cached pages) |
+| Progress stylesheet | `public/assets/progress/v4/progress.css` (`progress/v1` to `progress/v3` and the old Rankings and Analytics stylesheets stay for cached pages) |
 | Progress and board tests | `test/progress.test.ts`, `test/rankings.test.ts` |
 | Contest page, chart downloads and gallery section | `src/contests/page.tsx`, `src/contests/gallery.tsx`, the `// row 32` block of `src/index.tsx` |
 | Contest reads (one per section, D1 only) | `src/contests/read.ts` |
@@ -214,7 +214,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Collection drawings, shelf and step icons and the practice page picture | `src/home/art.tsx` (`collectionArt` keys follow registry ids) |
 | Per-collection figures (`collection_totals`, every fifth minute) and the hourly record (`hours`) | `src/home/counts.ts`, the `// row 23: home counts` block of `src/index.tsx` |
 | Home and Take part schema | `migrations/0013_home_and_work.sql` |
-| Home stylesheet, pictures, scripts and welcome poster | `public/assets/home/v7/home.css`, `public/assets/home/v5/` (`pictures.svg` built by `node scripts/home-sprite.ts`, `compare.js`), `public/assets/home/v1/` (`art.css`, `shelf.js`, `welcome-poster.webp`) and `public/assets/static-pages/v2/pages.js`. Earlier Home stylesheets (`v6/home.css` and before) and the old Work and Practice assets stay for cached pages. |
+| Home stylesheet, pictures, scripts and welcome poster | `public/assets/home/v8/home.css`, `public/assets/home/v5/` (`pictures.svg` built by `node scripts/home-sprite.ts`, `compare.js`), `public/assets/home/v1/` (`art.css`, `shelf.js`, `welcome-poster.webp`) and `public/assets/static-pages/v2/pages.js`. Earlier Home stylesheets (`v7/home.css` and before) and the old Work and Practice assets stay for cached pages. |
 | Home and Take part tests | `test/home-and-work.test.ts`, `test/take-part-browser.node-test.ts` (Home's drawing boxes keep their size when drawn, practice and an expanded contest row in headless Chrome) |
 | Home and Take part cost | `docs/home-and-work-cost.md` |
 | Totals read, stale rule and time format shared by Status and Progress | `readPublication` and `utc` in `src/pages/status.tsx` |

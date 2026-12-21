@@ -451,8 +451,8 @@ it.each(["today", "full", "signed-in"])("Progress HTML stays under 120 KB (%s)",
 });
 
 it("Progress keeps the chart and the boards within its stylesheet budget", () => {
-  const sheets = import.meta.glob<string>("../public/assets/progress/v3/progress.css", {
+  const sheets = import.meta.glob<string>("../public/assets/progress/v4/progress.css", {
     query: "?raw", import: "default", eager: true,
   });
-  expect(new TextEncoder().encode(sheets["../public/assets/progress/v3/progress.css"]).length).toBeLessThanOrEqual(20_000);
+  expect(new TextEncoder().encode(sheets["../public/assets/progress/v4/progress.css"]).length).toBeLessThanOrEqual(20_000);
 });

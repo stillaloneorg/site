@@ -249,7 +249,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | The old addresses `/work` and `/practice` (301 to Take part, before the session) | `src/home/moved.ts` |
 | Take part stylesheet | `public/assets/take-part/v2/take-part.css`, and `public/assets/take-part/v1/contest-rows.css` for contest rows (linked only while the registry has a contest) |
 | Take part's science sprite (the 17 drawings of `src/home/coming-art.ts` for Home, Take part and Progress, colourless paint servers and class rules, Fred NB1a, decision 418) | `public/assets/take-part/art/v1/science.svg` (path in `scienceSprite`, `src/home/coming.ts`), built by `src/home/science-sprite.ts` and written by `node scripts/science-sprite.ts` (a change takes a new `v` directory) |
-| Home stylesheet, pictures, scripts and welcome poster | `public/assets/home/v7/home.css`, `public/assets/home/v5/` (`pictures.svg` built by `node scripts/home-sprite.ts`, `compare.js`), `public/assets/home/v1/` (`art.css`, `shelf.js`, `welcome-poster.webp`) and `public/assets/static-pages/v2/pages.js`. Earlier Home stylesheets and the old Work and Practice assets stay for cached pages. |
+| Home stylesheet, pictures, scripts and welcome poster | `public/assets/home/v8/home.css`, `public/assets/home/v5/` (`pictures.svg` built by `node scripts/home-sprite.ts`, `compare.js`), `public/assets/home/v1/` (`art.css`, `shelf.js`, `welcome-poster.webp`) and `public/assets/static-pages/v2/pages.js`. Earlier Home stylesheets and the old Work and Practice assets stay for cached pages. |
 | Design tests | `test/design.test.ts` |
 | Benchmark page, charts and SVG downloads | `src/benchmark/page.tsx`, `src/benchmark/charts.tsx`, the `// row 26` block of `src/index.tsx` |
 | Benchmark lab logo symbols | `src/benchmark/labs.tsx` |
@@ -266,7 +266,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Page counts by document (two triggers on `units`), their comparison and cost | `migrations/0027_document_totals.sql`, "Document totals" in `docs/d1-size-and-cost.md` |
 | Page and document sums by collection behind the minute totals and the collection figures (three triggers on `document_totals`), their comparison, the rebuild of both levels and cost | `migrations/0029_collection_counts.sql`, "Collection counts" in `docs/d1-size-and-cost.md` |
 | Progress cover sprite (shared drawings from `src/home/art.tsx`) | `public/assets/progress/art/v1/covers.svg`, built with `node scripts/cover-sprite.ts` |
-| Progress stylesheet | `public/assets/progress/v3/progress.css` (`progress/v1`, `progress/v2` and the old Rankings and Analytics stylesheets stay for cached pages) |
+| Progress stylesheet | `public/assets/progress/v4/progress.css` (`progress/v1` to `progress/v3` and the old Rankings and Analytics stylesheets stay for cached pages) |
 | Progress and board tests | `test/progress.test.ts`, `test/rankings.test.ts` |
 | Contest page, chart downloads and gallery section | `src/contests/page.tsx`, `src/contests/gallery.tsx`, the `// row 32` block of `src/index.tsx` |
 | Contest reads (one per section, D1 only) | `src/contests/read.ts` |

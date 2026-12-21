@@ -570,7 +570,7 @@ test("Home keeps the drawing boxes and page height of v5 in both themes at 1440,
         // The page loaded without scripts. Allow the link callbacks and their timeout to run.
         await page.devtools("Emulation.setScriptExecutionDisabled", { value: false });
         await page.evaluate(`new Promise((resolve, reject) => {
-          const link = document.querySelector('link[href="/assets/home/v7/home.css"]');
+          const link = document.querySelector('link[href="/assets/home/v8/home.css"]');
           const timeout = setTimeout(() => reject(new Error("Timed out loading Home v5")), 5000);
           link.onload = () => { clearTimeout(timeout); resolve(true); };
           link.onerror = () => { clearTimeout(timeout); reject(new Error("Failed to load Home v5")); };

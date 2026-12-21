@@ -37,7 +37,7 @@ const eggs: Record<string, RegExp[]> = {
   "flap-detector": [/^\.\.\/src\/desk\/safeguards\.ts$/, /^\.\.\/src\/desk\/routes\.ts$/, /^\.\.\/src\/accounts\/routes\.tsx$/],
   "x-twining": [index],
   "mj12": [hiddenTests],
-  "tic-tac": [/^\.\.\/public\/assets\/rankings\/.*\.css$/, /^\.\.\/public\/assets\/progress\/v[1-3]\/progress\.css$/, progress],
+  "tic-tac": [/^\.\.\/public\/assets\/rankings\/.*\.css$/, /^\.\.\/public\/assets\/progress\/v[1-4]\/progress\.css$/, progress],
   "where-is-everybody": [/^\.\.\/src\/dashboard\/page\.tsx$/],
   "sky-lantern": [/^\.\.\/public\/assets\/review\/v(?:2|5|6)\/review\.css$/],
   "robertson-panel": [/^\.\.\/src\/desk\/review\.tsx$/],
