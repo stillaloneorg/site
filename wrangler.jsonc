@@ -38,13 +38,13 @@
     },
     "production": {
       "name": "stillalone-site-production",
-      // INDEXNOW_KEY stays empty until the "Switch to public" pull request (docs/launch.md D3.2): IndexNow stays off until the switch
+      // INDEXNOW_KEY is public by the protocol's design; it turned IndexNow on at the public switch (docs/launch.md D3.2)
       "vars": {
-        "ENVIRONMENT": "production", "INDEXNOW_KEY": "", "GA4_MEASUREMENT_ID": "", "CLARITY_PROJECT_ID": "",
+        "ENVIRONMENT": "production", "INDEXNOW_KEY": "abe6c28bdc4f7dba695e0d88648fd6e0", "GA4_MEASUREMENT_ID": "", "CLARITY_PROJECT_ID": "",
         "MC_ACCESS_TEAM_DOMAIN": "", "MC_ACCESS_AUD": "", "MC_ACCESS_CLIENT_ID": ""
       },
       // row 34: the rehearsal used the hidden preview host; from decision 409 the friends' soft launch also uses stillalone.org,
-      // both behind Cloudflare Access until the switch (docs/launch.md S0, D3)
+      // both behind Cloudflare Access until the switch; from it only the preview host, until D5 removes it (docs/launch.md S0, D3, D5)
       "routes": [{ "pattern": "stillalone.org", "custom_domain": true }, { "pattern": "preview.stillalone.org", "custom_domain": true }],
       "send_email": [{ "name": "EMAIL" }],
       // end row 34

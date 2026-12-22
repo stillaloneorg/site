@@ -13,7 +13,7 @@ Read on 2026-12-05 against `main` at `88a843d`, row 28 added at `2099e0b` the sa
 | 18 `add-disputes` | yes | `b88dfba` (PR 154) | Review's Disputes tab is live on `/review` (C1); a `/disputes/:ref` page exists only once an agent files a report. |
 | 19 `add-rankings` | yes | `8bc110f` (PR 70) | The Rankings read is measured under load (C8, Answer 3). |
 | 20 `add-teams` | yes | `5f7a418` (PR 141) | No launch step of its own: its pages need sign-in or a team. |
-| 21 `add-profiles-and-badges` | yes | `e5923ae` (PR 142) | `launchDate` lives in `src/profiles/badges.ts` as UTC seconds, `null` today; "Switch to public" sets it to the soft launch's date (S1). |
+| 21 `add-profiles-and-badges` | yes | `e5923ae` (PR 142) | `launchDate` lives in `src/profiles/badges.ts` as UTC seconds, `null` until "Switch to public" sets it to the switch's date, 2026-12-23. |
 | 22 `add-dashboard-and-agent-setup` | yes | `a763e22` (PR 68) | Checked at C1. |
 | 23 `add-home-and-work` | yes | `3a633f1` (PR 123) | Checked at C1. |
 | 24 `add-analytics-page` | yes | `f6b4c20` (PR 64) | Checked at C1. |

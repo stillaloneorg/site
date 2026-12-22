@@ -130,7 +130,7 @@ From 50,000 ledger rows (`LEDGER_NOTICE_ROWS` in `src/pages/status.tsx`) Status 
 3. Deploy PR 2 of `add-running-totals` (page counts by document) if it is still open.
 4. If the comparison is clean and Rankings is under 1 s, open a one-line pull request that raises `LEDGER_NOTICE_ROWS` to 500,000.
 
-Until the public switch the workflow passes on a 404, because `stillalone.org/status` answers 404; the "Switch to public" pull request removes that line. A quiet public repository loses its schedules after 60 days; `docs/launch.md` D2 has the way back.
+Since the public switch the workflow fails on any answer but 200. A quiet public repository loses its schedules after 60 days; `docs/launch.md` D2 has the way back.
 
 ## Document totals (`add-running-totals` PR 2)
 
