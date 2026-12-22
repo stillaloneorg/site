@@ -217,7 +217,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Take part page (`/take-part`: the two doors, Documents, Coming next, Science, How points work, the practice lines) and the second-read words (`secondReadWords`) | `src/home/take-part.tsx` (the three practice lines are `practiceLines` in `src/desk/review.tsx`) |
 | The 17 planned projects of Take part's Science sheet (stamp, opener, denominator) and their drawings | `src/home/coming.ts` (`planned`, `figure`), `src/home/coming-art.ts` |
 | The old addresses `/work` and `/practice` (301 to Take part, before the session) | `src/home/moved.ts` |
-| Take part stylesheet | `public/assets/take-part/v2/take-part.css`, and `public/assets/take-part/v1/contest-rows.css` for contest rows (linked only while the registry has a contest) |
+| Take part stylesheet | `public/assets/take-part/v3/take-part.css`, and `public/assets/take-part/v1/contest-rows.css` for contest rows (linked only while the registry has a contest) |
 | Take part's science sprite (the 17 drawings of `src/home/coming-art.ts` for Home, Take part and Progress, colourless paint servers and class rules, Fred NB1a, decision 418) | `public/assets/take-part/art/v1/science.svg` (path in `scienceSprite`, `src/home/coming.ts`), built by `src/home/science-sprite.ts` and written by `node scripts/science-sprite.ts` (a change takes a new `v` directory) |
 | Collection drawings, shelf and step icons and the practice page picture | `src/home/art.tsx` (`collectionArt` keys follow registry ids) |
 | Per-collection figures (`collection_totals`, every fifth minute) and the hourly record (`hours`) | `src/home/counts.ts`, the `// row 23: home counts` block of `src/index.tsx` |
