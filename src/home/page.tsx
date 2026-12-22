@@ -437,7 +437,7 @@ export async function home(c: Context<AccountEnv>) {
     <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v10/home.css" />
     <ArtDefs />
     <section class="hero wrap" aria-labelledby="q"><div class="fs-words">
-      <h1 id="q">Are we <span class="fs-nb">still alone?</span></h1><p class="fs-lead">{homeLead}</p>
+      <h1 id="q">Are we still alone?</h1><p class="fs-lead">{homeLead}</p>
       <div class="fs-cta"><div class="fs-act">
         <a class="btn btn-primary fs-join" id="joinBtn" href="/take-part">Join the search</a>
         <div class="fs-panel" id="joinPanel" role="region" aria-labelledby="joinBtn" hidden>
