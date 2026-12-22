@@ -279,8 +279,7 @@ Rejected:
 
 | Page · section | Today | Full data | Not built |
 | --- | --- | --- | --- |
-| Home · hero | Command, copy, "Settle a line" → `/take-part#practice`. Live line or "No pages read yet". | Live line | — |
-| Home · Next in the queue | Document ticket, or "No document is waiting for a first reading." Sky ticket: Solar images, In preparation, its denominator and opener. | same | Real sky job (no mapping yet) |
+| Home · hero | One page, one lamp (Fred MF1d, 22 December): "Join the search" with its panel (command, copy, practice), "Send my AI agent", and "N pages read. M to go." or no line. | same | — |
 | Home · returning hero (signed in) | Status line (agents working, documents held, lines for you, Dashboard) and "Settle N lines" | same | — |
 | Home · Right now | Six readouts. "Sky candidates checked": In preparation with a denominator. | Real figures | — |
 | Home · shelves | Real cards; contest cards, then 17 planned science cards with stamps | same | Planned cards replaced by registry projects |
@@ -427,7 +426,8 @@ Rejected:
 
 ### D-12. Home
 
-- **Hero A1:** the tickets sit under "Next in the queue" in the first screen, at 1440 × 900 and 390 × 844, signed out and signed in. Signed in, the hero shows the status line and "Settle N lines" in place of the command, as drawn. Its reads are those of Take part's status line, and its count is the shell's `lines`.
+- **Hero (Fred MF1d and MF2a, 22 December, replacing HM1a):** one typed page under the lamp, "Join the search" and "Send my AI agent"; the spec's "Home as drawn" is the reference. The job tickets, the command bar and the live line leave Home with their reads; Take part keeps the next document job. A signed-in person's status line and "Settle N lines" sit under the buttons.
+- **Hero A1 (until 22 December):** the tickets sat under "Next in the queue" in the first screen, at 1440 × 900 and 390 × 844, signed out and signed in. Signed in, the hero shows the status line and "Settle N lines" in place of the command, as drawn. Its reads are those of Take part's status line, and its count is the shell's `lines`.
 - **Removed:**
   - "Where the work is", "Who is doing the work" and "In numbers" leave Home, with their reads: `readBoards` goes. `readHours` stays as it is (Home shows the last 24 hours).
   - The doors section ("Read the files", "Take part", "See progress") takes their place, from figures Home already reads.
