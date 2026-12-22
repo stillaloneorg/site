@@ -1,6 +1,7 @@
 import { path } from "../archive/collection";
 import { currentPublicCopy, type DescriptionRow } from "./fields";
 import { siteOrigin } from "./site";
+import { catalogue, shortYears } from "../archive/catalogue";
 
 export const csvPutSize = 5 * 1024 * 1024;
 export const csvPartSize = 10 * 1024 * 1024;
@@ -19,6 +20,15 @@ export async function publicCollections(db: D1Database, S: number): Promise<Publ
 function field(value: string | number | null): string {
   const text = value === null ? "" : String(value);
   return /[,"\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+}
+
+// The catalogue as the Archive shows it: each size in its first tier with a figure, as the source wrote it.
+export function catalogueCsv(): string {
+  return "id,title_en,title_original,holder,holder_kind,country,languages,years,size,size_source,holder_page\r\n" + catalogue.collections.map(row => {
+    const tier = (["measured", "stated", "claimed"] as const).find(name => row.pages[name]);
+    return [row.id, row.english, row.original, row.holder, row.kind, catalogue.countries[row.country]?.name ?? row.country, row.languages,
+      shortYears(row.years) ?? null, tier ? row.pages[tier]!.as_written : null, tier ?? null, row.landing].map(field).join(",") + "\r\n";
+  }).join("");
 }
 
 // R2 needs a known length for PUT. Keep one fixed buffer; switch to multipart

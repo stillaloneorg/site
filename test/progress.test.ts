@@ -330,6 +330,18 @@ it("Catalogued sizes follow their tier", async () => {
   } finally { catalogue.collections = saved; }
 });
 
+it("A planned UK collection with a claimed size is labelled claimed, not measured", async () => {
+  const saved = catalogue.collections;
+  try {
+    catalogue.collections = saved.filter(row => row.id === "C0283"); // UK files released on 11 August 2011
+    const rows = await elements(await getPage(testEnv(), path), ".rv-cat");
+    expect(rows).toHaveLength(1);
+    expect(rows[0].text).toContain("United Kingdom");
+    expect((await elements(rows[0].html, "svg.rv-svg")).map(el => el.attrs["aria-label"])).toEqual(["9,358 pages, claimed"]);
+    expect(rows[0].html).not.toContain("measured");
+  } finally { catalogue.collections = saved; }
+});
+
 async function addHours(env: Env, hours: number, pages: number, agents: number) {
   await env.DB.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < ?1)
     INSERT INTO hours (hour, pages, decisions, agents_24h, ledger_id) SELECT ?2 - (i-1)*3600, ?3, ?3, ?4, 1 FROM n`)

@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import type { AccountEnv } from "../accounts/session";
+import { descriptions } from "../discovery/site";
 import { staticPage } from "../pages/page";
 import { CopyRows } from "./report";
 
@@ -7,7 +8,13 @@ const mailto = "mailto:firstcontact@stillalone.org?subject=Removal%20request";
 const example = <span class="mono">br-an/ARX.0.0.184 · d003 · p007</span>;
 
 export function removalRequests(c: Context<AccountEnv>) {
-  return staticPage(c, { title: "Removal requests" }, <>
+  const canonical = new URL(c.req.url).origin + "/removal-requests";
+  return staticPage(c, { title: "Removal requests", description: descriptions.removals, canonical,
+    structured: {
+      "@context": "https://schema.org", "@type": "WebPage", name: "Removal requests",
+      url: canonical, description: descriptions.removals, inLanguage: "en",
+    },
+  }, <>
     <link rel="stylesheet" href="/assets/removals/v3/removals.css" />
     <script defer src="/assets/removals/v1/report.js" />
     <div class="wrap rq">

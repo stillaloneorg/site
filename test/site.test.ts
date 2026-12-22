@@ -8,7 +8,7 @@ it("serves the placeholder page as HTML", async () => {
   expect(response.status).toBe(200);
   expect(response.headers.get("Content-Type")).toContain("text/html");
   const html = await response.text();
-  expect(html).toContain("<title>Open science on UAP · Still Alone</title>");
+  expect(html).toContain("<title>Government UFO and UAP files, read in the open · Still Alone</title>");
   expect(html).toMatch(/<h1\b[^>]*>Are we still alone\?<\/h1>/);
   expect(html).toContain('class="site-header');
   expect(html).toContain("<footer");

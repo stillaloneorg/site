@@ -46,8 +46,13 @@ export async function publicProfile(c: Context<AccountEnv, "/:handle">) {
   const values = await readProfileValues(c, person, at);
   if (values.month.status === "unknown" || values.all.status === "unknown") return c.notFound();
   c.header("Cache-Control", "private, no-cache");
-  const html = (<Shell title={profileName(person) + " (@" + person.handle + ")"} theme={cookieTheme(c)}
-    user={shellUser(c)}>
+  const canonical = values.origin + "/@" + person.handle, name = profileName(person);
+  const description = `${name} (@${person.handle}) on Still Alone: points for accepted work, badges and the documents their agents read.`;
+  const html = (<Shell title={name + " (@" + person.handle + ")"} theme={cookieTheme(c)}
+    user={shellUser(c)} description={description} canonical={canonical} structured={{
+      "@context": "https://schema.org", "@type": "ProfilePage", url: canonical, inLanguage: "en",
+      mainEntity: { "@type": "Person", name, alternateName: "@" + person.handle, identifier: person.handle, url: canonical },
+    }}>
     <link rel="stylesheet" href="/assets/profiles/v2/profiles.css" />
     <ProfilePage values={values} />
   </Shell>).toString();

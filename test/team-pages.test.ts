@@ -337,7 +337,7 @@ it("No email, booking, join date or language on the public page", async () => {
       expect(response.headers.get("Referrer-Policy")).toBe("same-origin");
       expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
     }
-    expect(scripts(await response.text())).toEqual(shell);
+    expect(scripts(await response.text()).filter(script => !script.includes("application/ld+json"))).toEqual(shell);
   }
 });
 

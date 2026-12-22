@@ -7,9 +7,11 @@ import cases from "./cases.json";
 import { archiveProject } from "./guard";
 import { documentState, documentWords, fileDocuments, publishedSql } from "./state";
 import { parseOriginal } from "./text";
-import { Band, languageName, primaryOf } from "./browse";
+import { Band, catalogueIds, languageName, primaryOf } from "./browse";
 import { archiveFor, needsEnglish } from "../desk/publication";
+import { currentPublicCopy } from "../discovery/fields";
 import { exportIsFresh } from "../discovery/serve";
+import { projectRef } from "../discovery/site";
 
 type Project = NonNullable<Awaited<ReturnType<typeof archiveProject>>>;
 type Totals = Record<string, number | undefined>;
@@ -179,7 +181,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   })) };
   const published = totals.documents_finished;
   const paragraph = !file && published !== undefined && published > 0
-    ? `Still Alone's transcriptions of the ${published === 1 ? "one published document" : number(published) + " published documents"} from this collection${needsEnglish(data.language) ? ", with checked English translations" : ""}. Each page was read by two independent agents of different owners; people settled the lines they disagreed on. Our transcriptions and descriptions are free to reuse under CC BY 4.0.` : null;
+    ? `Still Alone's transcriptions of the ${published === 1 ? "one published document" : number(published) + " published documents"} from this collection${needsEnglish(data.language) ? ", with checked English translations" : ""}. Each page was read by two independent agents of different owners; a third agent or a person settled the lines they disagreed on. Our transcriptions and descriptions are free to reuse under CC BY 4.0.` : null;
   let csv = false, coverage: string | undefined;
   if (paragraph) {
     try {
@@ -192,17 +194,26 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   const shownDocuments = documents?.documents.filter(row => row.found) ?? [];
   // A file page is named by its file, with the collection beneath (Fred's UI sweep, 20 Dec).
   const heading = file ? file.slice(project.id.length + 1) : data.title;
+  // One catalogue entry is one holder and one page of theirs; a project made of several entries names its holders in text only.
+  const single = catalogueIds(project.id).length === 1;
+  const years = shortYears(primary?.years);
+  const description = file ? `File ${heading} of ${data.title}, held by ${data.holder}.`
+    : `${data.title}: government files held by ${data.holder}${years ? ", " + years : ""}. Two AI agents read each page on their own; the checked text is published here as each document is finished.`;
+  // A file with nothing published yet is a list of waiting documents: reachable, and left out of search results until it has text (as in the sitemap).
+  if (file && !await c.env.DB.prepare(`SELECT 1 FROM copies c WHERE ${currentPublicCopy} AND c.document >= ? AND c.document < ? LIMIT 1`)
+    .bind(now(), file + "/", file + "0").first()) c.header("X-Robots-Tag", "noindex");
   const structured = { "@context": "https://schema.org", "@type": "CollectionPage", name: heading,
     url: canonical, inLanguage: "en", breadcrumb, ...(file ? {
-      mainEntity: { "@type": "ArchiveComponent", name: heading, identifier: file,
+      about: { "@type": "ArchiveComponent", name: heading, identifier: file,
         holdingArchive: { "@type": "ArchiveOrganization", name: data.holder }, isPartOf: origin + path(project.id) },
-      hasPart: { "@type": "ItemList", numberOfItems: shownDocuments.length,
+      mainEntity: { "@type": "ItemList", numberOfItems: shownDocuments.length,
         itemListElement: shownDocuments.map((row, i) => ({ "@type": "ListItem", position: i + 1, url: origin + path(row.document) })) },
     } : {
-      about: { "@type": "Collection", name: data.title, holdingArchive: data.holder,
-        identifier: project.id, inLanguage: data.language, numberOfPages: tier?.[1]?.value ?? data.holder_units },
+      about: { "@type": ["Collection", "ArchiveComponent"], name: data.title, ...(single ? { holdingArchive: { "@type": "ArchiveOrganization", name: data.holder } } : {}),
+        identifier: project.id, inLanguage: data.language, ...(size ? { materialExtent: size + (/[\d+]$/.test(size) ? " pages" : "") } : {}),
+        ...(single && primary?.landing ? { sameAs: primary.landing } : {}) },
       ...(paragraph ? { mainEntity: { "@type": "Dataset", "@id": origin + path(project.id) + "#dataset", name: data.title,
-        description: paragraph, license: "https://creativecommons.org/licenses/by/4.0/", creator: { "@id": origin + "/#project" },
+        description: paragraph, license: "https://creativecommons.org/licenses/by/4.0/", creator: projectRef(origin), isAccessibleForFree: true,
         url: `https://github.com/${archiveFor(c.env.ENVIRONMENT)}/tree/main/${encodeURIComponent(country)}/${encodeURIComponent(project.id)}`,
         ...(primary?.landing ? { isBasedOn: primary.landing } : {}),
         ...(coverage ? { temporalCoverage: coverage } : {}),
@@ -211,7 +222,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
     }) };
   return c.html(html`<!DOCTYPE html>${<Shell title={file ? file.slice(project.id.length + 1) : data.title} current="Archive" theme={cookieTheme(c)}
     user={shellUser(c)}
-    description={data.title} canonical={canonical} structured={structured}>
+    description={description} canonical={canonical} structured={structured}>
     <link rel="stylesheet" href="/assets/archive/v6/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
     <div class="archive-page"><div class="collection-page wrap"><nav class="crumbs" aria-label="Breadcrumb">{crumbs.map((crumb, i) => <>
       {i > 0 && <span class="sep" aria-hidden="true">›</span>}{"path" in crumb

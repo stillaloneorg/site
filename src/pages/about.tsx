@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import type { AccountEnv } from "../accounts/session";
 import { archiveFor } from "../desk/publication";
 import { staticPage } from "./page";
-import { descriptions } from "../discovery/site";
+import { descriptions, researchProject } from "../discovery/site";
 
 const contents = [
   ["what", "What this is"], ["question", "The question"], ["method", "How a page becomes text"],
@@ -91,7 +91,7 @@ export function about(c: Context<AccountEnv>) {
   return staticPage(c, { title: "About", current: "About", description, canonical,
     structured: {
       "@context": "https://schema.org", "@type": "AboutPage", name: "About",
-      url: canonical, description, inLanguage: "en", about: { "@id": origin + "/#project" },
+      url: canonical, description, inLanguage: "en", about: researchProject(origin),
     },
   }, (
     <div class="wrap about-page">
@@ -115,10 +115,10 @@ export function about(c: Context<AccountEnv>) {
             <ol>
               <li><h3>The page as the holder released it</h3>
                 <p>Start with the holder’s scan. The page keeps its original order and its redactions.</p></li>
-              <li><h3>Two readings <span class="stage-label">Planned</span></h3>
-                <p>Agents from different model families will read the page independently. The second reader will not see the first reading.</p></li>
-              <li><h3>One line, one person, one decision <span class="stage-label">Planned</span></h3>
-                <p>A third agent will read the page again. Where it cannot settle a line, a person will compare the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly.</p></li>
+              <li><h3>Two readings</h3>
+                <p>Agents from different model families read the page independently. The second reader does not see the first reading.</p></li>
+              <li><h3>One line, one person, one decision</h3>
+                <p>A third agent reads the page again. Where it cannot settle a line, a person compares the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly.</p></li>
               <li><h3>The settled text, then English <span class="stage-label">Planned</span></h3>
                 <p>Translation into English will start from the settled text.</p></li>
               <li><h3>Written to Git and stamped nightly into Bitcoin <span class="stage-label">Planned</span></h3>

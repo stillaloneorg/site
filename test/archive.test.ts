@@ -995,7 +995,7 @@ describe("Archive Browse and results", () => {
     expect(html).toContain('id="filters"');
     expect(text(html)).toContain("Brazil");
     expect(html).toContain(`href="${tileSprite}#ca-us"`);
-    expect(text(cards)).toContain("Being read");
+    expect(text(cards)).toContain("Open now");
     expect(text(cards)).toContain("0 of 12 pages published");
     expect(html).toContain("/assets/archive/v5/archive.css");
     expect(cards.match(/class="ccat"/g)).toHaveLength(5);
@@ -1041,7 +1041,7 @@ describe("Archive Browse and results", () => {
       for (const [, ref] of html.matchAll(/url\(#([^)]+)\)/g)) expect(html.includes('id="' + ref + '"'), ref).toBe(true);
       const map = html.split('id="circles"')[1].split("</svg>")[0];
       expect(map).not.toMatch(/Largest:|Open now|(?:cx|cy|r)="[\d-]+\.\d{2}/);
-      expect(map).toContain("catalogued. 1 being read.");
+      expect(map).toContain("catalogued. 1 open now.");
       expect(new TextEncoder().encode(html).byteLength).toBeLessThan(count === 1 ? 110_000 : 120_000);
       if (count === 6) for (const query of ["?q=ufo", "?country=us", "?q=a"]) {
         const filtered = await request("/archive" + query);
@@ -1231,7 +1231,7 @@ describe("Archive Browse and results", () => {
   it("B21 a failed registry read leaves a gap in the collection heading", async () => {
     await db.prepare("DROP TABLE projects").run();
     const words = text(await request());
-    expect(words).not.toContain("0 are being read"); expect(words).toContain("— Collection status unavailable.");
+    expect(words).not.toContain("0 collections open for reading"); expect(words).toContain("— Collection status unavailable.");
   });
   it("B22 a registry language Intl rejects shows as written on Browse and the collection page", async () => {
     await db.prepare("UPDATE projects SET data = json_set(data, '$.language', 'pt_BR') WHERE id = 'br-an'").run();
@@ -1288,9 +1288,17 @@ describe("Archive Browse and results", () => {
     expect(html).toContain('rel="canonical" href="https://site.test/archive"');
     const encoded = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1];
     expect(encoded.length).toBeLessThan(1024);
-    expect(JSON.parse(encoded)).toMatchObject({ "@type": ["CollectionPage", "DataCatalog"], name: "Archive", dataset: [] });
+    expect(JSON.parse(encoded)).toMatchObject({ "@type": ["CollectionPage", "DataCatalog"], name: "Archive" });
+    const site = "https://site.test";
+    expect(JSON.parse(encoded).dataset).toEqual([{ "@type": "Dataset", "@id": site + "/archive#catalogue", name: "Catalogue of government UFO and UAP collections",
+      description: "863 collections in 63 countries and international bodies, with holder, languages, years and size.",
+      url: site + "/archive", creator: { "@id": site + "/#project" }, dateModified: catalogue.meta.made, isAccessibleForFree: true, license: "https://creativecommons.org/licenses/by/4.0/",
+      distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: site + "/data/catalogue.csv" }] }]);
+    expect(JSON.parse(encoded).dataset[0].description.length).toBeGreaterThan(50);
+    expect(text(html)).toContain("863 collections in 63 countries and international bodies.");
+    expect(html).toContain('<a href="/data/catalogue.csv">Download the catalogue (CSV)</a>');
     expect(encoded).not.toMatch(/[<>&]/);
-    expect(html).toContain('content="Government files on unidentified things in the sky, from 63 countries and international bodies."');
+    expect(html).toContain('content="863 collections of government UFO and UAP files from 63 countries and international bodies: who holds them, which are open for reading, and the text published so far."');
   });
   it("S01 word syntax is inert and bounded", () => {
     expect(searchWords('operacao OR *')).toBe('"operacao" AND "OR"');
@@ -1467,7 +1475,7 @@ describe("Archive Browse and results", () => {
     await db.prepare("INSERT INTO files (id, collection, opened_at) VALUES ('br-an/paper', 'br-an', ?)").bind(at - 60).run();
     const html = await request();
     expect(html).toContain('class="chip">new</span>');
-    expect(text(html)).toContain(`${catalogue.meta.primaries} collections · ${Object.keys(catalogue.countries).filter(code => code !== "INT").length} countries · international bodies · 1 being read`);
+    expect(text(html)).toContain(`${catalogue.meta.primaries} collections · ${Object.keys(catalogue.countries).filter(code => code !== "INT").length} countries · international bodies · 1 open now`);
     expect(html.match(/class="hseg"/g)).toHaveLength(9);
     expect(html.match(/class="ct-row"/g)).toHaveLength(10);
     expect(html).toContain(`href="${tileSprite}#art-tile-br-an"`);
@@ -1488,11 +1496,25 @@ describe("Archive Browse and results", () => {
     await copy();
     const html = await request();
     expect(text(html)).toContain("Published");
-    expect(html).toContain(`<title>Brazil, ${catalogue.countries.BR.collections} collections catalogued. 1 being read.</title>`);
+    expect(html).toContain(`<title>Brazil, ${catalogue.countries.BR.collections} collections catalogued.</title>`);
     await environment.SCANS.delete("published/br-an/paper/d001/r1.json");
     expect(text(await request())).toContain("— Citation unavailable.");
   });
 
+  it("B19 a paused collection stays listed but is not counted as open or stamped Open", async () => {
+    await total(0); await project("us-records", "paused");
+    const html = await request(), words = text(html);
+    expect(words).toContain("1 collection open for reading.");
+    expect(words).toContain("international bodies · 1 open now");
+    expect(words).toMatch(/1 open · [\d,]+ catalogued/);
+    expect(html).toContain("Brazil, " + catalogue.countries.BR.collections + " collections catalogued. 1 open now.");
+    expect(html).toContain("United States, " + catalogue.countries.US.collections + " collections catalogued.</title>");
+    const cards = html.split('class="ocard"').slice(1).map(card => card.split("</a>")[0]);
+    expect(cards).toHaveLength(2);
+    const paused = cards.find(card => card.includes("us-records"))!, open = cards.find(card => card.includes("br-an"))!;
+    expect(paused).toContain('class="chip">Paused</span>'); expect(paused).not.toContain("pill-open");
+    expect(open).toContain('class="pill-open"'); expect(open).not.toContain("Paused");
+  });
   it("B20 a collection moved back to draft takes its documents off the shelf, the facets and the results", async () => {
     await copy();
     expect(text(await request())).toContain("Published");
@@ -1869,7 +1891,7 @@ describe("Archive collection, file and document states", () => {
     expect(html).toContain('Translated</span><span class="v">—</span>');
     const structured = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1];
     expect(structured.length).toBeLessThan(1024); expect(structured).not.toContain("</script>");
-    expect(JSON.parse(structured)).toMatchObject({ "@type": "CollectionPage", about: { "@type": "Collection", identifier: "br-an", numberOfPages: 3566 } });
+    expect(JSON.parse(structured)).toMatchObject({ "@type": "CollectionPage", about: { "@type": ["Collection", "ArchiveComponent"], identifier: "br-an", materialExtent: "3,566 pages" } });
   });
 
   it("A collection mapped to several catalogue entries takes the first as its primary", async () => {
@@ -1880,6 +1902,9 @@ describe("Archive collection, file and document states", () => {
     const entry = (id: string) => catalogue.collections.find(row => row.id === id)!;
     expect(html).toContain(entry("C0586").original);
     expect(html).not.toContain(entry("C0579").original);
+    const { about } = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1]);
+    expect(about.materialExtent).toBe("≈128,700 pages");
+    expect(about).not.toHaveProperty("holdingArchive"); expect(about).not.toHaveProperty("sameAs");
   });
 
   it("S14 collection and file pages carry the shared band and the drawn held row", async () => {
