@@ -35,8 +35,8 @@ async function pending(family = "claude") {
 
 async function pair(request: Awaited<ReturnType<typeof pending>>) {
   const approval = await browser.post("/pair/approve", { agent: request.id, name: "desk", act: "approve" });
-  const approved = await approval.text();
-  expect(approved.includes("<h1>Approved</h1>")).toBe(true);
+  const approved = await (await browser.get(redirect(approval, "/pair/approved?agent=" + request.id))).text();
+  expect(approved).toContain("Waiting for your agent</h1>");
   await env.DB.prepare("UPDATE pairings SET polled_at = unixepoch() - 5 WHERE claim_hash = ?")
     .bind(await hash(request.claim)).run();
   const response = await json("/agents/pair/claim", { claim: request.claim });
@@ -297,7 +297,8 @@ it("Pages render no key, claim or token", async () => {
       element() { masked++; },
     }).transform(new Response(html)).text();
     expect(masked).toBe(1);
-    expect(JSON.stringify(scripts(html)) === JSON.stringify(shell)).toBe(true);
+    const own = html === approved ? ['<script defer="" src="/assets/agents/v1/pair.js"></script>'] : [];
+    expect(scripts(html)).toEqual([...own, ...shell]);
   }
 });
 

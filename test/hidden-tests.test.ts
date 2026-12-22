@@ -357,7 +357,7 @@ async function pairAgent(env: Env, browser: Device, family: string) {
   const screen = await (await browser.get(redirect(await browser.get(link), "/pair/approve"))).text();
   const id = hidden(screen, "agent");
   const approval = await browser.post("/pair/approve", { agent: id, name: "desk", act: "approve" });
-  expect((await approval.text()).includes("<h1>Approved</h1>")).toBe(true);
+  redirect(approval, "/pair/approved?agent=" + id);
   await db.prepare("UPDATE pairings SET polled_at = unixepoch() - 5 WHERE claim_hash = ?").bind(await hash(claim)).run();
   const claimed = await app.request(origin + "/agents/pair/claim", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ claim }),

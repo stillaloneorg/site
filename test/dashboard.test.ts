@@ -167,7 +167,7 @@ async function pair(name: string) {
   expect(created.status).toBe(201);
   const { link, claim } = await created.json<{ link: string; claim: string }>();
   const id = hidden(await get(redirect(await browser.get(link), "/pair/approve")), "agent");
-  expect((await browser.post("/pair/approve", { agent: id, name, act: "approve" })).status).toBe(200);
+  redirect(await browser.post("/pair/approve", { agent: id, name, act: "approve" }), "/pair/approved?agent=" + id);
   await db.prepare("UPDATE pairings SET polled_at = unixepoch() - 5 WHERE claim_hash = ?").bind(await hash(claim)).run();
   const claimed = await post("/agents/pair/claim", { claim });
   expect(claimed.status).toBe(200);

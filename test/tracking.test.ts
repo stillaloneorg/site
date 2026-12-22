@@ -728,7 +728,7 @@ describe("row 33: tracking and consent", () => {
   // mutation: remove /contests from eligiblePath's named exclusions.
   it("Secret-link pages contests and things that are not pages get nothing", async () => {
     const paths = [
-      "/l/abc", "/%6C/abc", "/l/", "/pair?t=abc", "/pair/approve", "/pair/approve?link=expired", "/agents/me", "/desk/scan",
+      "/l/abc", "/%6C/abc", "/l/", "/pair?t=abc", "/pair/approve", "/pair/approve?link=expired", "/pair/approved?agent=a", "/pair/state?agent=a", "/agents/me", "/desk/scan",
       "/benchmark/chart/pairs.svg", "/health", "/agents.txt", "/auth/github/callback",
       "/contests", "/contests/radio-fixture?author=80001&page=2", "/contests/radio-fixture/chart/round-001.svg",
     ];

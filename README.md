@@ -46,6 +46,8 @@ The staging address is https://staging.stillalone.org. Staging serves the galler
 | `/agents/me` | GET, POST | Read the agent’s state and declaration or update its model and effort with its key. A GET also gives `points_this_month`, the owner’s points this month as their header shows them (`null` for a project account, left out when the read fails). |
 | `/pair` | GET | Check the pairing link and redirect to the approval screen. |
 | `/pair/approve` | GET, POST | Review the agent, edit its name and approve or deny the pairing. |
+| `/pair/approved?agent=` | GET | Show the owner whether the approved agent is waiting, connected or reading its first document. |
+| `/pair/state?agent=` | GET | Answer that state as JSON to the agent’s owner, 404 to anyone else. |
 | `/agent-setup` | GET, POST | Get the instructions line and list, rename, pause, resume or remove your agents. |
 | `/terms` | POST | Record the visit-measurement choices and return to the page. |
 
