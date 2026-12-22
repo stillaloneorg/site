@@ -115,7 +115,7 @@ function cards(b: Board): Record<ChartId, Copy> {
   })).length;
   const { es, pt } = b.languagePages;
   return {
-    index: { title: indexTitle(b).title, sub: "Counts wrong words, punctuation, omitted and added lines; each model at its best effort." },
+    index: { title: indexTitle(b).title, sub: "Counts wrong words, punctuation, omitted and added lines; ranked at best effort, with other efforts lighter, lowest first." },
     cost: { title: costTitle(b), sub: `Tokens each run used, priced at each provider’s public API list price (read ${date(b.data.cost_prices_read)})`,
       caption: cap([...new Set(b.cost.frontier.map(p => p.row.name))]),
       note: costNotes },

@@ -186,10 +186,15 @@ function labels(items: ReturnType<typeof place>, record: boolean) {
 type Frame = { width: number; f: number; phone: boolean; wordmark: boolean; height?: number };
 type Drawing = { svg: Child; height: number };
 
-function barTip(row: ChartRow) {
+function barTip(row: ChartRow, efforts: ChartRow[]) {
   const { combined_min: min, combined_max: max } = row;
   const range = numeric(min) && numeric(max) ? `${fixed(min)}–${fixed(max)}` : missing;
-  return `${modelLabel(row)} · ${row.provider} · index ${fixed(row.combined)} · run range ${range}`;
+  const every = efforts.length > 1 ? "\n" + efforts.map(r => `${r.effort} ${fixed(r.combined)}`).join(" · ") : "";
+  return `${modelLabel(row)} · ${row.provider} · index ${fixed(row.combined)} · run range ${range}${every}`;
+}
+/** A model's other efforts, as one lighter shape behind its best. */
+function otherEfforts(d: string) {
+  return d && <path d={d} class="bar-rest" fill-opacity=".38" />;
 }
 
 function bars(b: Board, frame: Frame): Drawing {
@@ -197,25 +202,30 @@ function bars(b: Board, frame: Frame): Drawing {
   const head = header(w, f, legendProviders(b, "lab"), wordmark);
   const top = head.height + f * (phone ? 0.8 : 1.2), size = Math.max(13, f * 0.95);
   const best = b.best, glyphSize = f * 1.5;
+  const effortsOf = (r: ChartRow) => b.byModel.get(r.model) ?? [r];
+  const most = Math.max(1, ...best.map(r => effortsOf(r).length));
   const ticks = [20, 40, 60, 80, 100];
   if (phone) {
     const start = Math.max(0, ...best.map(r => measure(r.name, size, 500))) + 10;
     const end = w - measure("100.0", f * 1.05, "mono") - 8;
-    const x = lin(0, 100, start, end), row = f * 3.1, bar = Math.min(row * 0.6, f * 1.9), base = top + row * best.length;
+    const x = lin(0, 100, start, end), row = f * 3.5, step = row * 0.84 / most, bar = step - 1, base = top + row * best.length;
     const height = base + 4;
     return { height, svg: <>{head.svg}
       <path class="bar-grid" d={ticks.map(v => vertical(x(v), top, base)).join("")} />
       {line(start, top, start, base, "base")}
       {best.map((r, i) => {
-        const y = top + row * (i + 0.5), min = r.combined_min, max = r.combined_max;
-        return <g class={`bar ${provider(r.provider)}`} data-m={r.model} tabindex="0" role="img" aria-label={barTip(r)}>
-          {rect(0, y - row / 2, w, row, "hit")}
-          {rect(start, y - bar / 2, Math.max(0, x(r.combined) - start), bar, "bar-fill", 4)}
+        const middle = top + row * (i + 0.5), min = r.combined_min, max = r.combined_max, efforts = effortsOf(r);
+        const at = (j: number) => middle + (j - (efforts.length - 1) / 2) * step, y = at(efforts.indexOf(r));
+        return <g class={`bar ${provider(r.provider)}`} data-m={r.model} tabindex="0" role="img" aria-label={barTip(r, efforts)}>
+          {rect(0, middle - row / 2, w, row, "hit")}
+          {otherEfforts(efforts.map((e, j) => e === r ? "" :
+            `${horizontal(start, at(j) - bar / 2, x(e.combined))}v${round(bar)}H${round(start)}Z`).join(""))}
+          {rect(start, y - bar / 2, Math.max(0, x(r.combined) - start), bar, "bar-fill", 1.5)}
           {numeric(min) && numeric(max) && <path class="range-tick" d={horizontal(x(min), y, x(max)) +
-            [min, max].map(n => vertical(x(n), y - bar * 0.15, y + bar * 0.15)).join("")} />}
-          {text(0, y - 2, r.name, { size, cls: "medium plain" })}
-          {text(0, y + 14, r.effort, { cls: "muted" })}
-          {text(Math.max(x(r.combined), x(max ?? r.combined)) + 7, y + f * 0.37, fixed(r.combined), { size: f * 1.05, cls: "mono semibold plain" })}
+            [min, max].map(n => vertical(x(n), y - 2, y + 2)).join("")} />}
+          {text(0, middle - 2, r.name, { size, cls: "medium plain" })}
+          {text(0, middle + 14, r.effort, { cls: "muted" })}
+          {text(x(max ?? r.combined) + 7, middle + f * 0.37, fixed(r.combined), { size: f * 1.05, cls: "mono semibold plain" })}
         </g>;
       })}
     </> };
@@ -228,26 +238,30 @@ function bars(b: Board, frame: Frame): Drawing {
     slot = (w - pad - 8) / Math.max(1, best.length);
   }
   const plot = frame.height ? Math.max(160, frame.height - top - bottom) : Math.max(260, Math.min(380, w * 0.3));
-  const base = top + plot, y = lin(0, 100, base, top), bar = Math.min(76, slot * 0.66);
-  const score = Math.max(13, Math.min(f * 1.25, bar * 0.42));
+  const base = top + plot, y = lin(0, 100, base, top), step = Math.min(24, slot * 0.86 / most), bar = step * 0.87;
+  const score = Math.max(13, Math.min(f * 1.25, slot * 0.28));
   return { height: base + bottom, svg: <>{head.svg}
     <path class="bar-grid" d={ticks.map(v => horizontal(pad, y(v), w - 8)).join("")} />
     {line(pad, base, w - 8, base, "base")}
     {best.map((r, i) => {
-      const x = pad + slot * (i + 0.5), yt = y(r.combined), x0 = x - bar / 2, radius = round(Math.min(4, bar / 6));
+      const middle = pad + slot * (i + 0.5), efforts = effortsOf(r);
+      const at = (j: number) => middle + (j - (efforts.length - 1) / 2) * step;
+      const x = at(efforts.indexOf(r)), yt = y(r.combined), x0 = x - bar / 2, radius = round(Math.min(4, bar / 6));
       const min = r.combined_min, max = r.combined_max;
       const low = y(min ?? r.combined), high = y(max ?? r.combined);
-      const cap = (at: number) => horizontal(x - bar * 0.11, at, x + bar * 0.11);
-      return <g class={`bar ${provider(r.provider)}`} data-m={r.model} tabindex="0" role="img" aria-label={barTip(r)}>
-        {rect(x - slot / 2, top, slot, base - top + 10 + glyphSize, "hit")}
+      const cap = (level: number) => horizontal(x - bar * 0.28, level, x + bar * 0.28);
+      return <g class={`bar ${provider(r.provider)}`} data-m={r.model} tabindex="0" role="img" aria-label={barTip(r, efforts)}>
+        {rect(middle - slot / 2, top, slot, base - top + 10 + glyphSize, "hit")}
+        {otherEfforts(efforts.map((e, j) => e === r ? "" :
+          `${vertical(at(j) - bar / 2, base, y(e.combined))}h${round(bar)}V${round(base)}Z`).join(""))}
         <path d={`M${round(x0)} ${round(base)}V${round(Math.min(base, yt + radius))}q0 -${radius} ${radius} -${radius}H${round(x0 + bar - radius)}q${radius} 0 ${radius} ${radius}V${round(base)}Z`} class="bar-fill" />
         {numeric(min) && numeric(max) && <>
           {low >= yt && <path class="range-tick on-bar" d={vertical(x, low, Math.max(yt, high)) + cap(low) + (high >= yt ? cap(high) : "")} />}
           {high < yt && <path class="range-tick" d={vertical(x, Math.min(yt, low), high) + cap(high) + (low < yt ? cap(low) : "")} />}
         </>}
-        {text(x, Math.max(yt, y(min ?? r.combined)) + 7 + score * 0.82, Math.round(r.combined), { size: score, anchor: "middle", cls: "mono semibold bar-ink" })}
-        {barLabMark(x, base + 10 + glyphSize / 2, glyphSize, r.provider)}
-        {text(x + size * 0.3, base + 20 + glyphSize + size * 0.3,
+        {text(middle, Math.min(yt, high) - 7, Math.round(r.combined), { size: score, anchor: "middle", cls: "mono semibold plain" })}
+        {barLabMark(middle, base + 10 + glyphSize / 2, glyphSize, r.provider)}
+        {text(middle + size * 0.3, base + 20 + glyphSize + size * 0.3,
           <>{r.name}<tspan class="muted weight-400"> ({r.effort})</tspan></>,
           { size, cls: "medium plain", anchor: "end", rotate: -45 })}
       </g>;
