@@ -477,7 +477,7 @@ export async function home(c: Context<AccountEnv>) {
   const newest = readings?.[0];
   const readCount = newest ? new Set(readings!.filter(row => row.agent === newest.agent && row.document === newest.document).map(row => row.item)).size : 0;
   const origin = new URL(c.req.url).origin;
-  return c.html(html`<!DOCTYPE html>${<Shell description={descriptions.home} canonical={origin + "/"} structured={webSite(origin)} title="Open science on UAP" theme={cookieTheme(c)}
+  return c.html(html`<!DOCTYPE html>${<Shell description={descriptions.home} canonical={origin + "/"} structured={webSite(origin)} title="Government UFO and UAP files, read in the open" theme={cookieTheme(c)}
     user={shellUser(c, status?.lines)}>
     <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v9/home.css" />
     <ArtDefs />

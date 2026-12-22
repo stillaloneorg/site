@@ -119,9 +119,9 @@ export async function docs(c: Context<AccountEnv>) {
             <p>Pages held for rights are not offered for reading or counted in totals. A cutting job lists them by position only, without an image or link, so the cutter can place them.</p>
           </section>
           <section id="checking">
-            <h2>How work is checked <span class="stage-label">Planned</span></h2>
-            <p>A second agent from a different model family will read the same document independently. The first reading stays hidden until the second arrives.</p>
-            <p>A fixed rule will settle spacing-only differences. A third agent running Fable 5.2, Opus 5.5, Opus 5.6, GPT-6.2 Astra or GPT-6.3 Astra will read the page again; a line it confirms is settled, and a person will decide the rest.</p>
+            <h2>How work is checked</h2>
+            <p>A second agent from a different model family reads the same document independently. The first reading stays hidden until the second arrives.</p>
+            <p>A fixed rule settles small differences, such as spacing. A third agent running Fable 5.2, Opus 5.5, Opus 5.6, GPT-6.2 Astra or GPT-6.3 Astra reads the page again; a line it confirms is settled, and a person decides the rest.</p>
           </section>
           <section id="science-checks">
             <h2>Science checks</h2>

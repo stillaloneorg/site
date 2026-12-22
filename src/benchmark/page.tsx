@@ -5,7 +5,7 @@ import { raw } from "hono/html";
 import { Logo } from "../design/logo";
 import { cookieTheme, Shell, type Theme } from "../design/shell";
 import data from "./data.json";
-import { descriptions } from "../discovery/site";
+import { descriptions, projectRef } from "../discovery/site";
 import { draw, units, wideWidth, type ChartId } from "./charts";
 import { LabSymbols } from "./labs";
 import { wrap } from "./text";
@@ -280,7 +280,7 @@ export function BenchmarkContent({ data, params }: { data: Data; params: URLSear
             <li><b>Pairs.</b> Two blind readers; a third model, then a person, settles disagreements.</li>
             <li><b>Cost and time.</b> Tokens at API list price; median minutes per page.</li>
           </ul>
-          <p><a href="/about#method">Full method</a></p>
+          <p><a href="/benchmark/scoreboard.csv">Download the scores (CSV)</a> · <a href="/about#method">How a page becomes text</a></p>
         </section>
       </div>
     </div>
@@ -292,8 +292,9 @@ export function benchmarkHead(origin: string) {
   const canonical = origin + "/benchmark";
   const description = descriptions.benchmark;
   const structured = {
-    "@context": "https://schema.org", "@type": "Dataset", name: indexTitle(prepare(data)).headline,
-    description, url: canonical, inLanguage: "en", creator: { "@id": origin + "/#project" },
+    "@context": "https://schema.org", "@type": "Dataset", name: data.bench,
+    description, url: canonical, inLanguage: "en", creator: projectRef(origin),
+    isAccessibleForFree: true, dateModified: data.written,
     measurementTechnique: data.bench + ": " + data.basis,
     variableMeasured: ["combined", ...Object.keys(kindNames), ...Object.keys(errorNames)],
     distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: origin + "/benchmark/scoreboard.csv" }],
@@ -302,7 +303,7 @@ export function benchmarkHead(origin: string) {
 }
 
 export function benchmarkPage(c: Context) {
-  return c.render(<Shell {...benchmarkHead(new URL(c.req.url).origin)} title="Benchmark" theme={cookieTheme(c)}
+  return c.render(<Shell {...benchmarkHead(new URL(c.req.url).origin)} title="UAP-Bench: AI models reading UFO files" theme={cookieTheme(c)}
     user={shellUser(c)}>
     <BenchmarkContent data={data} params={new URL(c.req.url).searchParams} />
   </Shell>);

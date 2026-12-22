@@ -154,7 +154,7 @@ it("The served agent link opens /benchmark as HTML with status 200", async () =>
   const html = await page.text();
   expect((await oneText(html, "h1")).replaceAll("&#39;", "'")).toBe(headline);
   const structured = await elements(html, 'script[type="application/ld+json"]');
-  expect(structured.map(el => JSON.parse(el.text))).toContainEqual(expect.objectContaining({ "@type": "Dataset", name: headline }));
+  expect(structured.map(el => JSON.parse(el.text))).toContainEqual(expect.objectContaining({ "@type": "Dataset", name: "UAP-Bench v2" }));
 });
 
 it("Both themes link Benchmark in the footer and staging sends noindex", async () => {
@@ -499,7 +499,7 @@ it("Index bars and legends reference shared lab logos on the page and in the SVG
 
 it("Axes and word budget", async () => {
   const html = await served();
-  // 74 rows and every effort in the first chart: 341,792 bytes raw and 49,498 with gzip -9, under the 50,000 the page is held to in transfer (D-10, decision 439).
+  // 74 rows and every effort in the first chart: 342,904 bytes raw and 49,763 with gzip -9, under the 50,000 the page is held to in transfer (D-10, decision 439).
   expect(encoder.encode(html).length).toBeLessThanOrEqual(345_000);
   for (const axis of await elements(html, "#index .chart > svg")) {
     expect(axis.attrs["aria-label"]).toBe("UAP-Bench index, 0 to 100");

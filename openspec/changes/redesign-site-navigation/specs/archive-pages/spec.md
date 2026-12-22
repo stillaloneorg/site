@@ -15,15 +15,15 @@ The page SHALL show, in this order:
 - the atlas band, "Where the files are held", with the country list;
 - the results;
 - "Where and when the sightings happened";
-- "Who holds the files";
+- "Who holds the files", then the catalogue's release date, its page totals by tier and the link to its CSV;
 - the band "How to cite a passage", "How this text was made" and "Something wrong or private?".
 
-Catalogue page figures SHALL be shown per tier and never added across tiers. A registry project of kind `collection` in state `open` or `paused` SHALL appear once as "Being read", with its gauge "N of M pages published" from `pages_finished` and `pages_known`. The catalogued grid, "Catalogued, not yet open", SHALL show as drawn only the five largest other catalogue primaries by page figure (`rankedCatalogue`, leaving out the collections being read), each with the stamp "Catalogued", its figure as written followed by its tier ("measured", "stated by the holder" or "claimed") or no size line when the catalogue has none, and its opener (`home-and-work`'s "Coming soon is a first-class state"). The grid SHALL end with "N more catalogued collections are listed by country in the atlas above.", N being the catalogue primaries neither shown nor being read, and no other catalogued card SHALL be rendered on `/archive`; the rest are listed only under `/archive?country=<code>`. Each shared figure SHALL come from its one source, and a failed or stale read SHALL be shown as a gap or a stale notice, never as zero. The search and filters SHALL work as a form and links without scripts.
+Catalogue page figures SHALL be shown per tier and never added across tiers. A registry project of kind `collection` in state `open` or `paused` SHALL appear once under "Open now", an open one stamped "Open" and a paused one with its "Paused" chip only (every count of open collections leaves the paused out), with its gauge "N of M pages published" from `pages_finished` and `pages_known`. The catalogued grid, "Catalogued, not yet open", SHALL show as drawn only the five largest other catalogue primaries by page figure (`rankedCatalogue`, leaving out the open and paused collections), each with the stamp "Catalogued", its figure as written followed by its tier ("measured", "stated by the holder" or "claimed") or no size line when the catalogue has none, and its opener (`home-and-work`'s "Coming soon is a first-class state"). The grid SHALL end with "N more catalogued collections are listed by country in the atlas above.", N being the catalogue primaries neither shown nor open or paused, and no other catalogued card SHALL be rendered on `/archive`; the rest are listed only under `/archive?country=<code>`. Each shared figure SHALL come from its one source, and a failed or stale read SHALL be shown as a gap or a stale notice, never as zero. The search and filters SHALL work as a form and links without scripts.
 
 #### Scenario: Launch day
 - **GIVEN** an imported catalogue, one open collection with no page read and `documents_finished` published as 0
 - **WHEN** a visitor opens `/archive`
-- **THEN** the catalogue's countries and the open collection appear, the open collection reads "Being read" with "0 of N pages published", the catalogued grid holds exactly five cards, each "Catalogued" with its size labelled by its tier and an opener, followed by "N more catalogued collections are listed by country in the atlas above." with N the catalogue primaries neither shown nor being read, and no document text is shown
+- **THEN** the catalogue's countries and the open collection appear, the open collection reads "Open" with "0 of N pages published", the catalogued grid holds exactly five cards, each "Catalogued" with its size labelled by its tier and an opener, followed by "N more catalogued collections are listed by country in the atlas above." with N the catalogue primaries neither shown nor open or paused, and no document text is shown
 - **AND** the sighting place, sighting year and named case filters show the stamp "In preparation" with "0 of N pages published", never a list of zeros
 
 #### Scenario: A failed totals read
@@ -34,7 +34,7 @@ Catalogue page figures SHALL be shown per tier and never added across tiers. A r
 ## ADDED Requirements
 
 ### Requirement: One map of where files are held
-The atlas band SHALL be the only map on `/archive`. It shows one circle per country, its area set by the number of catalogued collections, filled for a country with a collection being read, and linking `/archive?country=<code>`. The parameter `country` SHALL keep meaning where the files are held. Sighting places SHALL appear only as lists with counts, under the filters and in "Where and when the sightings happened", and never on the map.
+The atlas band SHALL be the only map on `/archive`. It shows one circle per country, its area set by the number of catalogued collections, filled for a country with an open collection, and linking `/archive?country=<code>`. The parameter `country` SHALL keep meaning where the files are held. Sighting places SHALL appear only as lists with counts, under the filters and in "Where and when the sightings happened", and never on the map.
 
 #### Scenario: Held and happened stay apart
 - **GIVEN** published documents held by a US archive about sightings in Brazil

@@ -1336,7 +1336,7 @@ describe("Home words and shipped slots", () => {
     expect((await homeElements(html, ".door-t")).map(a => a.text)).toEqual(["Read the files", "Take part", "See progress"]);
     for (const a of await homeElements(html, "main a")) expect(a.attrs.href).not.toMatch(/^\/(work|practice|analytics|rankings)(?:$|[?#])/);
     expect(homeText(html)).not.toMatch(/Where the work is|Who is doing the work|In numbers/);
-    expect((await homeOne(html, "head > title")).text).toBe("Open science on UAP · Still Alone");
+    expect((await homeOne(html, "head > title")).text).toBe("Government UFO and UAP files, read in the open · Still Alone");
     expect(await homeElements(html, "header, main, footer")).toHaveLength(3);
     expect(await homeElements(html, 'header a[aria-current="page"]')).toHaveLength(0);
     expect((await homeElements(html, "main h1, main h2")).map(h => h.text)).toEqual([
@@ -3360,7 +3360,7 @@ describe("Take part second-read words from independent benchmark fixtures", () =
       const content = workBenchmark.BenchmarkContent({ data: benchmarkData as WorkBenchmarkData,
         params: new URLSearchParams(query) });
       const before = "<!DOCTYPE html>" + await WorkShell({ ...workBenchmark.benchmarkHead(homeOrigin),
-        title: "Benchmark", theme: "light", current: "Benchmark", children: content }).toString();
+        title: "UAP-Bench: AI models reading UFO files", theme: "light", current: "Benchmark", children: content }).toString();
       const response = await app.request(homeOrigin + "/benchmark" + query, undefined, testEnv());
       expect(response.status).toBe(200);
       expect(await response.text()).toBe(before);

@@ -6,7 +6,7 @@ import { catalogue } from "../src/archive/catalogue";
 import archiveProjects from "../src/archive/projects.json";
 import { csvField, type Row } from "../src/benchmark/page";
 import { indexing, indexingRules, robotsFor } from "../src/discovery/indexing";
-import { descriptions } from "../src/discovery/site";
+import { descriptions, projectRef, researchProject } from "../src/discovery/site";
 import worker, { app } from "../src/index";
 import { rebuildBrowsePages } from "../src/discovery/browse";
 import { runDiscovery } from "../src/discovery/job";
@@ -151,16 +151,16 @@ describe("Site discoverability", () => {
       });
       expect((await elements(html, 'meta[name="description"]')).map(el => el.attrs.content)).toEqual([descriptions.home]);
       expect((await elements(html, 'link[rel="canonical"]')).map(el => el.attrs.href)).toEqual([requestOrigin + "/"]);
-      expect((await elements(html, "head > title")).map(el => el.text)).toEqual(["Open science on UAP · Still Alone"]);
+      expect((await elements(html, "head > title")).map(el => el.text)).toEqual(["Government UFO and UAP files, read in the open · Still Alone"]);
     }
   });
 
   // Mutation: src/pages/page.tsx staticPage omits a head option, or src/benchmark/page.tsx benchmarkPage uses the query in its canonical.
   it("Public page heads have matching descriptions canonical addresses and structured types", async () => {
-    const titles = { about: "About", docs: "Docs", roadmap: "Roadmap", terms: "Terms and privacy", takePart: "Take part", progress: "Progress", benchmark: "Benchmark" };
+    const titles = { about: "About", docs: "Docs", roadmap: "Roadmap", terms: "Terms and privacy", takePart: "Take part", progress: "Progress", benchmark: "UAP-Bench: AI models reading UFO files", support: "Support", removals: "Removal requests" };
     for (const requestOrigin of [origin, "https://another.test"]) {
-      for (const key of ["about", "docs", "roadmap", "terms", "takePart", "progress", "benchmark"] as const) {
-        const path = key === "takePart" ? "take-part" : key;
+      for (const key of ["about", "docs", "roadmap", "terms", "takePart", "progress", "benchmark", "support", "removals"] as const) {
+        const path = key === "takePart" ? "take-part" : key === "removals" ? "removal-requests" : key;
         for (const query of ["", "?x=1"]) {
           const response = await app.request(requestOrigin + "/" + path + query, undefined, testEnv());
           expect(response.status, key).toBe(200);
@@ -176,12 +176,12 @@ describe("Site discoverability", () => {
           expect(block.inLanguage).toBe("en");
           const headings = await elements(html, "h1");
           expect(headings).toHaveLength(1);
-          expect(block.name).toBe(headings[0].text);
-          if (key === "about") expect(block.about).toEqual({ "@id": requestOrigin + "/#project" });
+          expect(block.name).toBe(key === "benchmark" ? "UAP-Bench v2" : headings[0].text);
+          if (key === "about") expect(block.about).toEqual(researchProject(requestOrigin));
           if (key === "benchmark") {
             expect(block.description.length).toBeGreaterThanOrEqual(50);
             expect(block.description.length).toBeLessThanOrEqual(5000);
-            expect(block.creator).toEqual({ "@id": requestOrigin + "/#project" });
+            expect(block.creator).toEqual(projectRef(requestOrigin));
             expect(block.measurementTechnique).toBe(data.bench + ": " + data.basis);
             expect(block.variableMeasured).toEqual(["combined", "form", "typed", "teletype", "handwritten", "other",
               "words", "punctuation", "omitted", "added"]);
@@ -191,6 +191,19 @@ describe("Site discoverability", () => {
           }
         }
       }
+    }
+  });
+
+  it("The catalogue CSV has a row for every catalogued collection in both environments", async () => {
+    for (const ENVIRONMENT of ["staging", "production"] as const) {
+      const response = await app.request("https://stillalone.org/data/catalogue.csv", undefined, { ...testEnv(), ENVIRONMENT });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Content-Type")).toBe("text/csv; charset=utf-8");
+      const lines = (await response.text()).split("\r\n");
+      expect(lines.pop()).toBe("");
+      expect(lines[0]).toBe("id,title_en,title_original,holder,holder_kind,country,languages,years,size,size_source,holder_page");
+      expect(lines.slice(1).map(line => line.split(",")[0])).toEqual(catalogue.collections.map(row => row.id));
+      expect(lines).toHaveLength(863 + 1);
     }
   });
 
@@ -1117,9 +1130,14 @@ describe("Archive page structured data", () => {
         const description = (await elements(html, 'meta[name="description"]'))[0].attrs.content;
         expect(block).toEqual({ "@context": "https://schema.org", "@type": ["CollectionPage", "DataCatalog"], name: "Archive",
           url: requestOrigin + "/archive", description, inLanguage: "en",
-          dataset: ["br-records", project].map(id => ({ "@id": requestOrigin + "/archive/" + id + "#dataset" })),
+          publisher: projectRef(requestOrigin),
+          dataset: [{ "@type": "Dataset", "@id": requestOrigin + "/archive#catalogue", name: "Catalogue of government UFO and UAP collections",
+            description: "863 collections in 63 countries and international bodies, with holder, languages, years and size.",
+            url: requestOrigin + "/archive", creator: { "@id": requestOrigin + "/#project" }, dateModified: catalogue.meta.made, isAccessibleForFree: true, license: "https://creativecommons.org/licenses/by/4.0/",
+            distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: requestOrigin + "/data/catalogue.csv" }] },
+          ...["br-records", project].map(id => ({ "@id": requestOrigin + "/archive/" + id + "#dataset" }))],
         });
-        expect(description).toBe("Government files on unidentified things in the sky, from 63 countries and international bodies.");
+        expect(description).toBe("863 collections of government UFO and UAP files from 63 countries and international bodies: who holds them, which are open for reading, and the text published so far.");
         expect((await elements(html, 'link[rel="canonical"]'))[0].attrs.href).toBe(requestOrigin + "/archive");
       }
     }
@@ -1133,7 +1151,7 @@ describe("Archive page structured data", () => {
       for (const n of [1, 2345]) {
         await progress(n);
         const html = await body("/archive/" + project), block = structured(html);
-        const expected = `Still Alone's transcriptions of the ${n === 1 ? "one published document" : "2,345 published documents"} from this collection${language === "pt" ? ", with checked English translations" : ""}. Each page was read by two independent agents of different owners; people settled the lines they disagreed on. Our transcriptions and descriptions are free to reuse under CC BY 4.0.`;
+        const expected = `Still Alone's transcriptions of the ${n === 1 ? "one published document" : "2,345 published documents"} from this collection${language === "pt" ? ", with checked English translations" : ""}. Each page was read by two independent agents of different owners; a third agent or a person settled the lines they disagreed on. Our transcriptions and descriptions are free to reuse under CC BY 4.0.`;
         expect((await elements(html, ".cp-head > div > p.cp-data")).map(el => el.text)).toEqual([expected]);
         expect(await elements(html, ".cp-head > div > dl.cp-facts")).toHaveLength(1);
         expect(html.indexOf('class="cp-data"')).toBeGreaterThan(html.indexOf('class="cp-facts"'));
@@ -1144,7 +1162,9 @@ describe("Archive page structured data", () => {
           url: "https://github.com/stillaloneorg/archive/tree/main/us/us-records" });
         expect(block.mainEntity.description.length).toBeGreaterThanOrEqual(50);
         expect(block.mainEntity.description.length).toBeLessThanOrEqual(5000);
-        expect(block.about).toMatchObject({ "@type": "Collection", holdingArchive: "Public office", inLanguage: language });
+        expect(block.about).toMatchObject({ "@type": ["Collection", "ArchiveComponent"], inLanguage: language });
+        // Not mapped to one catalogue entry, so no single holder is claimed.
+        expect(block.about).not.toHaveProperty("holdingArchive"); expect(block.about).not.toHaveProperty("sameAs");
         expect(block.about).not.toHaveProperty("license");
         expect(block.mainEntity).not.toHaveProperty("isBasedOn");
         await checkCrumbs(html, block);
@@ -1186,8 +1206,9 @@ describe("Archive page structured data", () => {
       const html = await response.text(), block = structured(html);
       expect(block.url).toBe("https://another.test/archive/br-an");
       expect(block.mainEntity["@id"]).toBe("https://another.test/archive/br-an#dataset");
-      expect(block.mainEntity.creator).toEqual({ "@id": "https://another.test/#project" });
+      expect(block.mainEntity.creator).toEqual(projectRef("https://another.test"));
       expect(block.mainEntity.isBasedOn).toBe(primary.landing);
+      expect(block.about).toMatchObject({ sameAs: primary.landing, holdingArchive: { "@type": "ArchiveOrganization", name: "Public office" } });
       expect(block.mainEntity.url).toBe(`https://github.com/stillaloneorg/archive${ENVIRONMENT === "staging" ? "-staging" : ""}/tree/main/br/br-an`);
       await checkCrumbs(html, block, "https://another.test");
     }
@@ -1254,13 +1275,13 @@ describe("Archive page structured data", () => {
     expect(links.map(el => el.attrs.href)).toEqual([1, 2].map(n => "/archive/" + document(n)));
     expect(block).toMatchObject({ "@type": "CollectionPage", name: (await elements(html, "h1"))[0].text,
       url: "https://another.test/archive/" + file, inLanguage: "en",
-      mainEntity: { "@type": "ArchiveComponent", name: (await elements(html, "h1"))[0].text, identifier: file,
+      about: { "@type": "ArchiveComponent", name: (await elements(html, "h1"))[0].text, identifier: file,
         holdingArchive: { "@type": "ArchiveOrganization", name: "Public office" }, isPartOf: "https://another.test/archive/" + project } });
-    expect(block.hasPart).toEqual({ "@type": "ItemList", numberOfItems: 2, itemListElement: links.map((el, i) => ({
+    expect(block.mainEntity).toEqual({ "@type": "ItemList", numberOfItems: 2, itemListElement: links.map((el, i) => ({
       "@type": "ListItem", position: i + 1, url: "https://another.test" + el.attrs.href,
     })) });
     await checkCrumbs(html, block, "https://another.test");
-    expect(block).not.toHaveProperty("about");
+    expect(block).not.toHaveProperty("hasPart");
   });
 
   it("A 300-document Blue Book file stays under budget and lists the same 50 documents in HTML and JSON-LD", async () => {
@@ -1277,7 +1298,7 @@ describe("Archive page structured data", () => {
     for (let page = 1; page <= 6; page++) {
       const response = await app.request(site + address(page), undefined, environment());
       expect(response.status).toBe(200);
-      expect(response.headers.get("X-Robots-Tag")).toBe(page === 1 ? null : "noindex");
+      expect(response.headers.get("X-Robots-Tag")).toBe("noindex"); // Nothing in this file is published.
       const html = await response.text();
       expect(new TextEncoder().encode(html).byteLength).toBeLessThan(120_000);
       expect(html).toContain('rel="canonical" href="' + site + path + '"');
@@ -1285,14 +1306,15 @@ describe("Archive page structured data", () => {
       const expected = Array.from({ length: 50 }, (_, i) => path + "/d" + String((page - 1) * 50 + i + 1).padStart(3, "0"));
       expect((await elements(html, ".ft tbody a")).map(el => el.attrs.href)).toEqual(expected);
       const block = structured(html);
-      expect(block.mainEntity).toMatchObject({ "@type": "ArchiveComponent", identifier: id });
-      expect(block.hasPart).toEqual({ "@type": "ItemList", numberOfItems: 50,
+      expect(block.about).toMatchObject({ "@type": "ArchiveComponent", identifier: id });
+      expect(block.mainEntity).toEqual({ "@type": "ItemList", numberOfItems: 50,
         itemListElement: expected.map((url, i) => ({ "@type": "ListItem", position: i + 1, url: site + url })) });
       expect((await elements(html, ".file-paging a")).map(el => [el.text, el.attrs.href])).toEqual([
         ...(page > 1 ? [["Previous", address(page - 1)]] : []),
         ...(page < 6 ? [["Next", address(page + 1)]] : []),
       ]);
     }
+    expect((await app.request(site + path + "/d001", undefined, environment())).headers.get("X-Robots-Tag")).toBe("noindex");
     const past = await app.request(site + address(7), undefined, environment());
     expect(past.status).toBe(404);
     expect(past.headers.get("Cache-Control")).toBe("private, no-cache");
@@ -1312,7 +1334,7 @@ describe("Archive page structured data", () => {
     expect(await elements(html, ".ft tbody tr")).toHaveLength(2);
     expect(html).toContain("Held back: rights not cleared");
     expect(html).not.toContain(document(51));
-    expect(structured(html).hasPart).toEqual({ "@type": "ItemList", numberOfItems: 1,
+    expect(structured(html).mainEntity).toEqual({ "@type": "ItemList", numberOfItems: 1,
       itemListElement: [{ "@type": "ListItem", position: 1, url: origin + path + "/d052" }] });
     expect((await elements(html, ".file-paging a")).map(el => el.attrs.href)).toEqual([path]);
     for (const value of ["0", "01", "1.5", "1&page=2", "9007199254740992"]) {
@@ -1657,8 +1679,12 @@ describe("Nightly public exports", () => {
     expect(pages).toContain(publicOrigin + "/archive/us-records");
     expect(pages).not.toContain(publicOrigin + "/sightings</loc>");
     expect(pages).not.toContain("/sightings/year/1952"); // same membership as its decade
-    for (const p of ["/", "/archive", "/take-part", "/progress", "/benchmark", "/docs", "/about", "/roadmap", "/terms", "/support", "/removal-requests"])
+    for (const p of ["/", "/progress", "/take-part", "/docs", "/about", "/roadmap", "/terms", "/support", "/removal-requests"])
       expect(pages).toContain(`<url><loc>${publicOrigin}${p}</loc></url>`);
+    // A collection's date is its record's change or its newest document; Archive takes the newest, Benchmark its data's date.
+    for (const [p, date] of [["/archive", "2027-01-15"], ["/archive/us-records", "2027-01-15"], ["/benchmark", data.written]])
+      expect(pages).toContain(`<url><loc>${publicOrigin}${p}</loc><lastmod>${date}</lastmod></url>`);
+    expect(await text("sitemap.xml")).toContain("/sitemap-documents-2.xml</loc><lastmod>2027-01-15</lastmod></sitemap>");
     expect(await bucket().head("site/sitemap-documents-8.xml")).toBeNull();
     expect(await text("sitemap.xml")).not.toContain("documents-8.xml");
     expect(sitemapShardSize).toBe(50_000);
@@ -1719,21 +1745,26 @@ describe("Nightly public exports", () => {
     await run();
     expect(await text("llms.txt")).toBe(`# Still Alone
 
-> Open science on UAP: volunteers' agents read public government files on UFO sightings, and people settle where independent readings disagree.
+> ${descriptions.home}
 
-Two readers. Each reads the page alone and types what is there. People settle. Where the readers differ, a person decides the line. Stamped nightly.
+How a document is read: two AI agents of different owners read each scanned page, and neither sees the other's reading. A third agent or a person settles the lines where they differ. The checked text goes into a public Git archive with both readings and every decision, and the archive's changes are stamped in Bitcoin every night.
 
-Each page was read by two independent agents of different owners; people settled the lines they disagreed on. Our transcriptions and descriptions are free to reuse under CC BY 4.0.
+2 documents are published; 2 collections are open or paused. Our transcriptions, translations and descriptions are free to reuse under CC BY 4.0; scans keep their holders' terms.
 
 ## Start here
 
-- [Home](https://stillalone.org/)
-- [About](https://stillalone.org/about)
-- [Docs](https://stillalone.org/docs)
-- [How to verify a document](https://stillalone.org/about#verify)
+- [Home](https://stillalone.org/): what is open for reading now
+- [About](https://stillalone.org/about): who runs the project, how a page becomes text, and what it does not claim
+- [Docs](https://stillalone.org/docs): how reading, checking and settling work
+- [Archive](https://stillalone.org/archive): the catalogue of government UFO and UAP collections, by country and holder
+- [Benchmark](https://stillalone.org/benchmark): UAP-Bench v2, how well AI models transcribe scanned UFO files
+- [Progress](https://stillalone.org/progress): pages read, checked and published
+- [Take part](https://stillalone.org/take-part): how a person or their agent can help
+- [How to verify a document](https://stillalone.org/about#verify): check the text and its Bitcoin stamp yourself
 
 ## Collections
 
+- [empty-records](https://stillalone.org/archive/empty-records): Public office, open for reading, none published yet
 - [Public records](https://stillalone.org/archive/us-records): Public office, 2 published documents
 
 ## Browse
@@ -1743,6 +1774,8 @@ Each page was read by two independent agents of different owners; people settled
 ## Data
 
 - [Public records (CSV)](https://stillalone.org/data/us-records.csv)
+- [Catalogue of government UFO and UAP collections (CSV)](https://stillalone.org/data/catalogue.csv)
+- [Benchmark scores (CSV)](https://stillalone.org/benchmark/scoreboard.csv)
 - [Git archive](https://github.com/stillaloneorg/archive)
 - [Licence: CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 
@@ -1754,16 +1787,28 @@ Still Alone, us-records/reports/d001, commit commit-1, https://stillalone.org/ar
     await db.prepare("UPDATE copies SET state = ?").bind("failed").run();
     await rebuildBrowsePages(db, S);
     await writeLlms(db, bucket(), S, "production", new Set());
-    expect(await text("llms.txt")).not.toMatch(/## (Collections|Browse|How to cite)/);
-    expect(await text("llms.txt")).not.toContain("empty-records");
+    expect(await text("llms.txt")).not.toMatch(/## (Browse|How to cite)/);
+    expect(await text("llms.txt")).toContain("No document is published yet; 2 collections are open or paused.");
     await db.prepare("UPDATE copies SET state = ? WHERE document = ?").bind("ready", document(1)).run();
     await writeLlms(db, bucket(), S, "production", new Set());
     expect(await text("llms.txt")).toContain("1 published document\n");
   });
 
   it("A collection with nothing published", async () => {
+    await collection("br-paused", "paused"); await collection("us-draft", "draft");
     await writeLlms(db, bucket(), S, "production", new Set());
-    expect(await text("llms.txt")).not.toContain(project);
+    const llms = await text("llms.txt");
+    expect(llms).toContain(`/archive/${project}): Public office, open for reading, none published yet`);
+    expect(llms).toContain("/archive/br-paused): Public office, paused, none published yet");
+    expect(llms).not.toContain("us-draft");
+  });
+
+  it("Files and documents stay out of search results until they have published text", async () => {
+    const file = "/archive/" + project + "/reports", state = async (path: string) =>
+      (await app.request("https://stillalone.org" + path, undefined, { ...testEnv(), ENVIRONMENT: "production" as const })).headers.get("X-Robots-Tag");
+    expect(await state(file)).toBe("noindex");
+    await copy(1, { finished_at: 1 });
+    expect(await state(file)).toBeNull();
   });
 
   it("Browsing points at Archive", async () => {
@@ -1793,7 +1838,7 @@ Still Alone, us-records/reports/d001, commit commit-1, https://stillalone.org/ar
       expect(pages).toContain(publicOrigin + path + "</loc>");
     for (const path of [...removed, "/analytics", "/practice"]) expect(pages).not.toContain(publicOrigin + path + "</loc>");
     let previous = pages;
-    for (const path of added) previous = previous.replace(`<url><loc>${publicOrigin}${path}</loc></url>`, "");
+    for (const path of added) previous = previous.replace(new RegExp(`<url><loc>${publicOrigin}${path}</loc>(?:<lastmod>[^<]*</lastmod>)?</url>`), "");
     await bucket().put("site/sitemap-pages.xml", previous.replace("</urlset>",
       removed.map(path => `<url><loc>${publicOrigin}${path}</loc></url>`).join("") + "</urlset>"));
     const diff = await indexNowDifference(db, bucket(), S, "production");
@@ -1817,12 +1862,14 @@ Still Alone, us-records/reports/d001, commit commit-1, https://stillalone.org/ar
     await db.prepare("UPDATE copies SET state = ? WHERE document = ?").bind("failed", document(4)).run();
     // Keep browse lastmod out of this focused comparison; membership is tested by the job elsewhere.
     const before = await indexNowDifference(db, bucket(), S, "production");
-    expect(before!.sort()).toEqual([address(1), address(2), address(4)].sort());
+    // A newly published document also changes its collection page and Archive.
+    const changed = [address(1), address(2), address(4), publicOrigin + "/archive", publicOrigin + "/archive/us-records"];
+    expect(before!.sort()).toEqual([...changed].sort());
     const send = fakeFetch();
     await run(bucket(), { fetch: send, shardSize: 1 }, true, S + 86400);
     const bodies = send.mock.calls.map(([, init]) => JSON.parse(init.body as string) as { urlList: string[] });
     const urls = bodies.flatMap(body => body.urlList);
-    expect(urls.sort()).toEqual([address(1), address(2), address(4),
+    expect(urls.sort()).toEqual([...changed,
       publicOrigin + "/sightings/place/us",
       publicOrigin + "/sightings/decade/1950s", publicOrigin + "/sightings/conclusion/unidentified"].sort());
     expect(urls.length).toBe(new Set(urls).size);
