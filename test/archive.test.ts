@@ -1247,6 +1247,8 @@ describe("Archive Browse and results", () => {
     expect(text(await request())).toContain("— Collection progress unavailable.");
     await progress({ pages_known: 10 });
     expect(text(await request())).toContain("— Collection progress unavailable.");
+    await progress({ pages_known: 0, pages_finished: 0 });
+    expect(text(await request())).toContain("Links only. Read these files at the holder.");
   });
   it("B07 newest public copies page by fifty and never show held or copying documents", async () => {
     for (let n = 1; n <= 51; n++) await copy(n);
@@ -1711,6 +1713,18 @@ describe("Archive collection, file and document states", () => {
     await db.prepare("UPDATE projects SET state = 'paused'").run();
     words = plain(await (await get()).text());
     expect(words).toContain("This collection is paused."); expect(words).toContain("30%"); expect(words).not.toContain("Join");
+  });
+
+  it("S04 an open collection whose every page is held links to the holder instead of counting", async () => {
+    await progress({ ...totals, documents_known: 0, documents_finished: 0, pages_known: 0, pages_read_once: 0, pages_read_twice: 0, pages_settled: 0, pages_to_read: 0 });
+    const words = plain(await (await get()).text());
+    expect(words).toContain("Links only"); expect(words).toContain("Read these files at the holder.");
+    expect(words).not.toContain("0% settled"); expect(words).not.toContain("Join");
+    await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+      SELECT 'jp-defence', kind, state, data, "commit", changed_at FROM projects WHERE id = 'br-paper'`).run();
+    await db.prepare("INSERT INTO collection_totals (collection, as_of, data) SELECT 'jp-defence', as_of, data FROM collection_totals WHERE collection = 'br-paper'").run();
+    expect(await (await device(environment).get("/archive/jp-defence")).text())
+      .toContain('href="https://www.mod.go.jp/j/press/kisha/2020/0915a.html">Open the holder');
   });
 
   it("S05 missing table, missing row, missing field and stale progress are gaps", async () => {

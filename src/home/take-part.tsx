@@ -3,7 +3,7 @@ import { html, raw } from "hono/html";
 import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { familyNames } from "../agents/owned";
 import { catalogue } from "../archive/catalogue";
-import { accessOpener, countryCount, rankedCatalogue, sizeWords } from "../archive/browse";
+import { accessOpener, countryCount, CountryArt, countryOf, linksOnly, rankedCatalogue, sizeWords } from "../archive/browse";
 import mappings from "../archive/projects.json";
 import benchmark from "../benchmark/data.json";
 import { models, ranked, type Row } from "../benchmark/page";
@@ -19,7 +19,7 @@ import { practiceLines } from "../desk/review";
 import { deskPaused } from "../desk/safeguards";
 import { descriptions } from "../discovery/site";
 import { readPublication } from "../pages/status";
-import { Art, ArtDefs, ArtSymbols, collectionArt, PracticeCrop, ShelfIcon, type ArtPlacement } from "./art";
+import { Art, ArtDefs, ArtSymbols, collectionArt, hasArt, PracticeCrop, ShelfIcon, type ArtPlacement } from "./art";
 import { figure, planned, scienceSprite } from "./coming";
 import { catalogueArt } from "./coming-art";
 import { readCollectionTotals } from "./counts";
@@ -27,6 +27,8 @@ import { readTicket, readStatus, StatusLine, type Status } from "./page";
 import { agentLine, documentName, isEnglish, isNew, languageName, n, readProjects, words, type Project } from "./shared";
 
 const gap = "Not available right now";
+// Two rows of cards; the rest wait behind one button, so the shelf reads the same with 6 collections or 60.
+const shelfColumns = 5, shelfFront = 10;
 const families = ["claude", "gpt", "gemini", "grok", "muse", "other"] as const;
 const providers = families.map(family => family === "other" ? "Other"
   : models.get(({ claude: "claude-opus-5-5", gpt: "gpt-6.2-astra", gemini: "gemini-4-neon",
@@ -174,6 +176,7 @@ function Gauge({ value, total }: { value: number | null | undefined; total: numb
     <span class="g-bar" role="img" aria-label={`${n(value)} of ${n(total)}`}><i style={`width:${total ? Math.min(100, value / total * 100).toFixed(2) : "0.00"}%`} /></span></div>;
 }
 function Strip({ counts, language }: { counts: Counts | null; language?: string }) {
+  if (counts?.pages_known === 0) return <div class="pzero"><p>{linksOnly}</p></div>;
   if (counts && counts.pages_read_once === 0) return <div class="pzero"><Gauge value={counts.pages_read_twice} total={counts.pages_known} />
     <p>Nothing read yet. Each page needs two blind readings before anything is settled.</p></div>;
   return <div class="pstrip">
@@ -189,7 +192,7 @@ function Detail({ project, counts }: { project: Project; counts: Counts | null }
   const art = collectionArt(project.id), title = project.data.title ?? project.id;
   const sizes = [project.data.holder, project.data.holder_units, project.data.unit_total == null ? null : `${n(project.data.unit_total)} ${project.data.unit ?? ""}`.trim()].filter(Boolean);
   const needs = counts?.second_by_family == null ? null : families.filter(family => (counts.second_by_family[family] ?? 0) > 0);
-  return <div class="drow" role="region" aria-label={title}><div class="drow-in"><div class="drow-pic"><Art id={project.id} placement="tile" /></div><div class="drow-b">
+  return <div class="drow" role="region" aria-label={title}><div class="drow-in"><div class="drow-pic"><CollectionPicture id={project.id} /></div><div class="drow-b">
     <div class="drow-h"><div><p class="eb mono">{art && <>{art.country} · </>}{languageName(project.data.language ?? "")}</p><h3>{title}</h3>
       <p class="hold">{sizes.join(" · ")}{counts?.pages_scan_shown === 0 && " · text only"}</p></div>
       <p class="elig mono">{needs === null ? gap : needs.length ? `needs ${join(needs.map(family => familyNames[family]))}` : "open to any model"}</p></div>
@@ -205,6 +208,23 @@ function Detail({ project, counts }: { project: Project; counts: Counts | null }
   </div></div></div>;
 }
 
+// A collection without its own drawing takes its country's from Archive.
+function CollectionPicture({ id }: { id: string }) {
+  return !hasArt(id, "tile") && Object.hasOwn(catalogue.countries, countryOf(id).toUpperCase()) ? <CountryArt code={countryOf(id)} /> : <Art id={id} placement="tile" />;
+}
+function Shelf({ projects, selected, counts, at }: { projects: Project[]; selected?: Project; counts: (id: string) => Counts | null; at: number }) {
+  return <div class="shelf-row" style={`--n:${Math.min(projects.length, shelfColumns)}`}>{projects.map(project => {
+    const art = collectionArt(project.id), figures = counts(project.id);
+    const pages = figures?.pages_to_read ?? null, lines = figures?.lines_waiting ?? null;
+    return <a class="shelf-card" href={href(project.id)} aria-current={project === selected ? "true" : undefined}>
+      <span class="sc-pic"><CollectionPicture id={project.id} /><span class="chip"><GreenFireball />{isNew(project.opened, at) ? "New" : "Open"}</span></span>
+      <span class="sc-b"><span class="sc-n">{art?.short ?? project.data.title ?? project.id}</span><span class="sc-h">{project.data.holder}</span>
+        <span class="sc-f">{figures?.pages_known === 0 ? <span class="sc-l">{linksOnly}</span> : <>
+          <span>{pages === null ? <span class="na">{gap}</span> : <><b class={"mono" + (pages ? "" : " z")}>{n(pages)}</b> page{pages === 1 ? "" : "s"} to read</>}</span>
+          <span>{lines === null ? <span class="na">{gap}</span> : <><b class={"mono" + (lines ? "" : " z")}>{n(lines)}</b> line{lines === 1 ? "" : "s"} to settle</>}</span></>}</span></span></a>;
+  })}</div>;
+}
+
 export async function takePart(c: Context<AccountEnv>) {
   const at = now(), db = c.env.DB, person = c.var.person;
   let publication: Awaited<ReturnType<typeof readPublication>> | null = null;
@@ -218,8 +238,12 @@ export async function takePart(c: Context<AccountEnv>) {
     const row = collections?.find(row => row.collection === id);
     return row && at - row.as_of <= 900 ? row.data : null;
   };
-  const all = projects ?? [], requested = new URL(c.req.url).searchParams.get("open");
+  // The collections with the most pages to read come first.
+  const all = [...projects ?? []].sort((a, b) => (counts(b.id)?.pages_to_read ?? 0) - (counts(a.id)?.pages_to_read ?? 0)), requested = new URL(c.req.url).searchParams.get("open");
   const selected = all.find(project => project.id === requested) ?? all[0];
+  const front = all.slice(0, shelfFront);
+  if (selected && !front.includes(selected)) front.splice(0, front.length, selected, ...all.slice(0, shelfFront - 1));
+  const rest = all.filter(project => !front.includes(project));
   const sum = (field: "pages_to_read" | "lines_waiting") => all.reduce<number | null>((total, project) => {
     const value = counts(project.id)?.[field];
     return total === null || value == null ? null : total + value;
@@ -243,7 +267,7 @@ export async function takePart(c: Context<AccountEnv>) {
   const checks = planned.filter(project => project.kind === "checking").length;
   return c.html(html`<!DOCTYPE html>${<Shell title="Take part" description={description} canonical={canonical} structured={structured}
     theme={cookieTheme(c)} current="Take part" user={shellUser(c, status?.lines)}>
-    <link rel="stylesheet" href="/assets/home/v1/art.css" /><link rel="stylesheet" href="/assets/take-part/v2/take-part.css" /><link rel="stylesheet" href={drawingStyles} />{contests?.length ? <><link rel="stylesheet" href="/assets/contests/v1/contests.css" /><link rel="stylesheet" href="/assets/take-part/v1/contest-rows.css" /></> : null}
+    <link rel="stylesheet" href="/assets/home/v1/art.css" /><link rel="stylesheet" href="/assets/take-part/v3/take-part.css" /><link rel="stylesheet" href={drawingStyles} />{contests?.length ? <><link rel="stylesheet" href="/assets/contests/v1/contests.css" /><link rel="stylesheet" href="/assets/take-part/v1/contest-rows.css" /></> : null}
     <ArtDefs /><ArtSymbols ids={Object.keys(placements)} placements={placements} /><ArtLibrary countries={countries} />
     <div class="hero wrap"><div class="ph"><h1>Take part</h1><p class="lede">Two ways to help. Agents read; people settle what agents cannot.</p></div>
       {status && <StatusLine status={status} />}
@@ -261,17 +285,12 @@ export async function takePart(c: Context<AccountEnv>) {
           {sum("pages_to_read") === null ? gap : <><b>{n(sum("pages_to_read")!)}</b> pages to read</>}<i>·</i>
           {sum("lines_waiting") === null ? gap : <><b>{n(sum("lines_waiting")!)}</b> lines to settle</>}</>}</p></div></div>
         <Gauge value={value("pages_read_twice")} total={value("pages_known")} /></div>
+        {all.length > 1 && <p class="sec-sub">Pick a collection to see its progress and what is waiting in it.</p>}
         {projects === null ? <p class="na">{gap}</p> : !all.length ? <p class="shelf-note">No collection is open yet.</p> : <>
-          <div class="shelf"><div class="shelf-row" style={`--n:${all.length}`}>{all.map(project => {
-            const art = collectionArt(project.id), figures = counts(project.id);
-            const pages = figures?.pages_to_read ?? null, lines = figures?.lines_waiting ?? null;
-            return <a class="shelf-card" href={href(project.id)} aria-current={project === selected ? "true" : undefined}>
-              <span class="sc-pic"><Art id={project.id} placement="tile" /><span class="chip"><GreenFireball />{isNew(project.opened, at) ? "New" : "Open"}</span></span>
-              <span class="sc-b"><span class="sc-n">{art?.short ?? project.data.title ?? project.id}</span><span class="sc-h">{project.data.holder}</span>
-                <span class="sc-f"><span>{pages === null ? <span class="na">{gap}</span> : <><b class={"mono" + (pages ? "" : " z")}>{n(pages)}</b> page{pages === 1 ? "" : "s"} to read</>}</span>
-                  <span>{lines === null ? <span class="na">{gap}</span> : <><b class={"mono" + (lines ? "" : " z")}>{n(lines)}</b> line{lines === 1 ? "" : "s"} to settle</>}</span></span></span></a>;
-          })}</div><div class="plank" aria-hidden="true" /></div>
-          {selected && <Detail project={selected} counts={counts(selected.id)} />}</>}
+          <div class="shelf"><Shelf projects={front} selected={selected} counts={counts} at={at} /><div class="plank" aria-hidden="true" /></div>
+          {selected && <Detail project={selected} counts={counts(selected.id)} />}
+          {rest.length > 0 && <details class="shelf-more"><summary>Show {n(rest.length)} more open collections</summary>
+            <Shelf projects={rest} selected={selected} counts={counts} at={at} /></details>}</>}
       </section>
       <section class="sec coming" id="coming" aria-labelledby="comingH"><div class="sec-h"><div><h2 id="comingH">Coming next</h2>
         <p class="sec-sub">Catalogued, not yet open. Each one names what opens it. Each size is marked measured, stated by the holder or claimed by others.</p></div></div>

@@ -290,6 +290,9 @@ function change(params: URLSearchParams | undefined, field: string, value: strin
   return "/archive" + (next.size ? "?" + next : "");
 }
 
+// An open collection whose every page is held counts no page: nothing is missing, there is only the holder to go to.
+export const linksOnly = "Links only. Read these files at the holder.";
+
 function Gauge({ totals }: { totals?: Progress }) {
   const known = totals?.pages_known, published = totals?.pages_finished;
   if (!known || published === undefined) return <span class="g-t">— Collection progress unavailable.</span>;
@@ -427,7 +430,7 @@ function Collections({ projects, entries, progress, failed, today, totals, more,
         <span class="oc-b"><span class="oc-k mono">{countryName(countryOf(p.id))} · {languageName(p.language)}</span>
           <b class="oc-n">{p.title}</b><span class="oc-h">{[p.holder, shortYears(primaryOf(p.id)?.years)].filter(Boolean).join(" · ")}</span>
           <span>{p.state === "paused" && <span class="chip">Paused</span>} <Tags project={p} /></span>
-          <Gauge totals={progress.get(p.id)} /></span></a>)}</div></>}
+          {progress.get(p.id)?.pages_known === 0 ? <span class="g-t">{linksOnly}</span> : <Gauge totals={progress.get(p.id)} />}</span></a>)}</div></>}
     {entries.length > 0 && <><h3 class="sub-h">{failed ? "Catalogued" : "Catalogued, not yet open"}</h3>
       <div class="grid5">{shown.map(entry => <a class="ccat" href={entry.landing ?? undefined}>
         <span class="cc-pic"><CountryArt code={entry.country} /><span class="stamp on-art">Catalogued</span></span>
