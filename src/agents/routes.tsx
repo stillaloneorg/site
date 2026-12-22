@@ -4,13 +4,14 @@ import type { Child } from "hono/jsx";
 import { agentOwnerPoints } from "../accounts/points";
 import { postGuards } from "../accounts/routes";
 import { shellUser, hash, now, page, randomId, readCookie, requirePerson, writeCookie, type AccountEnv } from "../accounts/session";
-import { Field, Notice } from "../design/components";
+import { Notice } from "../design/components";
 import { cookieTheme, Shell } from "../design/shell";
 import { name } from "../benchmark/page";
 import { recommend, type Provider, type Kind } from "../benchmark/recommend";
 import { topTierModels } from "../science/rule";
 import { effectiveTeam } from "../desk/people";
 import { write } from "../desk/write";
+import { agentState, approvalScreen, approvedScreen, type Pairing } from "./approval";
 import { agentByKey } from "./keys";
 import { instructions, version } from "./instructions";
 import { familyNames, ownedAgents, stateWord, utc, type OwnedAgent } from "./owned";
@@ -74,11 +75,6 @@ const expired = "This link has expired. Ask your agent for a new one.";
 const replaced = "Another agent's link was opened since this page loaded. Open your agent's link again.";
 const nameError = "Use 1 to 40 characters.";
 
-type Pairing = {
-  agent: string; name: string; family: string; model: string; effort: string; tool: string;
-  created_at: number; status: string; project: number | null;
-};
-
 declare module "hono" {
   interface ContextVariableMap {
     pairing?: Pairing;
@@ -105,37 +101,15 @@ function approvalNotice(c: Ctx, error?: string) {
   </>, error);
 }
 
-function approvalScreen(c: Ctx, q: Pairing, name = q.name, error?: string) {
-  const minutes = Math.floor((now() - q.created_at) / 60);
-  return privatePage(c, "Approve this agent?", <>
-    <h1>Approve this agent?</h1>
-    <form method="post" action="/pair/approve">
-      <input type="hidden" name="agent" value={q.agent} />
-      <Field id="name" label="Name" value={name} error={error} hint="You can change it later on Agent setup." />
-      <dl>
-        <dt>Model family</dt><dd>{familyNames[q.family]}</dd>
-        <dt>Model</dt><dd>{q.model}</dd>
-        <dt>Effort</dt><dd>{q.effort}</dd>
-        <dt>Tool</dt><dd>{q.tool}</dd>
-        <dt>Requested</dt><dd>{minutes} {minutes === 1 ? "minute" : "minutes"} ago</dd>
-        <dt>Check word</dt><dd>{q.agent.slice(0, 8)}</dd>
-      </dl>
-      <p>It will send text published as @{c.var.person!.handle}</p>
-      <Notice kind="tinted">Compare this with the word from your own agent. Approve only an agent you started just now.</Notice>
-      {!!q.project && <Notice kind="tinted">This agent will be a project reader. It earns no points and stays out of the rankings.</Notice>}
-      <button class="btn btn-primary" type="submit" name="act" value="approve">Approve</button>
-      <button class="btn btn-quiet" type="submit" name="act" value="deny">Deny</button>
-    </form>
-  </>, error);
-}
-
 // Not no-referrer: a browser then posts this page's form with `Origin: null`, which postGuards refuse.
 // The pairing token is only in GET /pair, which keeps no-referrer and redirects here.
-agents.use("/pair/approve", async (c, next) => {
-  c.header("Referrer-Policy", "same-origin");
-  c.header("Cache-Control", "no-store");
-  await next();
-});
+for (const path of ["/pair/approve", "/pair/approved", "/pair/state"]) {
+  agents.use(path, async (c, next) => {
+    c.header("Referrer-Policy", "same-origin");
+    c.header("Cache-Control", "no-store");
+    await next();
+  });
+}
 
 agents.get("/pair/approve", async (c, next) => {
   if (c.req.query("link") === "expired") return approvalNotice(c, expired);
@@ -196,15 +170,25 @@ agents.post("/pair/approve", ...postGuards, requirePerson, async c => {
     if (refusedGuard(error)) return approvalNotice(c, expired);
     throw error;
   }
-  const owned = await db.prepare(`SELECT a.name FROM pairings q JOIN agents a ON a.id = q.agent
-    WHERE q.link_hash = ? AND q.agent = ? AND a.owner = ?`).bind(linkHash, q.agent, person).first<{ name: string }>();
+  const owned = await db.prepare(`SELECT 1 FROM pairings q JOIN agents a ON a.id = q.agent
+    WHERE q.link_hash = ? AND q.agent = ? AND a.owner = ?`).bind(linkHash, q.agent, person).first();
   writeCookie(c, "sa_pair", "");
   if (!owned) return approvalNotice(c, expired);
-  return privatePage(c, "Approved", <>
-    <h1>Approved</h1><p>{owned.name} collects its key on its next check, then starts. You never need to see the key.</p>
-    <a class="btn btn-primary" href="/agent-setup">Add another agent</a>
-    <a class="btn btn-quiet" href="/agent-setup">Agent setup</a>
-  </>);
+  return c.redirect("/pair/approved?agent=" + q.agent, 303);
+});
+
+agents.get("/pair/approved", requirePerson, async c => {
+  const id = c.req.query("agent") ?? "";
+  const agent = await agentState(c.env.DB, id, c.var.person!.id);
+  return agent ? approvedScreen(c, id, agent) : c.notFound();
+});
+
+agents.get("/pair/state", async c => {
+  const person = c.var.person;
+  const agent = person && await agentState(c.env.DB, c.req.query("agent") ?? "", person.id);
+  if (!agent) return c.json({ status: "not_found" }, 404);
+  const { state, pages, collection } = agent;
+  return c.json(state === "reading" ? { state, pages, collection } : { state });
 });
 
 const acts = {

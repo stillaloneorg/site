@@ -379,7 +379,7 @@ it("A pairing newcomer keeps the approval destination after a refused sign-in", 
   redirect(await browser.post("/sign-in/confirm", { email: hidden(confirm, "email") }), "/sign-up");
   const signup = await (await browser.get("/sign-up")).text();
   const landing = redirect(await acceptTerms(browser, signup, { handle: "new_hand" }), "/pair/approve");
-  expect(await (await browser.get(landing)).text()).toContain("Approve only an agent you started just now.");
+  expect(await (await browser.get(landing)).text()).toContain("Make sure it is the one you just started.");
 });
 
 it("Sign-up, link confirmation and pairing approval do not consult the sign-in limiter", async () => {
@@ -416,8 +416,7 @@ it("Sign-up, link confirmation and pairing approval do not consult the sign-in l
     "CF-Connecting-IP": address };
   const screen = await (await app.request(origin + "/pair/approve", { headers: approvalHeaders }, env)).text();
   const approved = await form("/pair/approve", { agent: hidden(screen, "agent"), act: "approve", name: "desk" }, env, approvalHeaders);
-  expect(approved.status).toBe(200);
-  expect(await approved.text()).toContain("<h1>Approved</h1>");
+  redirect(approved, "/pair/approved?agent=" + hidden(screen, "agent"));
   expect(limiter.keys).toEqual([]);
 });
 
