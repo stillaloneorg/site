@@ -26,7 +26,7 @@ type NamedCase = { name: string; year: string | number; query: string; collectio
 type Progress = Record<string, number>;
 // A project maps to one catalogue id or to several, the first being its primary; every id it lists counts as mapped.
 const projectMappings: Record<string, string | string[]> = mappings;
-const catalogueIds = (project: string) => [projectMappings[project] ?? []].flat();
+export const catalogueIds = (project: string) => [projectMappings[project] ?? []].flat();
 const number = (n: number) => n.toLocaleString("en-US");
 const count = (n: number, noun: string) => `${number(n)} ${noun}${n === 1 ? "" : "s"}`;
 export const countryCount = Object.keys(catalogue.countries).filter(code => code !== "INT").length;
@@ -108,7 +108,7 @@ export function WorldMap({ open, selected = "", filters }: { open: string[] | nu
         const opened = open?.filter(id => countryOf(id) === code.toLowerCase()).length ?? 0;
         const phone = ({ US: [["United", "States"], x - r - 4, y - 3, "end"], GB: [["United", "Kingdom"], x - r - 4, y - 14, "end"], BR: [["Brazil"], x + r + 4, y + 5, "start"], FR: [["France"], x - 36, y + 14, "end"], ES: [["Spain"], x - 24, y + 20, "end"], INT: [["International", "bodies"], 2, y + r + 14, "start"] } as Record<string, [string[], number, number, string]>)[code];
         return <a rel="nofollow" href={change(filters, "country", code.toLowerCase())} class={"ctry" + (selected === code.toLowerCase() ? " on" : "")} data-country={code.toLowerCase()}>
-          <title>{country.name}, {count(country.collections, "collection")} catalogued.{!compact && ` Largest: ${largest(code)}.`}{open === null ? " — Collection status unavailable." : compact ? opened > 0 && ` ${opened} being read.` : ` Open now · ${opened} of ${country.collections}`}</title>
+          <title>{country.name}, {count(country.collections, "collection")} catalogued.{!compact && ` Largest: ${largest(code)}.`}{open === null ? " — Collection status unavailable." : compact ? opened > 0 && ` ${opened} open now.` : ` Open now · ${opened} of ${country.collections}`}</title>
           <circle class="hit" cx={x} cy={y} r={Math.max(r, 7)} /><circle class="ring" cx={x} cy={y} r={round(r + 3.5)} />
           <circle class={"c " + (opened ? "c-open" : "c-cat")} cx={x} cy={y} r={r} />
           {opened > 0 && <circle class="livedot" cx={round(x + r * .72)} cy={round(y - r * .72)} r={3} />}
@@ -374,9 +374,10 @@ function Atlas({ params, projects, failed, options, matches }: { params: URLSear
   const collections = new Set(matches.map(copy => copy.collection));
   const selected = params.get("country") ?? "";
   const active = [...params].filter(([key]) => key !== "page");
-  const open = (code: string) => projects.filter(p => countryOf(p.id) === code.toLowerCase()).length;
+  const reading = projects.filter(p => p.state === "open");
+  const open = (code: string) => reading.filter(p => countryOf(p.id) === code.toLowerCase()).length;
   const link = (code: string) => change(params, "country", code.toLowerCase());
-  const map = <WorldMap open={failed ? null : projects.map(p => p.id)} selected={selected} filters={params} />;
+  const map = <WorldMap open={failed ? null : reading.map(p => p.id)} selected={selected} filters={params} />;
   const list = <details class="all-countries" id="countries"><summary class="arrow">All {countries.length}, A to Z</summary>
     <div>{countries.map(([code, country]) => <a rel="nofollow" href={link(code)}>{country.name} <span class="mono">{country.collections}</span></a>)}</div></details>;
   return <section class="browse wrap" aria-label="Browse by where the files are held">
@@ -394,9 +395,9 @@ function Atlas({ params, projects, failed, options, matches }: { params: URLSear
     </div>}
       <div class="browse-grid"><figure class="atlas"><div class="atlas-head"><div><h2 class="h3">Where the files are held</h2>
         <p>One circle per country, its area set by the number of collections.</p></div>
-        <div class="key"><span><i class="k-open" />being read</span><span><i class="k-cat" />catalogued</span></div></div>
+        <div class="key"><span><i class="k-open" />open now</span><span><i class="k-cat" />catalogued</span></div></div>
         <div class="atlas-map">{map}</div>
-        <figcaption class="atlas-strip"><span class="mono">{number(catalogue.meta.primaries)} collections · {countryCount} countries · international bodies · {failed ? "— Collection status unavailable." : projects.length + " being read"}</span>
+        <figcaption class="atlas-strip"><span class="mono">{number(catalogue.meta.primaries)} collections · {countryCount} countries · international bodies · {failed ? "— Collection status unavailable." : reading.length + " open now"}</span>
           <a class="arrow" href="#countries">Country list</a></figcaption></figure>
         {!active.length && <div class="ctable"><div class="ct-head"><h2 class="h3">Countries</h2><span class="mono">collections</span></div>
           <div class="ct-rows">{ten.map(([code, country]) => {
@@ -404,7 +405,7 @@ function Atlas({ params, projects, failed, options, matches }: { params: URLSear
             return <a class="ct-row" rel="nofollow" data-country={code.toLowerCase()} href={link(code)}>
               <span class="ct-pic"><CountryArt code={code} /></span><span class="ct-name"><b>{country.name}</b></span>
               <span class="ct-n mono">{country.collections}</span>
-              <span class={n ? "ct-open" : "ct-open cat"}>{failed ? "—" : n ? <><i class="dot" />{n} being read</> : "Catalogued"}</span></a>;
+              <span class={n ? "ct-open" : "ct-open cat"}>{failed ? "—" : n ? <><i class="dot" />{n} open</> : "Catalogued"}</span></a>;
           })}</div><div class="ct-foot"><span>The ten largest of {countries.length}</span></div>
         </div>}
       </div>{list}
@@ -417,11 +418,11 @@ function Collections({ projects, entries, progress, failed, today, totals, more,
   const shown = paging ? entries.slice(end - cataloguePageSize, end) : entries;
   return <>
     <div class="sec-head"><div><h2>Collections</h2>{today && <p>Documents appear here as they are published. Search covers collection names, holders and countries until then.</p>}</div>
-      {failed ? <p>— Collection status unavailable.</p> : (projects.length || entries.length) ? <span class="sec-count mono"><b>{projects.length}</b> being read · <b>{number(entries.length + more)}</b> catalogued</span> : null}</div>
+      {failed ? <p>— Collection status unavailable.</p> : (projects.length || entries.length) ? <span class="sec-count mono"><b>{projects.filter(p => p.state === "open").length}</b> open · <b>{number(entries.length + more)}</b> catalogued</span> : null}</div>
     {!failed && !projects.length && !entries.length && <p>No matching collections.</p>}
-    {projects.length > 0 && <><h3 class="sub-h"><i class="dot" />Being read now {totals && <Gauge totals={totals} />}</h3>
+    {projects.length > 0 && <><h3 class="sub-h"><i class="dot" />Open now {totals && <Gauge totals={totals} />}</h3>
       <div class="grid5">{projects.map(p => <a class="ocard" href={path(p.id)}>
-        <span class="oc-pic">{hasArt(p.id, "tile") ? <Art id={p.id} placement="tile" external /> : <CountryArt code={countryOf(p.id)} />}<span class="pill-open"><i class="dot" />Being read</span></span>
+        <span class="oc-pic">{hasArt(p.id, "tile") ? <Art id={p.id} placement="tile" external /> : <CountryArt code={countryOf(p.id)} />}{p.state === "open" && <span class="pill-open"><i class="dot" />Open</span>}</span>
         <span class="oc-b"><span class="oc-k mono">{countryName(countryOf(p.id))} · {languageName(p.language)}</span>
           <b class="oc-n">{p.title}</b><span class="oc-h">{[p.holder, shortYears(primaryOf(p.id)?.years)].filter(Boolean).join(" · ")}</span>
           <span>{p.state === "paused" && <span class="chip">Paused</span>} <Tags project={p} /></span>
@@ -624,12 +625,17 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
   const results = result && await Results({ c, url, finished, projects, result });
   const showCollections = !active.length || !!country || !!collection || !!words;
   const open = projects.filter(p => p.state === "open").length;
-  const description = `${count(catalogue.meta.primaries, "collection")} of government UFO and UAP files from ${countryCount} countries and international bodies: who holds them, what is being read and the text published so far.`;
-  const datasets = projects.filter(p => progress.get(p.id)?.documents_finished)
-    .map(p => ({ "@id": url.origin + path(p.id) + "#dataset" }));
+  const description = `${count(catalogue.meta.primaries, "collection")} of government UFO and UAP files from ${countryCount} countries and international bodies: who holds them, which are open for reading, and the text published so far.`;
+  // The catalogue is the one dataset the Archive has before anything is published; a collection's own is described on its page.
+  const datasets = [{ "@type": "Dataset", "@id": url.origin + "/archive#catalogue", name: "Catalogue of government UFO and UAP collections",
+    description: `${count(catalogue.meta.primaries, "collection")} in ${countryCount} countries and international bodies, with holder, languages, years and size.`,
+    url: url.origin + "/archive", creator: { "@id": url.origin + "/#project" }, dateModified: catalogue.meta.made, isAccessibleForFree: true,
+    license: "https://creativecommons.org/licenses/by/4.0/",
+    distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: url.origin + "/data/catalogue.csv" }] },
+  ...projects.filter(p => progress.get(p.id)?.documents_finished).map(p => ({ "@id": url.origin + path(p.id) + "#dataset" }))];
   const structured = { "@context": "https://schema.org", "@type": ["CollectionPage", "DataCatalog"], name: "Archive",
     url: url.origin + "/archive", description, inLanguage: "en", publisher: projectRef(url.origin),
-    ...(datasets.length ? { dataset: datasets } : {}) };
+    dataset: datasets };
   return c.html(html`<!DOCTYPE html>${<Shell title="Archive of government UFO and UAP files" current="Archive" theme={cookieTheme(c)}
     user={shellUser(c)}
     description={description} canonical={url.origin + "/archive"} structured={structured}>
@@ -640,7 +646,7 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
           <span class="a-v"><span class={key === "case" ? "case-slug" : undefined}>{encodeURIComponent(params.get(key)!)}</span></span></>)}</p>
         <div class="a-title"><h1>Archive</h1><p class="lead">{count(catalogue.meta.primaries, "collection")} in {countryCount} countries and international bodies.{" "}
           {finished === null ? "— Finished count unavailable." : finished ? count(finished, "document") + " published."
-            : registryFailed ? "— Collection status unavailable." : !open ? "No collections are open yet." : open + (open === 1 ? " is" : " are") + " being read."}</p></div>
+            : registryFailed ? "— Collection status unavailable." : !open ? "No collections are open yet." : count(open, "collection") + " open for reading."}</p></div>
         {publication.fataMorgana && <><p>Totals last published: {utc(publication.as_of!)}</p><p>These totals are more than five minutes old.</p></>}
         <Filters params={params} browse={browse} totals={totals} today={today} />
       </div>
@@ -665,7 +671,8 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
       <Sightings params={params} browse={browse} totals={totals} />
       <Holders />
       <p class="wrap tiers">Catalogue release {catalogue.meta.made}. Pages in three tiers, never added together.{" "}
-        {number(catalogue.meta.totals.measured)} measured · {number(catalogue.meta.totals.stated)} stated by holders · {number(catalogue.meta.totals.claimed)} claimed by others.</p>
+        {number(catalogue.meta.totals.measured)} measured · {number(catalogue.meta.totals.stated)} stated by holders · {number(catalogue.meta.totals.claimed)} claimed by others.{" "}
+        <a href="/data/catalogue.csv">Download the catalogue (CSV)</a>, free to reuse under CC BY 4.0.</p>
       {band}
     </div></Shell>}`);
 }

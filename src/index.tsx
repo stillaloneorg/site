@@ -168,7 +168,7 @@ app.get("/progress", jsxRenderer(), progressPage);
 
 // add-discoverability
 import { robots } from "./discovery/robots";
-import { sitemap, llms, collectionCsv, indexNowKey } from "./discovery/serve";
+import { sitemap, llms, catalogueDownload, collectionCsv, indexNowKey } from "./discovery/serve";
 import { browsePage } from "./discovery/pages";
 import { scoreboardCsv } from "./benchmark/page";
 
@@ -182,6 +182,7 @@ app.get("/robots.txt", robots);
 app.get("/sitemap.xml", sitemap);
 app.get("/:name{sitemap-(?:pages|documents-[1-9][0-9]*)\\.xml}", sitemap);
 app.get("/llms.txt", llms);
+app.get("/data/catalogue.csv", catalogueDownload);
 app.get("/data/:file{[a-z0-9-]+\\.csv}", collectionCsv);
 app.get("/:key{[0-9a-f]{32}\\.txt}", indexNowKey);
 app.get("/logo.svg", async (c) => {

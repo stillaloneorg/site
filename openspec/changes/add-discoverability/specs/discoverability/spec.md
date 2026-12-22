@@ -59,9 +59,14 @@ Every page the indexing table marks for indexing SHALL carry a meta description,
 - **AND** that `Dataset` has `license` CC BY 4.0
 - **AND** it has a `DataDownload` with the CSV's `contentUrl` only while the CSV exists
 
+#### Scenario: A collection's holder
+- **WHEN** a Collection page is rendered
+- **THEN** its `about` gives the size the page shows as `materialExtent`, as written, with "pages" added when it has no unit of its own
+- **AND** it has `holdingArchive`, and `sameAs` when the holder's page is known, only when the project maps to exactly one catalogue entry
+
 #### Scenario: A file page lists its documents
 - **WHEN** a File page is rendered
-- **THEN** its JSON-LD is a `CollectionPage` with an `ItemList` of the documents shown and a `BreadcrumbList` of the trail shown
+- **THEN** its JSON-LD is a `CollectionPage` whose `mainEntity` is an `ItemList` of the documents shown and whose `about` is the file's `ArchiveComponent`, with a `BreadcrumbList` of the trail shown
 
 ### Requirement: Browse pages by place, year, conclusion and named case
 The site SHALL serve `/sightings` and browse pages by country, by US state, by sighting year and decade, by conclusion and by named case. Counts, headers and eligibility SHALL come from the last nightly snapshot; each document SHALL count once, by its current public revision. Cards SHALL apply the held and ready rule on every request. Place, year and decade pages SHALL include only documents about one sighting. A page with no document SHALL be a 404 and SHALL NOT be linked. A state whose document set equals its country's, or a year whose set equals its decade's, or any page with fewer than 3 documents, SHALL be `noindex` and absent from the sitemap; a named case page SHALL be indexed from 1 document. Every named case SHALL get its page, including a case whose name spells an easter-egg name (P270). Lists SHALL show 50 documents a page with `?page=n` links; a page number out of range SHALL be a 404. Counts SHALL say "documents". Headers SHALL be computed from codes and counts, never from a document's free-text place.
@@ -144,12 +149,19 @@ In production `/sitemap.xml` SHALL be an index of shards of at most 50,000 addre
 - **WHEN** a transcription contains a private witness's name, or a description value failed the private-name or quote check
 - **THEN** that text appears in no CSV field, title, description, header, JSON-LD or `llms.txt`
 
+### Requirement: The catalogue CSV
+`/data/catalogue.csv` SHALL hold, in every environment, one UTF-8 row per collection of the committed catalogue, with the columns `id`, `title_en`, `title_original`, `holder`, `holder_kind`, `country`, `languages`, `years`, `size`, `size_source` and `holder_page`, under CC BY 4.0. `size` SHALL be the figure as written of the first tier that has one, and `size_source` that tier (`measured`, `stated` or `claimed`). The Worker SHALL build it from the committed catalogue, not from the nightly job. `/archive` SHALL link it and describe it as a `Dataset` in its JSON-LD, and `llms.txt` SHALL list it.
+
+#### Scenario: Before anything is published
+- **WHEN** `/data/catalogue.csv` is requested and no document is published
+- **THEN** the response is 200 `text/csv` with a header and one row per catalogued collection
+
 ### Requirement: llms.txt
 `/llms.txt` SHALL list, under an H1 "Still Alone" and a summary, how many documents are published, the start pages, each open or paused collection with its published documents or that none is published yet, `/archive` as the place to browse once a browse page exists, the data downloads and licence, and one real published document as the citation example when one exists. Every listed address SHALL exist at the time the file is written. It SHALL list no work route and no transcript excerpt.
 
 #### Scenario: A collection with nothing published
 - **WHEN** an open collection has no published document
-- **THEN** `llms.txt` lists it as being read, with none published yet
+- **THEN** `llms.txt` lists it as open for reading, with none published yet
 
 ### Requirement: IndexNow pings changed addresses once a night, in production
 In production the nightly job SHALL post to IndexNow the addresses added to, changed in or removed from the sitemap since the previous night's shards, in batches of at most 10,000, all sent the same night, with the key served at `/{key}.txt`. A failed batch SHALL be recorded in the job's run and not resent. The first night, with no previous shards, SHALL post nothing. Shards SHALL follow document id order, and the comparison SHALL treat an address that only moved between shards as unchanged.

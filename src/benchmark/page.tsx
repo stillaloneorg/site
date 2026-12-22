@@ -280,7 +280,7 @@ export function BenchmarkContent({ data, params }: { data: Data; params: URLSear
             <li><b>Pairs.</b> Two blind readers; a third model, then a person, settles disagreements.</li>
             <li><b>Cost and time.</b> Tokens at API list price; median minutes per page.</li>
           </ul>
-          <p><a href="/about#method">Full method</a></p>
+          <p><a href="/benchmark/scoreboard.csv">Download the scores (CSV)</a> · <a href="/about#method">How a page becomes text</a></p>
         </section>
       </div>
     </div>

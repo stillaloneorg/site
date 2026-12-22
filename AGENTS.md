@@ -163,6 +163,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Nightly collection CSVs, multipart writer and current public collections | `src/discovery/csv.ts` |
 | Link preview tags (Open Graph, X card) and their one image at `/social.png` | `Shell` in `src/design/shell.tsx`, `public/assets/social/v1/card.png`, the `/social.png` route in `src/index.tsx` |
 | Sitemap writers, llms.txt, IndexNow comparison and pings | `src/discovery/sitemap.ts`, `src/discovery/llms.ts`, `src/discovery/indexnow.ts` |
+| Catalogue CSV at `/data/catalogue.csv` (built from the committed catalogue on request) | `catalogueCsv` in `src/discovery/csv.ts`, `catalogueDownload` in `src/discovery/serve.ts` |
 | Exact public export routes and the public IndexNow key route | `src/discovery/serve.ts`, the `// add-discoverability` block of `src/index.tsx` |
 | Description column contract, public-copy predicate and place codes | `src/discovery/fields.ts`, `src/discovery/places.ts` |
 | Browse summary schema and tests | `migrations/0021_discoverability.sql`, `test/discoverability.test.ts` |

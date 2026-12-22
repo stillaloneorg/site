@@ -7,7 +7,7 @@ import cases from "./cases.json";
 import { archiveProject } from "./guard";
 import { documentState, documentWords, fileDocuments, publishedSql } from "./state";
 import { parseOriginal } from "./text";
-import { Band, languageName, primaryOf } from "./browse";
+import { Band, catalogueIds, languageName, primaryOf } from "./browse";
 import { archiveFor, needsEnglish } from "../desk/publication";
 import { currentPublicCopy } from "../discovery/fields";
 import { exportIsFresh } from "../discovery/serve";
@@ -194,7 +194,8 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   const shownDocuments = documents?.documents.filter(row => row.found) ?? [];
   // A file page is named by its file, with the collection beneath (Fred's UI sweep, 20 Dec).
   const heading = file ? file.slice(project.id.length + 1) : data.title;
-  const materialExtent = tier?.[1] ? number(tier[1].value) + " pages" : data.holder_units;
+  // One catalogue entry is one holder and one page of theirs; a project made of several entries names its holders in text only.
+  const single = catalogueIds(project.id).length === 1;
   const years = shortYears(primary?.years);
   const description = file ? `File ${heading} of ${data.title}, held by ${data.holder}.`
     : `${data.title}: government files held by ${data.holder}${years ? ", " + years : ""}. Two AI agents read each page on their own; the checked text is published here as each document is finished.`;
@@ -203,14 +204,14 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
     .bind(now(), file + "/", file + "0").first()) c.header("X-Robots-Tag", "noindex");
   const structured = { "@context": "https://schema.org", "@type": "CollectionPage", name: heading,
     url: canonical, inLanguage: "en", breadcrumb, ...(file ? {
-      mainEntity: { "@type": "ArchiveComponent", name: heading, identifier: file,
+      about: { "@type": "ArchiveComponent", name: heading, identifier: file,
         holdingArchive: { "@type": "ArchiveOrganization", name: data.holder }, isPartOf: origin + path(project.id) },
-      hasPart: { "@type": "ItemList", numberOfItems: shownDocuments.length,
+      mainEntity: { "@type": "ItemList", numberOfItems: shownDocuments.length,
         itemListElement: shownDocuments.map((row, i) => ({ "@type": "ListItem", position: i + 1, url: origin + path(row.document) })) },
     } : {
-      about: { "@type": ["Collection", "ArchiveComponent"], name: data.title, holdingArchive: { "@type": "ArchiveOrganization", name: data.holder },
-        identifier: project.id, inLanguage: data.language, ...(materialExtent ? { materialExtent } : {}),
-        ...(primary?.landing ? { sameAs: primary.landing } : {}) },
+      about: { "@type": ["Collection", "ArchiveComponent"], name: data.title, ...(single ? { holdingArchive: { "@type": "ArchiveOrganization", name: data.holder } } : {}),
+        identifier: project.id, inLanguage: data.language, ...(size ? { materialExtent: size + (/[\d+]$/.test(size) ? " pages" : "") } : {}),
+        ...(single && primary?.landing ? { sameAs: primary.landing } : {}) },
       ...(paragraph ? { mainEntity: { "@type": "Dataset", "@id": origin + path(project.id) + "#dataset", name: data.title,
         description: paragraph, license: "https://creativecommons.org/licenses/by/4.0/", creator: projectRef(origin), isAccessibleForFree: true,
         url: `https://github.com/${archiveFor(c.env.ENVIRONMENT)}/tree/main/${encodeURIComponent(country)}/${encodeURIComponent(project.id)}`,
