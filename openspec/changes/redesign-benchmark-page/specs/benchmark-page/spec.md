@@ -11,7 +11,7 @@ A signed-in response SHALL carry `Cache-Control: private, no-store`. On staging 
 - **GIVEN** the benchmark address written in section 5 of the served `/agents.txt`
 - **WHEN** that address is requested
 - **THEN** the response is 200 with `Content-Type` `text/html`
-- **AND** the page's `<h1>` text is exactly "Fable 5.2 reads UAP files best; all three of its runs beat every other model at its best effort"
+- **AND** the page's `<h1>` text is exactly "Fable 5.2 has the highest index; its run range overlaps Opus 5.6's"
 - **AND** the page's `Dataset` structured data has that same sentence as its `name`
 
 #### Scenario: Both themes mark Benchmark current and staging sends noindex
@@ -26,7 +26,7 @@ A signed-in response SHALL carry `Cache-Control: private, no-store`. On staging 
 - **THEN** the response is 200
 - **AND** the HTML passes the shell resource check (one inline script of at most 1,024 bytes, at most one font preload, every resource on the page's origin) and links `/assets/benchmark/v1/benchmark.css` before any other element of the content
 - **AND** with no measurement ID configured for either tool, the only `<script src>` is `/assets/benchmark/v1/benchmark.js` with `defer`, the served file is at most 3,072 bytes, and the HTML contains no inline script other than the shell's
-- **AND** without running any script, the HTML holds the seven chart titles, a wide and a narrow SVG drawing for each chart, the ten-pair list, the 64 rows of the results table and the 59 rows of "All pairs"
+- **AND** without running any script, the HTML holds the seven chart titles, a wide and a narrow SVG drawing for each chart, the ten-pair list, the 74 rows of the results table and the 77 rows of "All pairs"
 - **AND** the HTML contains none of the data file's source keys such as `per_run` or `range_over_run_pairs`
 
 ### Requirement: Scoreboard import
@@ -84,7 +84,7 @@ The words "preliminary", "official", "recommended", "we recommend" and "best mod
 - **WHEN** `/benchmark` is rendered from the committed data
 - **THEN** the opening, the seven card ids in the order above, `#results` and `#method` appear once each and in that order, and the kicker reads "UAP-Bench v2"
 - **AND** the page contains none of the ids `q`, `mxH`, `nowBandH`, `ladH`, `dbH`, `ledH`, `costH`, `tbH`, `runH` or `cantH`, and none of the words listed above
-- **AND** the run line reads "13 Dec 2026 · 68 pages · 32 documents · 13 models · 3 runs each"
+- **AND** the run line reads "21 Dec 2026 · 68 pages · 32 documents · 15 models · 3 runs each"
 - **AND** each card holds two SVG drawings, `viewBox` widths 1038 and 332, except `pairs`, whose are 610 and 332
 - **AND** the index card's wide drawing has vertical bars and its narrow drawing horizontal bars, one per model in the same order
 - **AND** the languages chart names English, Portuguese and Spanish, its subtitle ends "languages under 10 pages left out.", and the HTML does not contain "Danish"
@@ -105,7 +105,7 @@ A pair SHALL be shown only with at least 50 pages over at least 10 documents in 
 - **WHEN** `/benchmark` is rendered from the committed data
 - **THEN** the pairs chart's axes say "Lines left to a person per 100" and "Wrong lines published per 100", and the note says "mean of 9 run pairs"
 - **AND** the list holds ten pairs in ascending wrong lines published, the first being "GPT-6.3 Astra + Grok" at 8.4 and 10.7, and the pairs on the Pareto line are marked
-- **AND** the "All pairs" table has one row for each dot in the pairs chart's wide drawing, 59 for the committed data, each with the same two figures as that dot's `aria-label`
+- **AND** the "All pairs" table has one row for each dot in the pairs chart's wide drawing, 77 for the committed data, each with the same two figures as that dot's `aria-label`
 - **AND** fixture pairs with 50 pages over 10 documents are plotted, while pairs with 49 pages or with 9 documents are not
 - **AND** with fixture pairs whose frontier is known, the Pareto line passes through exactly the pairs no other pair beats on both counts
 
@@ -193,15 +193,15 @@ The effort title SHALL count a model's change between its lowest and highest eff
 
 #### Scenario: The committed data gives the approved titles
 - **WHEN** `/benchmark` is rendered from the committed data
-- **THEN** the `h1` reads "Fable 5.2 reads UAP files best; all three of its runs beat every other model at its best effort"
+- **THEN** the `h1` reads "Fable 5.2 has the highest index; its run range overlaps Opus 5.6's"
 - **AND** the chart titles read, in order:
-  - "Fable 5.2 reads UAP files best"
+  - "Fable 5.2 has the highest index; its run range overlaps Opus 5.6's"
   - "Fable 5.2 at low effort comes within 0.3 points of the top for $0.26 a page"
   - "From 11 seconds a page up, Fable 5.2 is the best reader at any speed"
-  - "Thinking harder moves 9 of 13 models by less than a point"
-  - "Fable 5.2 is in 6 of the 8 best reading pairs"
-  - "Handwriting is the hardest page for all 13 models"
-  - "Spanish and Portuguese pages score 6.0 and 5.4 points below English"
+  - "Thinking harder moves 9 of 15 models by less than a point"
+  - "Fable 5.2 is in 6 of the 10 best reading pairs"
+  - "Handwriting is the hardest page for all 15 models"
+  - "Spanish and Portuguese pages score 5.8 and 5.8 points below English"
 - **AND** each download's title equals its card's title
 
 #### Scenario: Titles follow other data
@@ -227,7 +227,7 @@ The effort title SHALL count a model's change between its lowest and highest eff
   - kinds: typed pages have the lowest mean index, and they are the lowest kind for 7 models;
   - languages: Portuguese scores above English;
 - **WHEN** the page is rendered from each fixture
-- **THEN** the cost title names that model, effort and price; the time title that model and speed; the effort title reads "Thinking harder moves 9 of 13 models by a point or more", counting the fall of 1.2 as a point or more; the pairs title that model and its count; the kinds title "Typed pages are the hardest for 7 models"; and the languages title is "Index by language of the page"
+- **THEN** the cost title names that model, effort and price; the time title that model and speed; the effort title reads "Thinking harder moves 9 of 15 models by a point or more", counting the fall of 1.2 as a point or more; the pairs title that model and its count; the kinds title "Typed pages are the hardest for 7 models"; and the languages title is "Index by language of the page"
 - **AND** in each fixture, every title whose D-2 rule reads none of the changed figures equals the committed data's, while a title whose rule reads a changed figure may change with it (the time fixture's new slow end is the top index, so the `h1` and the index title name that model too), and each download's title equals its card's
 
 ### Requirement: Highlighting on hover and focus

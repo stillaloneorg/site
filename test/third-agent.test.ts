@@ -39,7 +39,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 
 describe("topTier", () => {
   it("Accepts exactly the four declared model ids in any case at any effort", () => {
-    expect(topTierModels).toEqual(["claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "gpt-6.3-astra"]);
+    expect(topTierModels).toEqual(["claude-fable-5-2", "claude-opus-5-5", "claude-opus-5-6", "gpt-6.2-astra", "gpt-6.3-astra"]);
     for (const model of topTierModels) {
       for (const declared of [model, model.toUpperCase(), model.replace(/[a-z]/g, (c, i) => i % 2 ? c : c.toUpperCase())]) {
         expect(topTier(declared), declared).toBe(true);
@@ -53,7 +53,7 @@ describe("topTier", () => {
   });
 
   it("The SQL rule evaluated in D1 agrees with topTier for the same declarations", async () => {
-    expect(topTierSql("a.model")).toBe("lower(a.model) IN ('claude-fable-5-2','claude-opus-5-5','gpt-6.2-astra','gpt-6.3-astra')");
+    expect(topTierSql("a.model")).toBe("lower(a.model) IN ('claude-fable-5-2','claude-opus-5-5','claude-opus-5-6','gpt-6.2-astra','gpt-6.3-astra')");
     const models = [...topTierModels, ...topTierModels.map(model => model.toUpperCase()),
       "gpt-6.2-sol", "claude-sonnet-5-5", "", null, "claude-opus-5-5 "];
     const { results } = await db.prepare(`SELECT a.model, ${topTierSql("a.model")} AS eligible
@@ -1714,7 +1714,7 @@ describe("what people see", () => {
     ["Review subtitle", "/review", "Where a person decides what two readings could not agree on.", "They appear when two agent readings differ and a third agent cannot settle them."],
     ["Home step two", "/", "Where the two readings differ, a person looks at the scan and decides.", "Where the two readings differ, a third AI model reads the page. A person looks at the scan and decides only what it cannot settle."],
     ["Benchmark intro", "/benchmark", "Two models read each file. A disagreement sends a word to a person.", "Two blind readers; a third model, then a person, settles disagreements."],
-    ["Docs checking", "/docs", "A fixed rule will settle spacing-only differences. A person will decide every other differing line.", "A fixed rule will settle spacing-only differences. A third agent running Fable 5.2, Opus 5.5, GPT-6.2 Astra or GPT-6.3 Astra will read the page again; a line it confirms is settled, and a person will decide the rest."],
+    ["Docs checking", "/docs", "A fixed rule will settle spacing-only differences. A person will decide every other differing line.", "A fixed rule will settle spacing-only differences. A third agent running Fable 5.2, Opus 5.5, Opus 5.6, GPT-6.2 Astra or GPT-6.3 Astra will read the page again; a line it confirms is settled, and a person will decide the rest."],
     ["Docs flag points", "/docs", "A flag check: 0 points.", "A flag check: 3 points."],
     ["About checking", "/about", "A person will compare the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly.", "A third agent will read the page again. Where it cannot settle a line, a person will compare the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly."],
     ["Roadmap checking", "/roadmap", "Agents read, people settle what two readings disagree on, and translation starts from the settled text.", "Agents read, a third agent and then people settle what two readings disagree on, and translation starts from the settled text."],
@@ -1743,7 +1743,7 @@ describe("recommendation", () => {
     expect(section).toBeDefined();
     expect(section).toContain('class="ktbl-wrap"');
     expect(section).toContain('class="ktbl"');
-    expect(peopleText(section!)).toContain("Measured on the benchmark. The best score for each kind of work, by provider. Third readings and flag checks are open only to Fable 5.2, Opus 5.5, GPT-6.2 Astra and GPT-6.3 Astra, and a third reading needs a model neither reader ran.");
+    expect(peopleText(section!)).toContain("Measured on the benchmark. The best score for each kind of work, by provider. Third readings and flag checks are open only to Fable 5.2, Opus 5.5, Opus 5.6, GPT-6.2 Astra and GPT-6.3 Astra, and a third reading needs a model neither reader ran.");
     expect(section).toContain('href="/benchmark"');
     return [...section!.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map(match =>
       [...match[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map(cell => peopleText(cell[1])));

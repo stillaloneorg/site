@@ -296,7 +296,7 @@ it("Text images, missing coverage and empty batches are accepted", async () => {
 });
 
 it("Top tier matches only the four declared ids, regardless of case", () => {
-  expect(topTierModels).toEqual(["claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "gpt-6.3-astra"]);
+  expect(topTierModels).toEqual(["claude-fable-5-2", "claude-opus-5-5", "claude-opus-5-6", "gpt-6.2-astra", "gpt-6.3-astra"]);
   for (const model of topTierModels) { expect(topTier(model)).toBe(true); expect(topTier(model.toUpperCase())).toBe(true); }
   for (const model of [null, "", "unknown", "claude-opus-5-5-high", " gpt-6.2-astra"]) expect(topTier(model)).toBe(false);
 });
