@@ -670,7 +670,7 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
       </section>
       <Sightings params={params} browse={browse} totals={totals} />
       <Holders />
-      <p class="wrap tiers">Catalogue release {catalogue.meta.made}. Pages in three tiers, never added together.{" "}
+      <p class="wrap tiers">Catalogue release {catalogue.meta.made}. Pages by where the figure comes from:{" "}
         {number(catalogue.meta.totals.measured)} measured · {number(catalogue.meta.totals.stated)} stated by holders · {number(catalogue.meta.totals.claimed)} claimed by others.{" "}
         <a href="/data/catalogue.csv">Download the catalogue (CSV)</a>, free to reuse under CC BY 4.0.</p>
       {band}
