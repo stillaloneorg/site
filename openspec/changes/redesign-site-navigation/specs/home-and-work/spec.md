@@ -31,10 +31,10 @@
 ## MODIFIED Requirements
 
 ### Requirement: Collection pictures and cards
-Each open collection SHALL show its own drawing from `src/home/art.tsx` in every placement where one is drawn. A collection without a drawing SHALL show the drawn Documents shelf icon centred on the drawing's paper background, with its title as the short name and no country. Every document card SHALL show "N lines waiting" as its first figure, and its "Join" SHALL link `/take-part?open=<id>#documents`.
+Each open collection SHALL show its own drawing from `src/home/art.tsx` in every placement where one is drawn. A collection without a drawing SHALL show the drawn Documents shelf icon centred on the drawing's paper background, with its title as the short name and no country; on Take part, when the collection's country is in the catalogue, its card and tile show the country's Archive drawing instead. Every document card SHALL show "N lines waiting" as its first figure, and its "Join" SHALL link `/take-part?open=<id>#documents`.
 
 #### Scenario: A collection opened later
-- **WHEN** a collection with no drawing in `src/home/art.tsx` is open
+- **WHEN** a collection with no drawing in `src/home/art.tsx` and no catalogued country is open
 - **THEN** its card, tile, row and Take part's next document job show the Documents shelf icon, its title as the short name, and no country
 - **AND** its Home card's "Join" links `/take-part?open=<id>#documents`
 

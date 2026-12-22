@@ -2821,7 +2821,7 @@ async function getTakePart(query = "", bindings = testEnv(), cookie?: string) {
 async function takePartFrames(html: string) {
   return homeElements((await homeOne(html, "#science")).html, "li.fr");
 }
-const takePartCss = import.meta.glob<string>("../public/assets/take-part/v2/take-part.css", { query: "?raw", import: "default", eager: true });
+const takePartCss = import.meta.glob<string>("../public/assets/take-part/v3/take-part.css", { query: "?raw", import: "default", eager: true });
 const takePartArtCss = import.meta.glob<string>("../public/assets/home/v1/art.css", { query: "?raw", import: "default", eager: true });
 const takePartArtTsx = import.meta.glob<string>("../src/home/art.tsx", { query: "?raw", import: "default", eager: true });
 const preparedTitles = ["Solar images", "Ships’ logbooks", "Martian sky"];
@@ -2844,8 +2844,8 @@ describe("Take part", () => {
     const { html } = await getTakePart("?open=us-bluebook");
     const cards = await homeElements(html, "#documents .shelf-card");
     expect(cards.map(card => card.tag)).toEqual(["a", "a"]);
-    expect(cards.map(card => card.attrs.href)).toEqual(["/take-part?open=br-an#documents", "/take-part?open=us-bluebook#documents"]);
-    expect(cards.map(card => card.attrs["aria-current"])).toEqual([undefined, "true"]);
+    expect(cards.map(card => card.attrs.href)).toEqual(["/take-part?open=us-bluebook#documents", "/take-part?open=br-an#documents"]);
+    expect(cards.map(card => card.attrs["aria-current"])).toEqual(["true", undefined]);
     const detail = await homeOne(html, "#documents .drow");
     expect((await homeOne(detail.html, "h3")).text).toBe("Project Blue Book");
     expect(await homeElements(detail.html, ".pstrip, .pzero")).toHaveLength(1);
@@ -2858,6 +2858,24 @@ describe("Take part", () => {
       const first = await homeElements((await getTakePart(query)).html, "#documents .shelf-card");
       expect(first.map(card => card.attrs["aria-current"]), query).toEqual(["true", undefined]);
     }
+  });
+
+  it("Many open collections keep two rows of cards and put the rest behind one button", async () => {
+    for (let i = 1; i <= 13; i++) {
+      const id = `shelf-${String(i).padStart(2, "0")}`;
+      await homeCollection(id, { title: `Shelf ${i}`, language: "en", opened: at - i });
+      await homeCollectionCounts(id, { pages_known: i === 13 ? 0 : 100, pages_to_read: i === 13 ? 0 : 100 - i, lines_waiting: 0 });
+    }
+    const { html } = await getTakePart();
+    expect((await homeElements(html, "#documents .shelf .shelf-card")).map(card => card.attrs.href.slice(16, 24)))
+      .toEqual(["01", "02", "03", "04", "05", "06", "07", "08", "09", "10"].map(n => "shelf-" + n));
+    expect((await homeOne(html, "#documents .shelf .shelf-row")).attrs.style).toBe("--n:5");
+    expect((await homeOne(html, "#documents .shelf-more summary")).text).toBe("Show 3 more open collections");
+    const rest = await homeElements(html, "#documents .shelf-more .shelf-card");
+    expect(rest).toHaveLength(3); expect(rest[2].text).toContain("Links only. Read these files at the holder.");
+    // A collection chosen from the rest moves to the front, beside its details.
+    const chosen = await homeElements((await getTakePart("?open=shelf-12")).html, "#documents .shelf .shelf-card");
+    expect(chosen).toHaveLength(10); expect(chosen[0].attrs).toMatchObject({ href: "/take-part?open=shelf-12#documents", "aria-current": "true" });
   });
 
   it("Signed-in doors name the work waiting for the person", async () => {
@@ -2922,7 +2940,7 @@ describe("Take part", () => {
     expect((await homeOne(first.html, ".pl-no")).text).toContain("Not B. The page says 22.15, so reading A is right.");
     expect((await homeOne(first.html, ".pl-yes")).text).toContain("Reading A. The page says 22.15; reading B did not copy it.");
     // The answer is revealed by the person's choice in CSS alone: no form, no handler and no script of the page's own.
-    const sheet = takePartCss["../public/assets/take-part/v2/take-part.css"] ?? "";
+    const sheet = takePartCss["../public/assets/take-part/v3/take-part.css"] ?? "";
     expect(sheet).toMatch(/\.pl:has\(input\[value=b\]:checked\) \.pl-no/);
     expect(sheet).toMatch(/\.pl:has\(input\[value=a\]:checked\) \.pl-yes/);
     expect(await homeElements(html, "main form")).toHaveLength(0);
@@ -3051,6 +3069,14 @@ describe("Take part", () => {
     }
     expect((await homeOne(detail.html, ".eb")).text).toMatch(/^Danish\b/);
     expect(card.text + detail.text).not.toMatch(/Brazil|Denmark|Spain|United States|United Kingdom/);
+  });
+
+  it("A collection without its own drawing shows its country's", async () => {
+    await homeCollection("jp-defence", { title: "Japan's 2020 sighting protocol", language: "ja" });
+    await homeCollectionCounts("jp-defence", { pages_known: 0 });
+    const { html } = await getTakePart();
+    for (const place of [".shelf-card", ".drow-pic"]) expect((await homeOne(html, "#documents " + place)).html).toMatch(/tiles\.svg#ca-jp"/);
+    expect((await homeOne(html, "#documents .drow")).text).toContain("Links only. Read these files at the holder.");
   });
 
   it("Old Work links land on Take part", async () => {
@@ -3253,9 +3279,9 @@ describe("Take part HTTP and asset contracts", () => {
       for (const url of [attrs.src, attrs.href, attrs.poster, attrs.data]) if (url !== undefined) expect(new URL(url, homeOrigin).origin, url).toBe(homeOrigin);
     }
     const sheets = (await homeElements(html, 'link[rel~="stylesheet"]')).map(el => el.attrs.href);
-    expect(sheets).toEqual(["/assets/v6/tokens.css", "/assets/v8/site.css", "/assets/home/v1/art.css", "/assets/take-part/v2/take-part.css", "/assets/drawings/v1/drawings.css"]);
+    expect(sheets).toEqual(["/assets/v6/tokens.css", "/assets/v8/site.css", "/assets/home/v1/art.css", "/assets/take-part/v3/take-part.css", "/assets/drawings/v1/drawings.css"]);
     expect((await homeOne(html, "#practice")).attrs.style).toBeUndefined();
-    expect(takePartCss["../public/assets/take-part/v2/take-part.css"]).toMatch(/\.prac\{[^}]*scroll-margin-top:80px/);
+    expect(takePartCss["../public/assets/take-part/v3/take-part.css"]).toMatch(/\.prac\{[^}]*scroll-margin-top:80px/);
     const scripts = await homeElements(html, "script[src]");
     expect(scripts.map(el => el.attrs.src)).toEqual(["/assets/static-pages/v2/pages.js"]);
     for (const script of scripts) expect(script.attrs).toHaveProperty("defer");
@@ -3278,7 +3304,7 @@ describe("Take part HTTP and asset contracts", () => {
     // node scripts/science-sprite.ts wrote the committed file; a drawing changed without it fails here.
     expect(scienceSvg).toBe(buildScienceSprite());
     expect((scienceSvg.match(/<symbol /g) ?? [])).toHaveLength(17);
-    const css = takePartCss["../public/assets/take-part/v2/take-part.css"] + "\n" + takePartArtCss["../public/assets/home/v1/art.css"];
+    const css = takePartCss["../public/assets/take-part/v3/take-part.css"] + "\n" + takePartArtCss["../public/assets/home/v1/art.css"];
     for (const rule of spriteRules) expect(css, rule).toContain(rule);
     for (const def of keptDefs) expect(takePartArtTsx["../src/home/art.tsx"], def).toContain(def);
     // Every class a drawing names has its rule in the sprite, since the page's sheets do not reach an external <use>.
@@ -3302,7 +3328,7 @@ describe("Take part HTTP and asset contracts", () => {
 
   it("Take part's CSS and rendered paints use tokens and reserve Copy without script", async () => {
     const { html } = await getTakePart();
-    const css = takePartCss["../public/assets/take-part/v2/take-part.css"];
+    const css = takePartCss["../public/assets/take-part/v3/take-part.css"];
     expect(css).toBeTypeOf("string");
     const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "");
     expect(stripped).not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\s*\((?!from var)/i);
@@ -3371,7 +3397,7 @@ describe("Home look", () => {
         .every(value => declarations.split(";").includes(value));
     };
     expect(hasHiddenUtility(homeSources["../public/assets/home/v10/home.css"])).toBe(true);
-    expect(hasHiddenUtility(takePartCss["../public/assets/take-part/v2/take-part.css"] ?? "")).toBe(true);
+    expect(hasHiddenUtility(takePartCss["../public/assets/take-part/v3/take-part.css"] ?? "")).toBe(true);
   });
 });
 

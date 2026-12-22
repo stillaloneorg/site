@@ -45,10 +45,13 @@ function percentage(count: number, total: number) {
   return total === 0 ? 0 : count === total ? 100 : Math.min(99, Math.round(100 * count / total));
 }
 
-function Progress({ project, totals, language }: { project: Project; totals: Totals; language: string }) {
+function Progress({ project, totals, language, landing }: { project: Project; totals: Totals; language: string; landing?: string | null }) {
   const share = (field: string) => totals[field] === undefined || totals.pages_known === undefined ? null
     : percentage(totals[field]!, totals.pages_known);
   const settled = share("pages_settled");
+  if (project.state === "open" && totals.pages_known === 0) return <aside class="cp-prog" aria-labelledby="pgrH">
+    <h2 id="pgrH">Links only</h2><p class="cp-foot-note">Read these files at the holder.</p>
+    {landing && <div class="cp-wait"><a class="btn btn-outline btn-sm" href={landing}>Open the holder's page</a></div>}</aside>;
   return <aside class="cp-prog" aria-labelledby="pgrH">
     <h2 id="pgrH">{project.state === "paused" ? documentWords.paused : settled === null ? gap : <><i class="dot" aria-hidden="true" />{`Open: ${settled}% settled`}</>}</h2>
     {[["Read once", "pages_read_once"], ["Read twice", "pages_read_twice"], ["Settled", "pages_settled"], ["Translated", "pages_translated"]].map(([label, field]) => {
@@ -234,7 +237,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
           <dt>Finished</dt><dd class="mono">{finished(totals)}</dd></dl>
         {paragraph && <><p class="cp-data">{paragraph}</p>{csv && <p class="cp-csv"><a href={`/data/${project.id}.csv`}>Download the document list (CSV)</a></p>}</>}
         {named.length > 0 && <div class="cp-cases"><h2>Named cases inside</h2><ul>{named.map(item => <li><a class="case" href={"/archive?" + new URLSearchParams({ q: item.query, collection: project.id })}>{item.name} <span class="mono">{item.year}</span></a></li>)}</ul></div>}
-      </div><Progress project={project} totals={totals} language={data.language} /></header>
+      </div><Progress project={project} totals={totals} language={data.language} landing={primary?.landing} /></header>
       <div class="cp-body"><div>{file ? <Documents result={documents} file={file} project={project} /> : <Files project={project} result={files} page={page} dir={dir} />}
         {primary && tier?.[1] && <p class="cp-foot-note">Pages here are the holder's count for this fonds: {number(tier[1].value)} {tier[0]}.</p>}</div>
         <aside class="cp-side"><h2>Recently finished</h2>{recent === null ? <p>— Finished documents unavailable.</p> : recent.length === 0 ? <p>No documents finished yet.</p>
