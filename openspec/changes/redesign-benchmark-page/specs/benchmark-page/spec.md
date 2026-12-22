@@ -70,7 +70,7 @@ From the cost file it SHALL write only each row's mean API-equivalent dollars pe
 ### Requirement: Approved order and labels
 The page SHALL follow the drawing approved as BM2a (`docs/mockups/benchmark-round3.html`, Option A), in this HTML order:
 1. An opening with the imported `bench` value as kicker, the computed `h1`, one lede sentence and the run line.
-2. Seven chart cards with the ids `index`, `cost`, `time`, `effort`, `pairs`, `kinds` and `languages`. Each card holds an `h2` title, a subtitle, a wide and a narrow drawing, a caption where drawn and a "Download SVG" link. The wide drawing SHALL be 1038 px wide, except the pairs chart's, which SHALL be 610 px beside its list. The narrow drawing SHALL be 332 px wide, and the narrow index chart SHALL be horizontal bars, as the approved drawing draws it below 560 px.
+2. Seven chart cards with the ids `index`, `cost`, `time`, `effort`, `pairs`, `kinds` and `languages`. Each card holds an `h2` title, a subtitle, a wide and a narrow drawing, a caption where drawn and a "Download SVG" link. The wide drawing SHALL be 1038 px wide, except the pairs chart's, which SHALL be 610 px beside its list. The narrow drawing SHALL be 332 px wide, and the narrow index chart SHALL be horizontal bars, as the approved drawing draws it below 560 px. The index chart SHALL group a model's efforts, lowest first, with its best effort in the full provider colour, the others lighter, and only the best effort's score printed (decision 439).
 3. "All results" (`#results`), a closed `<details>` with the results table and, under it, the "All pairs" table.
 4. "How it is measured" (`#method`), with five items and a link to `/about#method`.
 
@@ -86,7 +86,7 @@ The words "preliminary", "official", "recommended", "we recommend" and "best mod
 - **AND** the page contains none of the ids `q`, `mxH`, `nowBandH`, `ladH`, `dbH`, `ledH`, `costH`, `tbH`, `runH` or `cantH`, and none of the words listed above
 - **AND** the run line reads "21 Dec 2026 · 68 pages · 32 documents · 15 models · 3 runs each"
 - **AND** each card holds two SVG drawings, `viewBox` widths 1038 and 332, except `pairs`, whose are 610 and 332
-- **AND** the index card's wide drawing has vertical bars and its narrow drawing horizontal bars, one per model in the same order
+- **AND** the index card's wide drawing has vertical bars and its narrow drawing horizontal bars, one group per model in the same order and one bar per effort in a group
 - **AND** the languages chart names English, Portuguese and Spanish, its subtitle ends "languages under 10 pages left out.", and the HTML does not contain "Danish"
 
 #### Scenario: Axes and word budget
