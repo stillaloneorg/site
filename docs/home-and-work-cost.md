@@ -19,7 +19,7 @@ Measurements for row 23 (`add-home-and-work`), task 5.2. On 2026-12-04 the condu
 
 Home no longer reads the boards. A cold, signed-out `GET /progress` uses 6 statements (see `test/progress.test.ts`). The boards read `award_totals` and keep the rows for 60 seconds. The collection totals query includes `pages_finished` for pages in finished documents with no held page.
 
-Home keeps the next document, live readings and feed for 60 seconds each. Take part shares the next document. Signed in, both pages reuse the status line's count for the header (decision 412, `docs/settle-queue-cost.md`). Practice at `/take-part#practice` adds no request.
+Home keeps the feed for 60 seconds. Since its first screen became one page and one lamp (Fred MF1d, 22 December 2026) it no longer reads the next document or the live readings, about 41,250 rows of the table below; Take part keeps the next document for 60 seconds. Signed in, both pages reuse the status line's count for the header (decision 412, `docs/settle-queue-cost.md`). Practice at `/take-part#practice` adds no request.
 
 ## Original page views (2026-12-04)
 
@@ -156,6 +156,8 @@ Home on production's preview host, Lighthouse 13.7 mobile, 19/12, before `home/v
 | File under `public/assets/` | Raw | gzip -9 |
 | --- | ---: | ---: |
 | `home/v6/home.css` (`content-visibility: auto` on the drawing boxes listed in the rule (`.ap-map`, `.card-pic svg`, `.cat-stack`, `.sh-pic`, `.ba-sci`, `.door-pic`); `v5` stays for cached pages) | 32,535 B | 7,306 B |
+| `home/v10/home.css` (one page, one lamp) | 34814 B | 7919 B |
+| `home/v10/join.js` (the panel of "Join the search") | 866 B | 462 B |
 | `home/v5/pictures.svg` | 71,655 B | 11,939 B |
 | `home/v5/compare.js` | 211 B | 167 B |
 | `take-part/v2/take-part.css` | 23,658 B | 5,553 B |

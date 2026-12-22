@@ -14,7 +14,7 @@ Review also places the scan by an estimate (`linePlace`), which lands on the wro
   - Signed out: the theme button and Sign in.
   - The footer's The work column becomes Archive, Take part, Progress, Benchmark, Docs. YouTube follows X under Elsewhere.
 - **Home (HM1a, drawing A1):**
-  - The two job tickets stay in the first screen under "Next in the queue".
+  - The first screen is one typed page under the lamp, with "Join the search" and "Send my AI agent" (Fred MF1d and MF2a, 22 December; it replaces the two job tickets of HM1a).
   - A signed-in person's hero shows their status line and "Settle N lines".
   - "Where the work is", "Who is doing the work" and "In numbers" give way to three doors: Read the files, Take part, See progress.
 - **Take part (`/take-part`, drawing A "Two doors"):**
