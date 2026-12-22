@@ -6,6 +6,7 @@ import { Art, hasArt, tileSprite } from "../home/art";
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
 import { shellUser, now, type AccountEnv } from "../accounts/session";
+import { drawingStyles, SpottingCard } from "../design/drawings";
 import { cookieTheme, Shell } from "../design/shell";
 import { stampState } from "../desk/stamps";
 import { readPublication, utc } from "../pages/status";
@@ -480,6 +481,7 @@ function Sightings({ params, browse, totals }: { params: URLSearchParams; browse
       {pending.length > 0 && <div class="soon-grid">{pending.map(field => <article class="soon"><Example field={field} />
         <div class="soon-b"><h3>{labels[field]}s</h3><Preparing field={field} totals={totals} /></div></article>)}</div>}
     </>}
+    <SpottingCard />
   </section>;
 }
 
@@ -639,7 +641,7 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
   return c.html(html`<!DOCTYPE html>${<Shell title="Archive of government UFO and UAP files" current="Archive" theme={cookieTheme(c)}
     user={shellUser(c)}
     description={description} canonical={url.origin + "/archive"} structured={structured}>
-    <link rel="stylesheet" href="/assets/archive/v5/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
+    <link rel="stylesheet" href="/assets/archive/v5/archive.css" /><link rel="stylesheet" href={drawingStyles} /><script defer src="/assets/archive/v1/archive.js" />
     <div class="archive-page">
       <div class="a-top wrap">
         <p class="addr mono" aria-label="Address"><span class="a-host">{url.host}</span>/archive{active.map((key, i) => <><span class="a-k">{i ? "&" : "?"}{key}=</span>

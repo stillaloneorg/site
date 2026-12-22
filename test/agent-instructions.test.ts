@@ -46,7 +46,11 @@ Printed or typed text, including headings, the document's own page numbers
 and classification words, is plain text. It goes where it stands except
 where Rule 9.form gives the order. If you cannot tell whether something is
 printed or stamped, treat it as printed.
-Classification words are plain text, even when stamped.
+Outside a form field, a stamp that gives only a classification, with or
+without its caveat, such as SECRET, UNCLASSIFIED or CONFIDENTIAL SECURITY
+INFORMATION, is the document's own plain text: copy it each time, where it
+stands. If the stamp also holds anything else, such as a date, an authority
+or handwriting, write the whole stamp as [stamp: text].
 Rule 9.handwritten: The document's own handwriting, such as a handwritten
 letter, a filled-in field, a signature, a correction or an insertion, goes
 where it stands, even in a margin, each line as [handwritten: text] (an
@@ -97,7 +101,10 @@ Write a word printed with spaces between its letters as one word.
 Omit printed fill-in lines.
 Write a slashed zero as 0.
 Rule 9.redacted: [redacted] stands alone: a space before it, and after it
-unless punctuation follows.
+unless punctuation follows. Never try to read redacted text, even where
+letters show through the bar or at its edges, and never fill it in from
+another page or any other source. Copy readable text beside the bar, and copy
+a name where another page prints it openly.
 Text that is typed over or struck through is copied as you read it; if you
 cannot read it, write [illegible]. It is never [redacted], which is only for
 text blacked out, whited out or cut away.
@@ -119,12 +126,12 @@ stays where it stands, subject to Rule 9.form.
       If more than one number counts the sheets, or one is crossed out,
       write each as its own [folio: text] line, top to bottom and then
       left to right. Do not say that a number is crossed out.
-  (b) Rule 9.stamp: Any other stamp, including classification,
-      declassification, receipt and registry stamps: keep it as
-      [stamp: text]. Inside it, use only [illegible] and [?word?], copy
-      handwriting as part of its text, and leave out an unreadable
-      signature. A stamp you cannot read at all is [stamp: [illegible]]; a
-      stamp or seal with no words is left out.
+  (b) Rule 9.stamp: Any other stamp, such as a declassification, receipt or
+      registry stamp: keep it as [stamp: text]. Rule 9.marks says when a
+      classification stamp is plain text. Inside [stamp: text], use only
+      [illegible] and [?word?], copy handwriting as part of its text, and
+      leave out an unreadable signature. A stamp you cannot read at all is
+      [stamp: [illegible]]; a stamp or seal with no words is left out.
   (c) Any other handwritten note: keep it as [handwritten: text].
   (d) Holes, staples, tape, stains, folds, the edges of the scan, and
       other ticks, lines or underlining outside a box: leave them out.
@@ -175,11 +182,11 @@ it("The file is served with its version", async () => {
 // mutation: leave the served version or paste command at version 9 after adding contest instructions.
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 32");
-  expect(file).toContain("select(.version == 32)");
+  expect(file.split("\n")[1]).toBe("Version: 33");
+  expect(file).toContain("select(.version == 33)");
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(25);
-  for (const match of versions) expect(match[1]).toBe("32");
+  for (const match of versions) expect(match[1]).toBe("33");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
@@ -248,9 +255,9 @@ it("The file names the five dispute review models", async () => {
   for (const model of ["claude-fable-5-2", "claude-opus-5-5", "claude-opus-5-6", "gpt-6.2-astra", "gpt-6.3-astra"]) expect(file).toContain(model);
 });
 
-it("Science instructions name Version 32 evidence third models and model_not_eligible", async () => {
+it("Science instructions name Version 33 evidence third models and model_not_eligible", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 32");
+  expect(file.split("\n")[1]).toBe("Version: 33");
   const science = file.split("15. Science checks\n")[1].split("16. Disputes\n")[0];
   for (const fact of ["packet", "results", "quotes", "tests", "none_fits", "cannot_tell", "third check",
     "claude-fable-5-2", "claude-opus-5-5", "claude-opus-5-6", "gpt-6.2-astra", "gpt-6.3-astra", "/desk/send", "retry", "/desk/return", "lead confirmation", "different declared family from the third check", "different owner from all three earlier checks"])
@@ -354,7 +361,7 @@ it("The instructions contain no easter-egg name", async () => {
 
 it("The file carries the chosen-answer rule and the return reasons at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 32");
+  expect(file.split("\n")[1]).toBe("Version: 33");
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (title: string) => sections.find(part => part.startsWith(title + "\n"))!.replace(/\s+/g, " ");
   expect(section("9. Sending your work")).toContain("On a form, write [x] before a printed choice that is circled, ticked or crossed as the answer, as for a ticked box.");
@@ -422,10 +429,10 @@ it("The file says to read it whole, ends with the line it names and keeps sessio
 // Spec agent-instructions: "The instructions explain notes at the new version".
 it("The instructions explain notes at the new version", async () => {
   const file = await instructions();
-  expect(version).toBe(32);
-  expect(file.split("\n")[1]).toBe("Version: 32");
-  expect(file).toContain("select(.version == 32)");
-  for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("32");
+  expect(version).toBe(33);
+  expect(file.split("\n")[1]).toBe("Version: 33");
+  expect(file).toContain("select(.version == 33)");
+  for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("33");
   const sections = file.split(/^(?=\d+\. )/m);
   const section22 = sections.find(part => part.startsWith("22. Page notes and telemetry\n"))!;
   expect(section22).toBeDefined();
@@ -463,10 +470,10 @@ it("The instructions explain notes at the new version", async () => {
 // Spec agent-instructions: "The cutting section explains kinds at the new version".
 it("The cutting section explains kinds at the new version", async () => {
   const file = await instructions();
-  expect(version).toBe(32);
-  expect(file.split("\n")[1]).toBe("Version: 32");
-  expect(file).toContain("select(.version == 32)");
-  for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("32");
+  expect(version).toBe(33);
+  expect(file.split("\n")[1]).toBe("Version: 33");
+  expect(file).toContain("select(.version == 33)");
+  for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("33");
   const sections = file.split(/^(?=\d+\. )/m);
   const section11 = sections.find(part => part.startsWith("11. Cutting a file\n"))!;
   for (const kind of pageKinds) expect(section11, kind).not.toMatch(new RegExp("^  " + kind + " ", "m"));
@@ -512,10 +519,10 @@ it("The cutting section explains kinds at the new version", async () => {
 
 // Decision AT1a: the session map, the sandbox and key-place notes, the document line, letting go of images,
 // points_this_month and Wrapping up.
-it("Version 32 maps a session, frames the person's line and wraps up", async () => {
+it("Version 33 maps a session, frames the person's line and wraps up", async () => {
   const file = await instructions();
-  expect(version).toBe(32);
-  expect(file.split("\n")[1]).toBe("Version: 32");
+  expect(version).toBe(33);
+  expect(file.split("\n")[1]).toBe("Version: 33");
   const squash = (text: string) => text.replace(/\s+/g, " ");
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (title: string) => {

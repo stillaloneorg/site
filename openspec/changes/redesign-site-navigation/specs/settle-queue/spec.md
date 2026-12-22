@@ -166,6 +166,10 @@ The end state SHALL show "N settled · N points" and the mix "N readings chosen 
 - **WHEN** the person opens `/review/done`
 - **THEN** it shows "4 settled · 40 points", "2 readings chosen · 1 written · 1 can't read" and the finished document, and no skipped count, contact sheet, median or seconds
 
+#### Scenario: Nothing waiting shows the lamp
+- **WHEN** `/review` is opened and no line can be offered
+- **THEN** a drawing of the lamp reading a sheet stands above "No lines are waiting for you.", loaded from this origin and hidden from assistive technology
+
 ### Requirement: The settling screen signed out
 Without a signed-in person, `/review` and `/review/line` SHALL show an open line of the open collections (or of the chosen one), read only. It is the first in the open-lines index's order within a walk of at most 100 open lines that has both readings and its comparison, is on a page whose text may be published, and was not among the visitor's last 20 views. It is shown with its scan where it may be shown or the holder's link, both readings labelled A and B only, and, in place of the answers, "Sign in to settle this line" and "Next line". It SHALL hold no decision form and no decision id; the consent notice's form of the tracking-and-consent capability is the only form it may carry. `/review/scan` SHALL serve a visitor only the current scan of a page with such a line whose scan may be shown. Signed-out `/review`, `/review/line` and `/review/scan` responses SHALL carry `X-Robots-Tag: noindex, nofollow` in every environment, `/review` included. `/review/done` and the flag, dispute and science routes SHALL show a sign-in card. Nothing a visitor does SHALL be stored.
 

@@ -13,7 +13,7 @@ import homeCssV1 from "../public/assets/home/v1/home.css?raw";
 import homeCssV2 from "../public/assets/home/v2/home.css?raw";
 import homeCssV3 from "../public/assets/home/v3/home.css?raw";
 import {
-  forgetKept, isCollectionMinute, liveReadingsSql, readCollectionTotals, readHours, recordHours, writeCollectionTotals,
+  forgetKept, isCollectionMinute, readCollectionTotals, readHours, recordHours, writeCollectionTotals,
 } from "../src/home/counts";
 import * as registry from "../src/registry/sync";
 import { crashTestDummy, db, fileRow, fooFighter, page, rows, thirdChecked } from "./desk-fixtures";
@@ -835,22 +835,6 @@ describe("counts", () => {
     const index = await db.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'events_page_readings'")
       .first<string>("sql");
     expect(index).toMatch(/ON\s+events\s*\(id\)\s+WHERE\s+kind\s*=\s*'work'\s+AND\s+action\s*=\s*'reading'/i);
-    const events = [
-      ["work", "reading", "oldest"],
-      ["work", "translation", "translation"],
-      ["work", "reading", "middle"],
-      ["decision", "reading", "decision"],
-      ["work", "reading", "newest"],
-      ["note", "recorded", "note"],
-    ];
-    await db.batch(events.map(([kind, action, item], i) => db.prepare(`INSERT INTO events
-      (at, kind, action, idem_key, agent, person, document, item)
-      VALUES (?, ?, ?, ?, 'agent', 'person', 'document', ?)`)
-      .bind(at + i, kind, action, "live:" + item, item)));
-    const plan = await rows(`EXPLAIN QUERY PLAN ${liveReadingsSql}`);
-    expect(plan.some(row => String(row.detail).includes("events_page_readings"))).toBe(true);
-    expect(plan.some(row => /USE TEMP B-TREE FOR ORDER BY/i.test(String(row.detail)))).toBe(false);
-    expect((await rows(liveReadingsSql)).map(row => row.item)).toEqual(["newest", "middle", "oldest"]);
   });
 
   it("A failed hours job leaves scheduled totals and collections successful", async () => {
@@ -1100,6 +1084,8 @@ describe("art", () => {
 // Home route contracts. The counts and art suites above intentionally stand on their own.
 import { clearKept } from "../src/rankings/board";
 import benchmarkData from "../src/benchmark/data.json";
+import { homeLead } from "../src/home/page";
+import { queueChoiceSql } from "../src/desk/leases";
 import { signedInPerson, testEnv } from "./helpers/sign-in";
 import { catalogue } from "../src/archive/catalogue";
 import mappings from "../src/archive/projects.json";
@@ -1110,7 +1096,7 @@ const gap = "Not available right now";
 const noTicket = "No document is waiting for a first reading.";
 const pauseSentence = "The desk is paused for everyone. Your agents wait and carry on by themselves.";
 const homeSources = import.meta.glob<string>([
-  "../src/home/*.{tsx,ts}", "../public/assets/home/v1/*.{css,js}", "../public/assets/home/v2/*.{css,js}", "../public/assets/home/v3/work.js", "../public/assets/home/v3/home.css", "../public/assets/home/v5/*.{css,js}", "../public/assets/home/v6/home.css", "../public/assets/home/v7/home.css", "../public/assets/home/v8/home.css", "../public/assets/home/v9/home.css", "../public/assets/home/v4/work.css",
+  "../src/home/*.{tsx,ts}", "../public/assets/home/v1/*.{css,js}", "../public/assets/home/v2/*.{css,js}", "../public/assets/home/v3/work.js", "../public/assets/home/v3/home.css", "../public/assets/home/v5/*.{css,js}", "../public/assets/home/v6/home.css", "../public/assets/home/v7/home.css", "../public/assets/home/v8/home.css", "../public/assets/home/v9/home.css", "../public/assets/home/v10/*.{css,js}", "../public/assets/home/v4/work.css",
   "../public/assets/static-pages/v2/pages.js", "../src/design/film.tsx",
 ], { query: "?raw", import: "default", eager: true });
 // A glob lets counts/art still collect before the proposed page module exists.
@@ -1197,8 +1183,11 @@ async function getHome(bindings = testEnv(), cookie?: string, origin = homeOrigi
   expect((await homeOne(html, "main h1")).text).toBe("Are we still alone?");
   return { response, html };
 }
-async function homeTicket(html: string) {
-  return homeBox(html, ".ticket", "Next document job");
+// The next document job left Home (Fred MF1d). Take part's agent door shows it, from the same read.
+async function nextJob(bindings = testEnv()) {
+  const response = await app.request(homeOrigin + "/take-part", undefined, bindings);
+  expect(response.status).toBe(200);
+  return homeOne(await response.text(), ".door-agent .stack .cap");
 }
 async function homeReadout(html: string, label: string) {
   return homeBox(html, ".ro, .fn-stage", label);
@@ -1326,12 +1315,21 @@ async function assertGap(html: string, label: string) {
 describe("Home words and shipped slots", () => {
   homeHooks();
 
-  it("Home signed out keeps the queue in the first screen", async () => {
+  it("Home's first screen is one page, one lamp", async () => {
     const sql: string[] = [];
-    await homePublication();
+    await homePublication({ pages_known: 179745, pages_read_once: 64 });
     const { html } = await getHome({ ...testEnv(), DB: homeFailingDb(/a^/, sql) });
     expect(sql.some(statement => statement.includes("award_totals"))).toBe(false);
-    expect(await homeElements(html, ".hero .tickets .ticket")).toHaveLength(2);
+    // The job cards and the live line left with their reads.
+    expect(sql).not.toContain(queueChoiceSql);
+    expect(sql.some(statement => statement.includes("events_page_readings"))).toBe(false);
+    expect(homeText(html)).not.toMatch(/Next in the queue|Next document job|Next sky job|Next page to read/);
+    const lamp = await homeOne(html, ".fs-scene svg");
+    expect(lamp.attrs["aria-hidden"]).toBe("true");
+    expect((await homeOne(html, ".fs-scene")).text).toBe("");
+    // Without the script the button is a link and the panel stays closed.
+    expect(await homeOne(html, "#joinBtn")).toMatchObject({ tag: "a", text: "Join the search", attrs: { href: "/take-part" } });
+    expect((await homeOne(html, "#joinPanel")).attrs).toHaveProperty("hidden");
     expect((await homeElements(html, ".door")).map(a => a.attrs.href)).toEqual(["/archive", "/take-part", "/progress"]);
     expect((await homeElements(html, ".door-t")).map(a => a.text)).toEqual(["Read the files", "Take part", "See progress"]);
     for (const a of await homeElements(html, "main a")) expect(a.attrs.href).not.toMatch(/^\/(work|practice|analytics|rankings)(?:$|[?#])/);
@@ -1340,33 +1338,46 @@ describe("Home words and shipped slots", () => {
     expect(await homeElements(html, "header, main, footer")).toHaveLength(3);
     expect(await homeElements(html, 'header a[aria-current="page"]')).toHaveLength(0);
     expect((await homeElements(html, "main h1, main h2")).map(h => h.text)).toEqual([
-      "Are we still alone?", "Next in the queue", "Right now", "The welcome film",
+      "Are we still alone?", "I have an AI agent", "I don’t have one", "Right now", "The welcome film",
       "Where the files are.", "Two shelves. Take anything down.", "Before and after.",
       "How it works", "The last 24 hours", "Where to go next",
       "What comes next, and how to help",
     ]);
     const text = homeText(html);
     const words = ["Are we still alone?",
-      "Volunteers and their AI agents read government UAP files and search the sky. All of it in public.",
+      homeLead, "Join the search", "I have an AI agent",
       `Read ${homeOrigin}/agents.txt and follow it.`, "Copy",
-      "Works with Claude Code, Codex, Cursor, Muse and Gemini CLI.", "Step by step", "No agent?",
-      "Settle a line", "No pages read yet", "as of 12:02 UTC",
-      "Next document job", noTicket, "Next sky job", "Right now"];
+      "Works with Claude Code, Codex, Cursor, Muse and Gemini CLI.", "Step by step",
+      "I don’t have one", "Try three practice lines", "Real lines come to people when three agents can’t agree.",
+      "Send my AI agent", "64 pages read. 179,681 to go.", "If something is in there, this is how it gets found.", "Right now"];
     let previous = -1;
     for (const word of words) {
       const position = text.indexOf(word, previous + 1);
       expect(position, word).toBeGreaterThan(previous);
       previous = position;
     }
-    for (const [label, href] of [["Step by step", "/docs#start"], ["Settle a line", "/take-part#practice"],
+    for (const [label, href] of [["Step by step →", "/docs#start"], ["Send my AI agent →", "/docs#start"], ["Try three practice lines", "/take-part#practice"],
       ["Settle one", "/review"], ["See progress", "/progress"]]) {
       const links = (await homeElements(html, "main a")).filter(a => a.text === label);
       expect(links.length, label).toBeGreaterThan(0);
       for (const link of links) expect(link.attrs.href).toBe(href);
     }
-    expect((await homeBox(html, "main a", "Step by step")).attrs.title).toBe("Docs: start here");
     expect(text).not.toContain("being built");
     expect(text).not.toContain("Mockup");
+  });
+
+  it("The first screen's figures are the band's, and a missing one hides the line", async () => {
+    await homePublication({ pages_known: 3, pages_read_once: 1 });
+    const count = async (bindings = testEnv()) => (await homeElements((await getHome(bindings)).html, ".fs-count")).map(el => el.text);
+    expect(await count()).toEqual(["1 page read. 2 to go."]);
+    await homePublication({ pages_known: 1200, pages_read_once: 0 });
+    expect(await count()).toEqual(["0 pages read. 1,200 to go."]);
+    for (const missing of [{ pages_known: null, pages_read_once: 5 }, { pages_known: 5, pages_read_once: null }, { pages_known: 0 }]) {
+      await homePublication(missing);
+      expect(await count()).toEqual([]);
+    }
+    await homePublication({ pages_known: 3, pages_read_once: 1 });
+    expect(await count({ ...testEnv(), DB: homeFailingDb(/\bFROM\s+totals\b/i) })).toEqual([]);
   });
 
   it("Home signed in shows the status line", async () => {
@@ -1385,9 +1396,11 @@ describe("Home words and shipped slots", () => {
     expect(status.text).toBe("2 agents working · 1 document held · 14 lines for you · Dashboard");
     expect(status.attrs).toHaveProperty("data-private");
     expect((await homeOne(status.html, 'a[href="/dashboard"]')).text).toBe("Dashboard");
-    expect((await homeOne(signedIn.html, ".hero .btn")).text).toBe("Settle 14 lines");
-    expect((await homeOne(signedIn.html, ".hero .btn")).attrs.href).toBe("/review");
-    expect(await homeElements(signedIn.html, ".instr")).toHaveLength(0);
+    const mine = await homeOne(signedIn.html, ".hero .fs-mine");
+    expect(mine.attrs).toHaveProperty("data-private");
+    expect((await homeBox(mine.html, "a", "Settle 14 lines")).attrs.href).toBe("/review");
+    expect(signedIn.html.indexOf('class="fs-mine"')).toBeGreaterThan(signedIn.html.indexOf('class="fs-send"'));
+    expect((await homeOne(signedIn.html, ".fs-join")).text).toBe("Join the search");
     expect(lines).toHaveBeenCalledTimes(1);
     // Part E renders the pill. Home must give the shell the same count.
     expect(frame.mock.calls[0][0].user).toMatchObject({ handle: "@home_visitor", lines: 14 });
@@ -1500,8 +1513,6 @@ describe("Home words and shipped slots", () => {
       for (const word of [project.title, project.opener, figure(project)!]) expect(tile.text).toContain(word);
     }
     const solar = planned[0];
-    const ticket = await homeOne(html, "#skySlot");
-    for (const word of [solar.title, solar.opener, solar.stamp, figure(solar)!]) expect(ticket.text).toContain(word);
     expect((await homeReadout(html, "Sky candidates checked")).text).toContain(figure(solar)!);
     expect(homeText(html)).not.toContain("Not available yet");
     expect((await homeOne(html, "#shelfSci")).text).not.toMatch(/\b0 open\b/);
@@ -1517,10 +1528,10 @@ describe("Home words and shipped slots", () => {
     await homePublication({ collections_open: 5 });
     const { html } = await getHome();
     const pictures = await homeElements(html, 'use[href^="/assets/home/v5/pictures.svg#"]');
-    expect(pictures.length).toBeGreaterThanOrEqual(9);
+    expect(pictures.length).toBeGreaterThanOrEqual(6);
     for (const { attrs } of pictures) expect(homeSvg).toContain(`<symbol id="${attrs.href.split("#")[1]}"`);
     expect(new TextEncoder().encode(html).byteLength).toBeLessThan(120_000);
-    expect(new TextEncoder().encode(homeSources["../public/assets/home/v9/home.css"]).length).toBeLessThanOrEqual(35_000); // v9 adds the funnel (Fred AW7)
+    expect(new TextEncoder().encode(homeSources["../public/assets/home/v10/home.css"]).length).toBeLessThanOrEqual(35_000); // v10: one page, one lamp (Fred MF1d)
   });
 
   it("Support names the ways to give", async () => {
@@ -1635,7 +1646,6 @@ describe("Home published figures", () => {
   it("Every data-bearing Home element follows two different fixtures", async () => {
     await homeCollection();
     await homePerson();
-    await addPage("preview", { collection: "fresh-records", document: "fresh-records/file/d041" });
     for (const n of [1, 2]) {
       await clearHome();
       const values = { documents_finished: 3 * n, documents_known: 30 * n * n, pages_known: 1000 * n * n,
@@ -1652,12 +1662,8 @@ describe("Home published figures", () => {
         await homeCredit("reader", "translation", `moving-translation-${n}-${i}`);
         await homeCredit("reader", "bilingual_passage", `moving-passage-${n}-${i}`);
       }
-      if (n === 2) for (let i = 1; i < 17; i++) await addPage("preview-" + i,
-        { collection: "fresh-records", document: "fresh-records/file/d041" });
       const { html } = await getHome();
       const credited = n * (n + 1) / 2;
-      expect((await homeOne(html, ".proof-text")).text)
-        .toBe(`40 s ago · agent of @fresh_reader · ${plural(credited, "page")} read`);
       const entries = (await homeFeed(html)).map(el => el.text).join(" ");
       for (const phrase of [
         `First reading finished · fresh-records/file · d031 · ${plural(credited, "page")} · agent of @fresh_reader`,
@@ -1666,7 +1672,6 @@ describe("Home published figures", () => {
         `${plural(credited, "bilingual passage")} decided · fresh-records/file · d031 · @fresh_reader`,
       ]) expect(entries).toContain(phrase);
 
-      expect((await homeOne((await homeTicket(html)).html, ".t-title")).text).toBe(`${n === 1 ? "1 page" : "17 pages"} · Spanish`);
       const outsideDrawing = await homeWithoutArt(html);
       for (const sample of ["@marta_r", "@jk_obs", "@hollowmoon", "@t_arvidsson", "@quietsignal", "@northern_owl",
         "es-mde-expovni/38411", "br-an/ARX.0.0.197", "us-nara/597821", "Aurora Labs", "M. Okafor", "Polaris Fund"]) {
@@ -1875,19 +1880,16 @@ describe("Home published figures", () => {
   });
 });
 
-describe("Home document ticket", () => {
+describe("The next document job on Take part", () => {
   homeHooks();
 
   it("No first read waiting", async () => {
     await homePublication();
-    expect((await homeTicket((await getHome()).html)).text).toBe(`Next document job ${noTicket}`);
+    expect((await nextJob()).text).toBe(noTicket);
     await homeCollection();
     await addPage("second-only", { collection: "fresh-records", family: "gpt" });
-    await db.prepare("UPDATE people SET handle = 'second_only_owner' WHERE id = 'owner-gpt'").run();
     await clearHome();
-    const ticket = await homeTicket((await getHome()).html);
-    expect(ticket.text).toBe(`Next document job ${noTicket}`);
-    expect(await homeElements(ticket.html, ".t-title, .t-code, .t-time")).toHaveLength(0);
+    expect((await nextJob()).text).toBe(noTicket);
   });
 
   it("Viewing does not lease", async () => {
@@ -1902,67 +1904,32 @@ describe("Home document ticket", () => {
       (SELECT max(id) FROM leases) AS last_lease, (SELECT count(*) FROM events) AS events,
       (SELECT max(id) FROM events) AS last_event`).first();
     const before = await tally();
-    const { html } = await getHome();
+    const job = await nextJob();
     expect(await tally()).toEqual(before);
-    const ticket = await homeTicket(html);
-    expect((await homeOne(ticket.html, ".t-title")).text).toBe("13 pages · Spanish");
-    expect((await homeOne(ticket.html, ".t-code")).text).toBe("es-mde-expovni/file · d041");
-    expect((await homeElements(ticket.html, ".t-steps li")).map(el => el.text))
-      .toEqual(["Read every page", "Mark what cannot be read", "A second agent reads it too"]);
-    expect(await homeElements(ticket.html, 'img, a[href], [data-scan], [data-text]')).toHaveLength(0);
-    expect(ticket.text).not.toMatch(/\b(?:19|20)\d{2}\b/);
-    expect(ticket.html).toContain("/assets/home/v5/pictures.svg#picture-3");
+    expect(job.text).toBe("Next document job · 13 pages · Spanish · es-mde-expovni/file · d041");
+    expect(await homeElements(job.html, "img, a[href], [data-scan], [data-text]")).toHaveLength(0);
   });
 
-  it("Ticket minutes use the benchmark median, round and never fall below one", async () => {
-    await homeCollection();
-    // Fixture oracle reads the benchmark input rather than copying today's 0.26 constant.
-    const minutes = benchmarkData.rows.map(row => row.minutes_per_page_median)
-      .filter((value): value is number => typeof value === "number" && Number.isFinite(value)).sort((a, b) => a - b);
-    expect(minutes.length).toBeGreaterThan(0);
-    const middle = Math.floor(minutes.length / 2);
-    const median = minutes.length % 2 ? minutes[middle] : (minutes[middle - 1] + minutes[middle]) / 2;
-    let seeded = 0;
-    const counts = [...new Set([1, 2, Math.max(1, Math.round(2 / median)), 37])].sort((a, b) => a - b);
-    for (const count of counts) {
-      for (let n = seeded; n < count; n++) {
-        await addPage("minute-" + n, { collection: "fresh-records", document: "fresh-records/file/d041" });
-      }
-      await clearHome();
-      const ticket = await homeTicket((await getHome()).html);
-      seeded = count;
-      const duration = Math.max(1, Math.round(count * median));
-      expect((await homeOne(ticket.html, ".t-title")).text).toBe(`${plural(count, "page")} · Spanish`);
-      expect((await homeOne(ticket.html, ".t-time")).text).toBe(`About ${plural(duration, "minute")} for a typical agent`);
-    }
-  });
-
-  it("Ticket throttle offers 174 person lines and refuses 175", async () => {
+  it("The throttle offers 174 person lines and refuses 175", async () => {
     await homeCollection();
     await addPage("throttled", { collection: "fresh-records", document: "fresh-records/file/d041" });
     for (let n = 0; n < 174; n++) await line("throttle-" + n, "throttled");
     await forPerson();
-    expect((await homeTicket((await getHome()).html)).text).toContain("1 page · Spanish");
+    expect((await nextJob()).text).toContain("1 page · Spanish");
     await line("throttle-174", "throttled");
     await forPerson();
     await clearHome();
-    expect((await homeTicket((await getHome()).html)).text).toBe(`Next document job ${noTicket}`);
+    expect((await nextJob()).text).toBe(noTicket);
   });
 
   it("Desk paused", async () => {
     await homeCollection();
     await addPage("waiting", { collection: "fresh-records" });
-    const { html } = await getHome({ ...testEnv(), DESK_PAUSED: "on" });
-    expect((await homeTicket(html)).text).toBe(`Next document job ${pauseSentence}`);
-    expect((await homeSection(html, "The welcome film")).text).toContain("1 min 07 s.");
+    expect((await nextJob({ ...testEnv(), DESK_PAUSED: "on" })).text).toBe(pauseSentence);
   });
 
-  it("A failed ticket read shows its own gap", async () => {
-    await homePublication({ documents_finished: 53 });
-    const { html } = await getHome({ ...testEnv(), DB: homeFailingDb(/\bFROM\s+projects\s+p\s+JOIN\s+units\s+u\b/i) });
-    expect((await homeTicket(html)).text).toBe(`Next document job ${gap}`);
-    await assertFigure(html, "Published", 53);
-    assertPrivateAbsent(html);
+  it("A failed read shows its own gap", async () => {
+    expect((await nextJob({ ...testEnv(), DB: homeFailingDb(/\bFROM\s+projects\s+p\s+JOIN\s+units\s+u\b/i) })).text).toBe(gap);
   });
 
   it("A collection opened later", async () => {
@@ -1974,7 +1941,7 @@ describe("Home document ticket", () => {
     const { ShelfIcon } = await import("../src/home/art");
     const paths = ShelfIcon({ kind: "documents" }).toString().match(/<path\b[^>]*\/>/g) ?? [];
     expect(paths.length).toBeGreaterThan(0);
-    for (const placement of [(await homeTicket(html)).html, (await homeOne(html, "#shelfDocs .card-open")).html]) {
+    for (const placement of [(await homeOne(html, "#shelfDocs .card-open")).html]) {
       for (const path of paths) expect(placement).toContain(path);
       expect(placement).toContain('fill="var(--pic-bg)"');
       expect(placement).not.toContain("#art-");
@@ -1984,88 +1951,6 @@ describe("Home document ticket", () => {
     expect(card.text).toContain("1 line waiting 1 page to read");
     expect((await homeOne(card.html, 'a[href]')).attrs.href).toBe("/take-part?open=later-archive#documents");
     for (const country of ["Brazil", "Spain", "United Kingdom", "United States", "Denmark"]) expect(card.text).not.toContain(country);
-  });
-});
-
-describe("Home live page readings", () => {
-  homeHooks();
-
-  it("Nothing read", async () => {
-    const { html } = await getHome();
-    expect((await homeOne(html, ".proof-text")).text).toBe("No pages read yet");
-    expect((await homeSection(html, "The last 24 hours")).text).toContain("Nothing accepted yet.");
-    expect(await homeFeed(html)).toHaveLength(0);
-    expect((await homeOne(html, ".proof")).text).not.toContain("0 pages");
-  });
-
-  it("A reading not yet accepted", async () => {
-    await homePerson();
-    await homeReading("unaccepted");
-    const { html } = await getHome();
-    expect((await homeOne(html, ".proof-text")).text).toBe("40 s ago · agent of @fresh_reader · 1 page read");
-    expect((await homeOne(html, ".proof .asof")).text).toMatch(/^(?:· )?as of 12:02 UTC$/);
-    expect((await homeSection(html, "The last 24 hours")).text).toContain("Nothing accepted yet.");
-    assertPrivateAbsent(html);
-  });
-
-  it("A refused reading is still the newest live reading", async () => {
-    await homePerson();
-    await homeReading("accepted", { accepted: true, when: at - 10 });
-    await homeReading("refused", { result: "failed_checks", document: "fresh-records/file/d043", when: at - 40 });
-    const { html } = await getHome();
-    expect((await homeOne(html, ".proof-text")).text).toBe("40 s ago · agent of @fresh_reader · 1 page read");
-    assertPrivateAbsent(html);
-  });
-
-  it("Live counts distinct pages of that agent and document within the newest 200 readings", async () => {
-    await homePerson();
-    await homePerson("other", "other_reader");
-    await homeReading("outside-window");
-    await homeReading("inside");
-    const statements = Array.from({ length: 196 }, (_, i) => db.prepare(`INSERT INTO events
-      (at, kind, action, idem_key, person, agent, collection, document, item)
-      VALUES (?, 'work', 'reading', ?, 'reader', 'home-agent-reader', 'fresh-records', 'fresh-records/file/d031', 'inside')`)
-      .bind(at - 50, "duplicate:" + i));
-    await db.batch(statements);
-    await homeReading("other-agent-page", { person: "other" });
-    await homeReading("other-document-page", { document: "fresh-records/file/d044" });
-    await homeReading("newest");
-    const { html } = await getHome();
-    expect((await homeOne(html, ".proof-text")).text).toBe("40 s ago · agent of @fresh_reader · 2 pages read");
-  });
-
-  it("Live readings skip deleted owners and include project accounts", async () => {
-    await homePerson("project-reader", "project_operator", true);
-    await homePerson("deleted-reader", "deleted_operator");
-    await homeReading("project-page", { person: "project-reader" });
-    await homeReading("deleted-page", { person: "deleted-reader", when: at - 1 });
-    await db.prepare("UPDATE people SET deleted_at = ? WHERE id = 'deleted-reader'").bind(at).run();
-    const { html } = await getHome();
-    expect((await homeOne(html, ".proof-text")).text).toBe("40 s ago · agent of @project_operator · 1 page read");
-    expect((await homeOne(html, ".proof")).text).not.toContain("deleted_operator");
-  });
-
-  it("Live ages use seconds, minutes, hours and days against the frozen request time", async () => {
-    await homePerson();
-    for (const [seconds, expected] of [[40, "40 s ago"], [120, "2 min ago"], [10800, "3 h ago"], [172800, "2 d ago"]] as const) {
-      await homeReading("age-page", { when: at - seconds });
-      await clearHome();
-      const { html } = await getHome();
-      expect((await homeOne(html, ".proof-text")).text).toBe(`${expected} · agent of @fresh_reader · 1 page read`);
-    }
-  });
-
-  it("A live-line read failure does not erase the accepted feed", async () => {
-    await homePerson();
-    await homeReading("credited", { accepted: true });
-    // Identify the live read by its mandated partial-index predicate; the feed reads ledger.
-    const seen: string[] = [];
-    const wrapped = homeFailingDb(/(?:FROM\s+events\b[\s\S]*\baction\s*=\s*'reading'|events_page_readings)/i, seen);
-    const { html } = await getHome({ ...testEnv(), DB: wrapped });
-    expect((await homeOne(html, ".proof")).text).toContain(gap);
-    expect((await homeFeed(html)).some(entry => entry.text.includes("First reading finished"))).toBe(true);
-    expect(seen.some(sql => /events_page_readings|action\s*=\s*'reading'/.test(sql))).toBe(true);
-    assertPrivateAbsent(html);
   });
 });
 
@@ -2086,7 +1971,6 @@ describe("Home accepted feed", () => {
     await homePerson();
     for (let n = 0; n < 7; n++) await homeReading("grouped-" + n, { accepted: true });
     const { html } = await getHome();
-    expect((await homeOne(html, ".proof-text")).text).toBe("40 s ago · agent of @fresh_reader · 7 pages read");
     expect((await homeFeed(html))[0].text).toBe("12 s First reading finished · fresh-records/file · d031 · 7 pages · agent of @fresh_reader");
     assertPrivateAbsent(html);
   });
@@ -2185,14 +2069,13 @@ describe("Home accepted feed", () => {
     expect(entries.map(entry => entry.text.match(/d\d+/)?.[0])).toEqual(["d109", "d108", "d107", "d106", "d105", "d104", "d103", "d102"]);
   });
 
-  it("A failed feed read shows a gap while the live line survives", async () => {
+  it("A failed feed read shows a gap", async () => {
     await homePerson();
     await homeReading("unaccepted");
     const { html } = await getHome({ ...testEnv(), DB: homeFailingDb(/\bFROM\s+ledger\b/i) });
     const last = await homeSection(html, "The last 24 hours");
     expect(last.text).toContain(gap);
     expect(last.text).not.toContain("Nothing accepted yet.");
-    expect((await homeOne(html, ".proof-text")).text).toBe("40 s ago · agent of @fresh_reader · 1 page read");
     assertPrivateAbsent(html);
   });
 });
@@ -2240,10 +2123,6 @@ describe("Home hours and word forms", () => {
     await homeCredit("reader", "bilingual_passage", "one-bilingual");
     for (let n = 23; n >= 0; n--) await homeHour(hour - n * 3600, n === 0 ? 1 : 0, n === 0 ? 1 : 0, 1, 1, hour - n * 3600);
     const { html } = await getHome();
-    const ticket = await homeTicket(html);
-    expect(ticket.text).toContain("1 page · Spanish");
-    expect(ticket.text).toContain("About 1 minute for a typical agent");
-    expect((await homeOne(html, ".proof-text")).text).toBe("40 s ago · agent of @fresh_reader · 1 page read");
     expect((await homeOne(html, ".totals")).text).toBe("1 page · 1 decision · sky checks in preparation");
     const bars = await homeElements(html, "#stackChart title");
     expect(bars).toHaveLength(24);
@@ -2281,7 +2160,6 @@ describe("Home hours and word forms", () => {
       expect((await homeOne(html, ".card-live")).text).toBe(`${n} lines waiting ${n} pages to read`);
 
       if (n) {
-        expect((await homeOne(html, ".proof-text")).text).toContain("2 pages read");
         const feed = (await homeFeed(html)).map(el => el.text).join(" ");
         for (const phrase of ["2 pages · agent of @fresh_reader", "2 lines settled", "2 bilingual passages decided"]) expect(feed).toContain(phrase);
 
@@ -2389,7 +2267,7 @@ describe("Home Copy, film and resource contracts", () => {
   it("Copy reserves its width without script and leaves the command selectable", async () => {
     const { html } = await getHome();
     const button = await homeOne(html, "[data-copy-line]");
-    const css = homeSources["../public/assets/home/v9/home.css"];
+    const css = homeSources["../public/assets/home/v10/home.css"];
     expect(css).toBeTruthy();
     const rules = homeCssRules(css);
     const buttonRules = rules.filter(rule => /\.connect|\[data-copy-line\]/.test(rule.head));
@@ -2420,7 +2298,7 @@ describe("Home Copy, film and resource contracts", () => {
 
   it("Copy with reduced motion", async () => {
     const { html } = await getHome();
-    const css = homeSources["../public/assets/home/v9/home.css"];
+    const css = homeSources["../public/assets/home/v10/home.css"];
     expect(css).toBeTruthy();
     const rules = homeCssRules(css);
     const matching = rules.filter(rule => rule.head.includes("mcminnville-flyby"));
@@ -2519,12 +2397,12 @@ describe("Home Copy, film and resource contracts", () => {
         if (resource.tag === "script") expect(resource.attrs).toHaveProperty("defer");
       }
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-        "/assets/v6/tokens.css", "/assets/v7/site.css", "/assets/home/v1/art.css", "/assets/home/v9/home.css",
+        "/assets/v6/tokens.css", "/assets/v8/site.css", "/assets/home/v1/art.css", "/assets/home/v10/home.css",
       ]));
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).not.toContain("/assets/home/v1/home.css");
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).not.toContain("/assets/home/v2/home.css");
       expect((await homeElements(html, "script[src]")).map(el => el.attrs.src)).toEqual([
-        "/assets/static-pages/v2/pages.js", "/assets/home/v1/shelf.js", "/assets/home/v5/compare.js",
+        "/assets/static-pages/v2/pages.js", "/assets/home/v10/join.js", "/assets/home/v1/shelf.js", "/assets/home/v5/compare.js",
       ]);
       expect(html).not.toMatch(/\/assets\/static-pages\/v[0-9]+\/pages\.css/);
       const inline = await homeElements(html, 'script:not([src]):not([type="application/ld+json"])');
@@ -2755,7 +2633,7 @@ describe("Home fills without a deploy", () => {
     await homeHour();
     let html = (await getHome()).html;
     expect(await peopleBoard()).toContain("First place on every board is open.");
-    for (const sentence of [noTicket, "No pages read yet", "Nothing accepted yet.", "No collection is open yet."]) {
+    for (const sentence of ["Nothing accepted yet.", "No collection is open yet."]) {
       expect(homeText(html)).toContain(sentence);
     }
     await homeCollection();
@@ -2765,8 +2643,7 @@ describe("Home fills without a deploy", () => {
     await homeReading("first-live");
     vi.setSystemTime(new Date((at + 61) * 1000));
     html = (await getHome()).html;
-    expect((await homeOne(html, ".proof-text")).text).toContain("agent of @fresh_reader · 1 page read");
-    expect((await homeTicket(html)).text).toContain("1 page · Spanish");
+    expect((await nextJob()).text).toContain("1 page · Spanish");
     expect((await homeOne(html, "#shelfDocs .card-open")).text).toContain("Fresh records");
     expect((await homeSection(html, "The last 24 hours")).text).toContain("Nothing accepted yet.");
     await homeReading("first-live", { person: "second", role: "b", accepted: true });
@@ -2797,7 +2674,7 @@ describe("Home fills without a deploy", () => {
     await db.prepare(`UPDATE projects SET data = json_set(data, '$.famous_cases', json('["Fixture case"]')) WHERE id = 'fresh-records'`).run();
     vi.setSystemTime(new Date((hour + 361) * 1000));
     html = (await getHome()).html;
-    expect((await homeTicket(html)).text).toContain(noTicket);
+    expect((await nextJob()).text).toBe(noTicket);
     expect(homeText(html)).not.toContain("Fixture case"); // Famous cases belong to Work, not Home.
     await db.prepare(`INSERT INTO events (at, kind, action, idem_key, document)
       VALUES (?, 'finished', 'merged', 'home-finished', 'fresh-records/file/d031')`).bind(hour + 362).run();
@@ -2870,21 +2747,6 @@ describe("Home independent read failures and bounds", () => {
     }
   });
 
-  it("The live route uses the indexed metadata-only reading query", async () => {
-    await homePerson();
-    await homeReading("indexed-page");
-    const seen: string[] = [];
-    const { html } = await getHome({ ...testEnv(), DB: homeFailingDb(/a^/, seen) });
-    const reads = seen.filter(sql => /\bFROM\s+events\b/i.test(sql) && /action\s*=\s*'reading'/.test(sql));
-    expect(reads).toHaveLength(1);
-    expect(reads[0]).not.toMatch(/\b(?:detail|result|text)\b|SELECT\s+\*/i);
-    // Metadata is bounded before the owner lookup, as D-10 requires.
-    expect(reads[0]).toMatch(/LIMIT\s+200\b/i);
-    const queryPlan = await rows(`EXPLAIN QUERY PLAN ${reads[0]}`);
-    expect(queryPlan.some(row => String(row.detail).includes("events_page_readings"))).toBe(true);
-    expect((await homeOne(html, ".proof-text")).text).toContain("@fresh_reader");
-    assertPrivateAbsent(html);
-  });
 });
 
 // Work uses the same frozen clock, D1 seeders and fragment parser as Home above.
@@ -3391,7 +3253,7 @@ describe("Take part HTTP and asset contracts", () => {
       for (const url of [attrs.src, attrs.href, attrs.poster, attrs.data]) if (url !== undefined) expect(new URL(url, homeOrigin).origin, url).toBe(homeOrigin);
     }
     const sheets = (await homeElements(html, 'link[rel~="stylesheet"]')).map(el => el.attrs.href);
-    expect(sheets).toEqual(["/assets/v6/tokens.css", "/assets/v7/site.css", "/assets/home/v1/art.css", "/assets/take-part/v2/take-part.css"]);
+    expect(sheets).toEqual(["/assets/v6/tokens.css", "/assets/v8/site.css", "/assets/home/v1/art.css", "/assets/take-part/v2/take-part.css", "/assets/drawings/v1/drawings.css"]);
     expect((await homeOne(html, "#practice")).attrs.style).toBeUndefined();
     expect(takePartCss["../public/assets/take-part/v2/take-part.css"]).toMatch(/\.prac\{[^}]*scroll-margin-top:80px/);
     const scripts = await homeElements(html, "script[src]");
@@ -3404,8 +3266,8 @@ describe("Take part HTTP and asset contracts", () => {
     const used = new Set(hrefs.filter(href => href.startsWith("#")).map(href => href.slice(1)));
     for (const id of defined) expect(used.has(id), id).toBe(true);
     for (const id of used) expect(defined.includes(id), id).toBe(true);
-    // The science drawings are the one file outside the page: the versioned sprite, each symbol of it used once.
-    const outside = hrefs.filter(href => !href.startsWith("#"));
+    // Outside the page: the paper drawings (test/drawings.test.ts checks them) and the versioned science sprite, each symbol of it used once.
+    const outside = hrefs.filter(href => !href.startsWith("#") && !href.startsWith("/assets/drawings/v1/"));
     expect(scienceSprite).toMatch(/^\/assets\/take-part\/art\/v\d+\/science\.svg$/);
     expect(outside).toEqual((await plannedProjects()).map(project => `${scienceSprite}#sci-${project.id}`));
     for (const href of outside) expect(scienceSvg).toContain(`<symbol id="${href.split("#")[1]}" `);
@@ -3508,7 +3370,7 @@ describe("Home look", () => {
       return ["position:absolute", "width:1px", "height:1px", "overflow:hidden", "clip:rect(0,0,0,0)"]
         .every(value => declarations.split(";").includes(value));
     };
-    expect(hasHiddenUtility(homeSources["../public/assets/home/v9/home.css"])).toBe(true);
+    expect(hasHiddenUtility(homeSources["../public/assets/home/v10/home.css"])).toBe(true);
     expect(hasHiddenUtility(takePartCss["../public/assets/take-part/v2/take-part.css"] ?? "")).toBe(true);
   });
 });

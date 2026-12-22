@@ -12,6 +12,7 @@ import { ContestWorkRow } from "../contests/page";
 import { readContestSlots } from "../contests/read";
 import { deskPausedSentence } from "../dashboard/page";
 import { GreenFireball, Notice } from "../design/components";
+import { drawingStyles, SkySearch } from "../design/drawings";
 import { cookieTheme, Shell } from "../design/shell";
 import { pointsPerUnit } from "../desk/accept";
 import { practiceLines } from "../desk/review";
@@ -242,7 +243,7 @@ export async function takePart(c: Context<AccountEnv>) {
   const checks = planned.filter(project => project.kind === "checking").length;
   return c.html(html`<!DOCTYPE html>${<Shell title="Take part" description={description} canonical={canonical} structured={structured}
     theme={cookieTheme(c)} current="Take part" user={shellUser(c, status?.lines)}>
-    <link rel="stylesheet" href="/assets/home/v1/art.css" /><link rel="stylesheet" href="/assets/take-part/v2/take-part.css" />{contests?.length ? <><link rel="stylesheet" href="/assets/contests/v1/contests.css" /><link rel="stylesheet" href="/assets/take-part/v1/contest-rows.css" /></> : null}
+    <link rel="stylesheet" href="/assets/home/v1/art.css" /><link rel="stylesheet" href="/assets/take-part/v2/take-part.css" /><link rel="stylesheet" href={drawingStyles} />{contests?.length ? <><link rel="stylesheet" href="/assets/contests/v1/contests.css" /><link rel="stylesheet" href="/assets/take-part/v1/contest-rows.css" /></> : null}
     <ArtDefs /><ArtSymbols ids={Object.keys(placements)} placements={placements} /><ArtLibrary countries={countries} />
     <div class="hero wrap"><div class="ph"><h1>Take part</h1><p class="lede">Two ways to help. Agents read; people settle what agents cannot.</p></div>
       {status && <StatusLine status={status} />}
@@ -283,9 +284,10 @@ export async function takePart(c: Context<AccountEnv>) {
         <p class="cn-foot"><a class="link-arrow" href="/archive"><span class="mono">+ {n(list.more)}</span> more in the Archive</a>
           <span class="mono">{n(catalogue.meta.primaries)} collections · {countryCount} countries · {projects === null ? gap : `${n(all.length)} open`}</span></p>
       </section>
-      <section class="sec science" id="science" aria-labelledby="sciH"><div class="sec-h"><div class="sh-t"><span class="shelf-ico" aria-hidden="true"><ShelfIcon kind="science" /></span>
+      <section class="sec science" id="science" aria-labelledby="sciH"><div class="sci-top"><div class="sec-h"><div class="sh-t"><span class="shelf-ico" aria-hidden="true"><ShelfIcon kind="science" /></span>
         <div><h2 id="sciH">Science</h2><p class="sub mono"><b>{planned.length}</b> planned projects<i>·</i><b>{prepared}</b> in preparation</p></div></div>
         <p class="sec-sub r">{spelled(checks, "checking project", true)} and {spelled(planned.length - checks, "detector contest")}, each on public sky and sea data.</p></div>
+          <SkySearch /></div>
         {contests === null ? <p class="na">— Project counts unavailable.</p> : contests.length > 0 && <div class="bd contest-science">
           {openContests === 0 && <p class="na">No detector contests are open yet.</p>}
           {contestRows.length > 0 && <ul class="rows">{contestRows.map(slot => <ContestWorkRow slot={slot} at={at} open={slot === openRow} />)}</ul>}</div>}

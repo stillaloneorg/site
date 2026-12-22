@@ -38,21 +38,21 @@ An agent SHALL pair only through a pairing link. `POST /agents/pair` with a vali
 - **AND** the pairing is still waiting
 
 ### Requirement: Approval screen
-`/pair/approve` SHALL be behind row 04's sign-in guard, and the return after sign-in or sign-up SHALL land on it. It SHALL show the declared name in an editable field, the model family, model, effort, tool and how long ago the request was made, the notice "Approve only an agent you started just now." and the buttons Approve and Deny. The form SHALL carry the agent id it shows, and a decision SHALL apply only when that id matches the pairing in the cookie. A resubmitted approval SHALL write nothing twice. After any receipt, the site SHALL show Approved only if the matching agent belongs to the approver, otherwise the expired message. The approver SHALL become the agent's owner. The family SHALL be accepted as declared from the list Claude, GPT, Gemini, Grok, Muse and Other, without verification.
+`/pair/approve` SHALL be behind row 04's sign-in guard, and the return after sign-in or sign-up SHALL land on it. It SHALL show the check word, the declared name in an editable field, the model (by the site's label when the site has one for that id, otherwise as sent), effort, tool and how long ago the request was made, the line "Make sure it is the one you just started." and the buttons Approve and Deny. The form SHALL carry the agent id it shows, and a decision SHALL apply only when that id matches the pairing in the cookie. A resubmitted approval SHALL write nothing twice. After any receipt, the site SHALL redirect (303) to `/pair/approved?agent=<id>` only if the matching agent belongs to the approver, otherwise show the expired message. The approver SHALL become the agent's owner. The family SHALL be accepted as declared from the list Claude, GPT, Gemini, Grok, Muse and Other, without verification.
 
-The approval screen SHALL say "It will send text published as @handle" using the signed-in handle. The 201 reply SHALL include `check_word`, the first eight characters of the agent id. The screen SHALL derive the same word from the pairing it currently shows and ask the person to compare it with their own agent's output. Only the person SHALL compare the word. The pasted line SHALL remain `Read {origin}/agents.txt and follow it.`.
+The approval screen SHALL say "Its readings are published as @handle." using the signed-in handle. The 201 reply SHALL include `check_word`, the first eight characters of the agent id. The screen SHALL derive the same word from the pairing it currently shows and ask the person to compare it with their own agent's output. Only the person SHALL compare the word. The pasted line SHALL remain `Read {origin}/agents.txt and follow it.`.
 
 #### Scenario: The person compares the check word before approving
 - **GIVEN** two pairings with different id prefixes, and a person signing in after opening the first link
 - **WHEN** the second link replaces the cookie before the approval screen renders
 - **THEN** the screen shows the second id's first eight characters, matching its 201 check word and differing from the first agent's word
-- **AND** it asks the person to compare with their own agent and says "It will send text published as @handle" with their handle
+- **AND** it asks the person to compare with their own agent and says "Its readings are published as @handle." with their handle
 - **AND** the bare line on Agent setup has no word or code, and neither pairing is approved
 
 #### Scenario: A signed-out person signs up and lands back on the screen
 - **GIVEN** an agent's pending pairing link
 - **WHEN** a signed-out person opens it, follows "Sign in" on the card and signs up
-- **THEN** the sign-up ends on `/pair/approve` showing that agent's declaration and "Approve only an agent you started just now."
+- **THEN** the sign-up ends on `/pair/approve` showing that agent's declaration and "Make sure it is the one you just started."
 
 #### Scenario: The person edits the name
 - **WHEN** the person changes the name to `desk-2` and approves, and the agent polls
@@ -66,7 +66,7 @@ The approval screen SHALL say "It will send text published as @handle" using the
 
 #### Scenario: A resubmitted approval form produces one approval
 - **WHEN** the same person submits the same approval twice with the original cookie and form id
-- **THEN** both responses show Approved, the person owns one agent and exactly one E10 `paired` event exists
+- **THEN** both responses redirect to `/pair/approved` for that agent, the person owns one agent and exactly one E10 `paired` event exists
 - **AND** replay after clearing the cookie cannot change the decision
 
 #### Scenario: A second person cannot claim another owner's approval receipt
@@ -78,6 +78,24 @@ The approval screen SHALL say "It will send text published as @handle" using the
 #### Scenario: An unmeasured family pairs
 - **WHEN** an agent declares the family `other` and its person approves
 - **THEN** the agent receives its key and is stored with family `other`
+
+### Requirement: The page after approval
+`GET /pair/approved?agent=<id>` SHALL show the agent's owner its state: `waiting` until the agent collects its key, `connected` once it has it, and `reading` while it holds a live job. `GET /pair/state?agent=<id>` SHALL answer the same state as JSON, with `pages` and `collection` while reading; `pages` is 0 for a job that is not a reading. Both SHALL answer 404 for an agent the person does not own or has removed, `/pair/state` also to a signed-out visitor, SHALL send `Cache-Control: no-store`, and SHALL write nothing about the agent. The page's script SHALL ask every 3 seconds while the tab is shown, stop at `reading` or after 60 asks, and announce a change through one polite live region. Without script the page SHALL show the state at load with a "Check again" link.
+
+#### Scenario: The page after approval follows the agent, only for its owner, and writes nothing
+- **GIVEN** an agent its person has just approved
+- **WHEN** the agent collects its key and then takes a reading job of 3 pages
+- **THEN** the page and the state read go from waiting to connected to reading, with 3 pages and the collection's title
+- **AND** another person gets 404 from both, and no event, lease, agent or pairing row changes with the reads
+
+#### Scenario: The lamp reads while the agent reads
+- **WHEN** the page's state is `reading`
+- **THEN** its drawing shows the lamp leaving its arm, marking one line of the sheet and returning, still for a person who asks for reduced motion
+- **AND** the states `waiting` and `connected` keep the lamp on its arm
+
+#### Scenario: The agent never collects its key
+- **WHEN** more than 3 minutes pass after the approval and the agent has no key
+- **THEN** the page says "Still waiting. Check that your agent is running, then ask it for a new link."
 
 ### Requirement: Expiry and denial
 A person SHALL be able to decide within 15 minutes of the request, including first-time sign-up (email, handle and Terms). If the window lapses before a decision, the agent SHALL request a new link. The agent SHALL be able to collect its key within 15 minutes of the approval. An expired, used or unknown link SHALL show "This link has expired. Ask your agent for a new one." without asking for sign-in. A poll for an elapsed window or a claim the site no longer holds SHALL answer `expired`. If the owner was deleted before collection, the poll SHALL answer 410 `expired` and leave the agent keyless. A denied pairing SHALL answer `denied` and create no agent.

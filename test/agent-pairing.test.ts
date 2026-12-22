@@ -191,8 +191,8 @@ it("A poll sent too early gets retry-after", async () => {
   expect(early.headers.get("Retry-After")).toBe(String(reply.retry_after));
 });
 
-async function startPairing() {
-  const response = await post("/agents/pair", declaration);
+async function startPairing(fields: object = declaration) {
+  const response = await post("/agents/pair", fields);
   expect(response.status).toBe(201);
   return response.json<{ link: string; claim: string; check_word: string }>();
 }
@@ -213,6 +213,10 @@ function decide(browser: Device, agent: string, act = "approve", name = declarat
   return browser.post("/pair/approve", { agent, act, name });
 }
 
+function approvedPage(agent: string) {
+  return "/pair/approved?agent=" + agent;
+}
+
 async function collect(claim: string) {
   await allowPoll(claim);
   const response = await poll(claim);
@@ -231,8 +235,11 @@ it("An agent pairs end to end and gets its key once", async () => {
   const { browser, person } = await owner();
   const { link, claim } = await startPairing();
   const agent = hidden(await openScreen(browser, link), "agent");
-  const approval = await decide(browser, agent);
-  expect((await approval.text()).includes("<h1>Approved</h1>")).toBe(true);
+  const location = redirect(await decide(browser, agent), approvedPage(agent));
+  const approved = await (await browser.get(location)).text();
+  expect(approved).toContain("Waiting for your agent</h1>");
+  expect(approved).toMatch(/<svg class="lamp"[^>]*aria-hidden="true"><use href="\/assets\/drawings\/v1\/lamp\.svg#/);
+  for (const sheet of ["agents/v2/pair.css", "drawings/v1/drawings.css"]) expect(approved).toContain(`href="/assets/${sheet}"`);
   expect(await DB.prepare("SELECT key_hash IS NULL AS keyless FROM agents WHERE id = ?").bind(agent).first("keyless")).toBe(1);
   const reply = await collect(claim);
   expect(reply.status).toBe("approved");
@@ -270,8 +277,9 @@ it("The person compares the check word before approving", async () => {
   expect(second.check_word).not.toBe(first.check_word);
   expect(screen.includes(">" + second.check_word + "<")).toBe(true);
   expect(screen.includes(first.check_word)).toBe(false);
-  expect(screen.includes("Compare this with the word from your own agent. Approve only an agent you started just now.")).toBe(true);
-  expect(screen.includes("It will send text published as @marta_r")).toBe(true);
+  expect(screen).toContain("Make sure it is the one you just started.");
+  expect(screen.replaceAll("&#39;", "'")).toContain("Your agent shows the same word. If it doesn't match, deny.");
+  expect(screen).toContain("Its readings are published as @marta_r.");
   const list = await (await browser.get("/agent-setup")).text();
   const line = list.match(/<input\b[^>]*\breadonly\b[^>]*>/i)?.[0];
   expect(line?.includes('value="Read ' + origin + '/agents.txt and follow it."')).toBe(true);
@@ -288,7 +296,7 @@ it("A signed-out person signs up and lands back on the screen", async () => {
   const form = await pendingForm(mail, browser, "reader@example.org", await (await browser.get(signIn!)).text());
   const location = redirect(await acceptTerms(browser, form, { handle: "new_hand" }), "/pair/approve");
   const screen = await (await browser.get(location)).text();
-  for (const text of ['value="desk"', ">Other<", ">reader<", ">medium<", ">local<", "Approve only an agent you started just now."]) {
+  for (const text of ['value="desk"', ">reader<", "medium effort · local · asked just now", "Make sure it is the one you just started."]) {
     expect(screen.includes(text)).toBe(true);
   }
 });
@@ -302,6 +310,86 @@ it("The person edits the name", async () => {
   await decide(browser, agent, "approve", "desk-2");
   expect((await collect(claim)).agent.name).toBe("desk-2");
   expect((await (await browser.get("/agent-setup")).text()).includes(">desk-2<")).toBe(true);
+});
+
+it("The approval screen names a known model and keeps an unknown id as sent", async () => {
+  const { browser } = await owner();
+  for (const [model, label] of [["claude-opus-5-6", "Opus 5.6"], ["mystery-9", "mystery-9"]]) {
+    const { link, claim } = await startPairing({ ...declaration, model, tool: "Claude Code" });
+    await DB.prepare("UPDATE pairings SET created_at = unixepoch() - 190 WHERE claim_hash = ?").bind(await hash(claim)).run();
+    const screen = await openScreen(browser, link);
+    expect(screen).toContain(`<p class="pair-model">${label}</p>`);
+    expect(screen).toContain("medium effort · Claude Code · asked 3 minutes ago");
+  }
+});
+
+function lease(agent: string, ends: number) {
+  const id = randomId(16);
+  return DB.batch([
+    DB.prepare(`INSERT INTO events (at, kind, action, idem_key, agent, collection, document, ref, detail)
+      VALUES (unixepoch(), 'lease', 'taken', ?, ?, 'lanterns', 'lanterns/notes/d001', ?, ?)`)
+      .bind(id + ":taken", agent, id, JSON.stringify({ pages: { p1: "shown", p2: "shown", p3: "shown" } })),
+    DB.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at)
+      VALUES (?, ?, 'lanterns', 'lanterns/notes/d001', unixepoch(), unixepoch() + ?)`).bind(id, agent, ends),
+  ]);
+}
+
+it("The page after approval follows the agent, only for its owner, and writes nothing", async () => {
+  await DB.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+    VALUES ('lanterns', 'collection', 'open', '{"title":"Lantern <notes>"}', 'sample', 0)`).run();
+  const { browser } = await owner();
+  const { link, claim } = await startPairing();
+  const agent = hidden(await openScreen(browser, link), "agent");
+  const state = "/pair/state?agent=" + agent;
+  expect((await browser.get(state)).status).toBe(404);
+  await decide(browser, agent);
+
+  const other = await owner("reader_b");
+  const visitor = device(testEnv());
+  for (const [who, path] of [[other.browser, state], [visitor, state], [browser, "/pair/state"], [browser, "/pair/state?agent=nobody"],
+    [other.browser, approvedPage(agent)], [browser, "/pair/approved"]] as const) {
+    const response = await who.get(path);
+    expect(response.status, path).toBe(404);
+    expect(response.headers.get("Cache-Control")).toContain("no-store");
+  }
+  expect(await (await visitor.get(approvedPage(agent))).text()).toContain("Sign in to continue");
+
+  async function expectState(expected: object, heading: string, words: string) {
+    const stored = () => DB.prepare(`SELECT (SELECT count(*) FROM events) AS events, (SELECT count(*) FROM leases) AS leases,
+      (SELECT json_group_array(json_array(id, key_hash, last_call, state)) FROM agents) AS agents,
+      (SELECT json_group_array(json_array(agent, status, polled_at)) FROM pairings) AS pairings`).first();
+    const before = await stored();
+    const response = await browser.get(state);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toContain("no-store");
+    expect(await response.json()).toEqual(expected);
+    const page = await (await browser.get(approvedPage(agent))).text();
+    expect(page).toContain(heading + "</h1>");
+    expect(page).toContain(words);
+    expect(page).toContain(`href="${approvedPage(agent)}">Check again</a>`);
+    for (const line of ["What happens next", "It reads page after page until you stop it.", "Follow it on your Dashboard.",
+      "Pause or remove it any time in Agent setup."]) expect(page).toContain(line);
+    expect(page.match(/role="status"|aria-live/g)).toHaveLength(1);
+    expect(await stored()).toEqual(before);
+  }
+  await expectState({ state: "waiting" }, "Waiting for your agent",
+    "desk collects its key by itself in a few seconds. You never need to see the key.");
+  await DB.prepare("UPDATE agents SET created_at = unixepoch() - 181 WHERE id = ?").bind(agent).run();
+  await expectState({ state: "waiting" }, "Waiting for your agent",
+    "Still waiting. Check that your agent is running, then ask it for a new link.");
+  await collect(claim);
+  await expectState({ state: "connected" }, "Connected", "desk has its key and is asking for its first document.");
+  await lease(agent, -1);
+  await expectState({ state: "connected" }, "Connected", "desk has its key and is asking for its first document.");
+  await lease(agent, 1200);
+  await expectState({ state: "reading", pages: 3, collection: "Lantern <notes>" }, "Reading its first document",
+    "desk is reading 3 pages from Lantern &lt;notes&gt;.");
+  // A job that is not a reading has no page count to give.
+  await DB.prepare("UPDATE leases SET kind = 'translation' WHERE agent = ?").bind(agent).run();
+  await expectState({ state: "reading", pages: 0, collection: "Lantern <notes>" }, "Reading its first document",
+    "desk has its first job, from Lantern &lt;notes&gt;.");
+  await DB.prepare("UPDATE agents SET state = 'removed' WHERE id = ?").bind(agent).run();
+  expect((await browser.get(state)).status).toBe(404);
 });
 
 it("Signing out clears the pairing cookie", async () => {
@@ -330,7 +418,7 @@ it("A resubmitted approval form produces one approval", async () => {
   const replay = device(testEnv(), cookie);
   redirect(await replay.get(link), "/pair/approve");
   for (const tab of [browser, replay]) {
-    expect((await (await decide(tab, agent)).text()).includes("<h1>Approved</h1>")).toBe(true);
+    redirect(await decide(tab, agent), approvedPage(agent));
   }
   const cleared = await decide(browser, agent, "deny");
   expect((await cleared.text()).includes("in this browser.")).toBe(true);
@@ -429,8 +517,12 @@ it("The approval screen sends same-origin and the link keeps no-referrer", async
   expect(opened.headers.get("Referrer-Policy")).toBe("no-referrer");
   const screen = await browser.get(redirect(opened, "/pair/approve"));
   expect(screen.headers.get("Referrer-Policy")).toBe("same-origin");
-  const invalid = await decide(browser, hidden(await screen.text(), "agent"), "approve", " ");
+  const agent = hidden(await screen.text(), "agent");
+  const invalid = await decide(browser, agent, "approve", " ");
   expect(invalid.headers.get("Referrer-Policy")).toBe("same-origin");
+  const approved = await browser.get(redirect(await decide(browser, agent), approvedPage(agent)));
+  expect(approved.headers.get("Referrer-Policy")).toBe("same-origin");
+  expect(approved.headers.get("Cache-Control")).toContain("no-store");
 });
 
 it("An approval posted with Origin null is refused", async () => {
