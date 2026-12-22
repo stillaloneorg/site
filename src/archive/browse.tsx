@@ -624,9 +624,9 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
   const results = result && await Results({ c, url, finished, projects, result });
   const showCollections = !active.length || !!country || !!collection || !!words;
   const open = projects.filter(p => p.state === "open").length;
-  const description = `${count(catalogue.meta.primaries, "collection")} of government UFO and UAP files from ${countryCount} countries and international bodies: who holds them, what is being read and the published text.`;
+  const description = `${count(catalogue.meta.primaries, "collection")} of government UFO and UAP files from ${countryCount} countries and international bodies: who holds them, what is being read and the text published so far.`;
   const datasets = projects.filter(p => progress.get(p.id)?.documents_finished)
-    .map(p => ({ "@type": "Dataset", "@id": url.origin + path(p.id) + "#dataset", name: p.title, url: url.origin + path(p.id) }));
+    .map(p => ({ "@id": url.origin + path(p.id) + "#dataset" }));
   const structured = { "@context": "https://schema.org", "@type": ["CollectionPage", "DataCatalog"], name: "Archive",
     url: url.origin + "/archive", description, inLanguage: "en", publisher: projectRef(url.origin),
     ...(datasets.length ? { dataset: datasets } : {}) };

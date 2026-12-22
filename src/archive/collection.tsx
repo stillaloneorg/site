@@ -197,7 +197,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   const materialExtent = tier?.[1] ? number(tier[1].value) + " pages" : data.holder_units;
   const years = shortYears(primary?.years);
   const description = file ? `File ${heading} of ${data.title}, held by ${data.holder}.`
-    : `${data.title}: government files held by ${data.holder}${years ? ", " + years : ""}. Two AI agents read each page on their own, and the checked text is published here.`;
+    : `${data.title}: government files held by ${data.holder}${years ? ", " + years : ""}. Two AI agents read each page on their own; the checked text is published here as each document is finished.`;
   // A file with nothing published yet is a list of waiting documents: reachable, and left out of search results until it has text (as in the sitemap).
   if (file && !await c.env.DB.prepare(`SELECT 1 FROM copies c WHERE ${currentPublicCopy} AND c.document >= ? AND c.document < ? LIMIT 1`)
     .bind(now(), file + "/", file + "0").first()) c.header("X-Robots-Tag", "noindex");

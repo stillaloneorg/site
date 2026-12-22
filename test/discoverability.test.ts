@@ -1118,9 +1118,9 @@ describe("Archive page structured data", () => {
         expect(block).toEqual({ "@context": "https://schema.org", "@type": ["CollectionPage", "DataCatalog"], name: "Archive",
           url: requestOrigin + "/archive", description, inLanguage: "en",
           publisher: projectRef(requestOrigin),
-          dataset: ["br-records", project].map(id => ({ "@type": "Dataset", "@id": requestOrigin + "/archive/" + id + "#dataset", name: "Public records", url: requestOrigin + "/archive/" + id })),
+          dataset: ["br-records", project].map(id => ({ "@id": requestOrigin + "/archive/" + id + "#dataset" })),
         });
-        expect(description).toBe("863 collections of government UFO and UAP files from 63 countries and international bodies: who holds them, what is being read and the published text.");
+        expect(description).toBe("863 collections of government UFO and UAP files from 63 countries and international bodies: who holds them, what is being read and the text published so far.");
         expect((await elements(html, 'link[rel="canonical"]'))[0].attrs.href).toBe(requestOrigin + "/archive");
       }
     }
@@ -1659,8 +1659,12 @@ describe("Nightly public exports", () => {
     expect(pages).toContain(publicOrigin + "/archive/us-records");
     expect(pages).not.toContain(publicOrigin + "/sightings</loc>");
     expect(pages).not.toContain("/sightings/year/1952"); // same membership as its decade
-    for (const p of ["/", "/archive", "/take-part", "/progress", "/benchmark", "/docs", "/about", "/roadmap", "/terms", "/support", "/removal-requests"])
+    for (const p of ["/", "/progress", "/take-part", "/docs", "/about", "/roadmap", "/terms", "/support", "/removal-requests"])
       expect(pages).toContain(`<url><loc>${publicOrigin}${p}</loc></url>`);
+    // A collection's date is its record's change or its newest document; Archive takes the newest, Benchmark its data's date.
+    for (const [p, date] of [["/archive", "2027-01-15"], ["/archive/us-records", "2027-01-15"], ["/benchmark", data.written]])
+      expect(pages).toContain(`<url><loc>${publicOrigin}${p}</loc><lastmod>${date}</lastmod></url>`);
+    expect(await text("sitemap.xml")).toContain("/sitemap-documents-2.xml</loc><lastmod>2027-01-15</lastmod></sitemap>");
     expect(await bucket().head("site/sitemap-documents-8.xml")).toBeNull();
     expect(await text("sitemap.xml")).not.toContain("documents-8.xml");
     expect(sitemapShardSize).toBe(50_000);
@@ -1813,7 +1817,7 @@ Still Alone, us-records/reports/d001, commit commit-1, https://stillalone.org/ar
       expect(pages).toContain(publicOrigin + path + "</loc>");
     for (const path of [...removed, "/analytics", "/practice"]) expect(pages).not.toContain(publicOrigin + path + "</loc>");
     let previous = pages;
-    for (const path of added) previous = previous.replace(`<url><loc>${publicOrigin}${path}</loc></url>`, "");
+    for (const path of added) previous = previous.replace(new RegExp(`<url><loc>${publicOrigin}${path}</loc>(?:<lastmod>[^<]*</lastmod>)?</url>`), "");
     await bucket().put("site/sitemap-pages.xml", previous.replace("</urlset>",
       removed.map(path => `<url><loc>${publicOrigin}${path}</loc></url>`).join("") + "</urlset>"));
     const diff = await indexNowDifference(db, bucket(), S, "production");
@@ -1837,12 +1841,14 @@ Still Alone, us-records/reports/d001, commit commit-1, https://stillalone.org/ar
     await db.prepare("UPDATE copies SET state = ? WHERE document = ?").bind("failed", document(4)).run();
     // Keep browse lastmod out of this focused comparison; membership is tested by the job elsewhere.
     const before = await indexNowDifference(db, bucket(), S, "production");
-    expect(before!.sort()).toEqual([address(1), address(2), address(4)].sort());
+    // A newly published document also changes its collection page and Archive.
+    const changed = [address(1), address(2), address(4), publicOrigin + "/archive", publicOrigin + "/archive/us-records"];
+    expect(before!.sort()).toEqual([...changed].sort());
     const send = fakeFetch();
     await run(bucket(), { fetch: send, shardSize: 1 }, true, S + 86400);
     const bodies = send.mock.calls.map(([, init]) => JSON.parse(init.body as string) as { urlList: string[] });
     const urls = bodies.flatMap(body => body.urlList);
-    expect(urls.sort()).toEqual([address(1), address(2), address(4),
+    expect(urls.sort()).toEqual([...changed,
       publicOrigin + "/sightings/place/us",
       publicOrigin + "/sightings/decade/1950s", publicOrigin + "/sightings/conclusion/unidentified"].sort());
     expect(urls.length).toBe(new Set(urls).size);

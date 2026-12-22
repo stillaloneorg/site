@@ -294,7 +294,7 @@ export function benchmarkHead(origin: string) {
   const structured = {
     "@context": "https://schema.org", "@type": "Dataset", name: data.bench,
     description, url: canonical, inLanguage: "en", creator: projectRef(origin),
-    license: "https://creativecommons.org/licenses/by/4.0/", isAccessibleForFree: true, dateModified: data.written,
+    isAccessibleForFree: true, dateModified: data.written,
     measurementTechnique: data.bench + ": " + data.basis,
     variableMeasured: ["combined", ...Object.keys(kindNames), ...Object.keys(errorNames)],
     distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: origin + "/benchmark/scoreboard.csv" }],

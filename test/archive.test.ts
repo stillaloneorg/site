@@ -1291,7 +1291,7 @@ describe("Archive Browse and results", () => {
     expect(JSON.parse(encoded)).toMatchObject({ "@type": ["CollectionPage", "DataCatalog"], name: "Archive" });
     expect(JSON.parse(encoded)).not.toHaveProperty("dataset");
     expect(encoded).not.toMatch(/[<>&]/);
-    expect(html).toContain('content="863 collections of government UFO and UAP files from 63 countries and international bodies: who holds them, what is being read and the published text."');
+    expect(html).toContain('content="863 collections of government UFO and UAP files from 63 countries and international bodies: who holds them, what is being read and the text published so far."');
   });
   it("S01 word syntax is inert and bounded", () => {
     expect(searchWords('operacao OR *')).toBe('"operacao" AND "OR"');

@@ -1,4 +1,5 @@
 import { path } from "../archive/collection";
+import benchmark from "../benchmark/data.json";
 import { currentPublicCopy } from "./fields";
 import { siteOrigin } from "./site";
 
@@ -15,8 +16,14 @@ export const urlset = (rows: Address[]) => declaration + "<urlset" + namespace +
 export async function pageAddresses(db: D1Database, S: number, environment: string): Promise<Address[]> {
   const origin = siteOrigin(environment);
   const pages = new Map<string, string>(["/", "/archive", "/take-part", "/progress", "/benchmark", "/docs", "/about", "/roadmap", "/terms", "/support", "/removal-requests"].map(p => [p, ""]));
-  const collections = await db.prepare("SELECT id FROM projects WHERE kind = 'collection' AND state IN ('open', 'paused') ORDER BY id").all<{ id: string }>();
-  for (const row of collections.results) pages.set(path(row.id), "");
+  pages.set("/benchmark", benchmark.written);
+  // A collection changes when its record does or a document in it is published, not when an agent reads a page.
+  const collections = await db.prepare(`SELECT p.id, max(p.changed_at, coalesce((SELECT max(c.finished_at) FROM copies c
+    WHERE c.collection = p.id AND ${currentPublicCopy}), 0)) AS changed FROM projects p
+    WHERE p.kind = 'collection' AND p.state IN ('open', 'paused') ORDER BY p.id`).bind(S).all<{ id: string; changed: number }>();
+  for (const row of collections.results) pages.set(path(row.id), day(Math.min(row.changed, S)));
+  const latest = Math.max(0, ...collections.results.map(row => Math.min(row.changed, S)));
+  if (latest) pages.set("/archive", day(latest));
   const files = await db.prepare(`SELECT f.id FROM files f WHERE EXISTS (SELECT 1 FROM copies c
     WHERE ${currentPublicCopy} AND c.document >= f.id || '/' AND c.document < f.id || '0') ORDER BY f.id`)
     .bind(S).all<{ id: string }>();
@@ -43,10 +50,10 @@ export async function writeSitemap(db: D1Database, bucket: R2Bucket, S: number, 
   notes: string[], shardSize = sitemapShardSize) {
   if (environment !== "production") return { written: 0, indexWritten: false };
   if (!Number.isInteger(shardSize) || shardSize < 1 || shardSize > sitemapShardSize) throw new Error("invalid sitemap shard size");
-  const keys: string[] = [];
+  const keys: string[] = [], changed = new Map<string, string>();
   let written = 0, count = 0;
   async function shard(key: string, rows: Address[]) {
-    try { await bucket.put(key, urlset(rows)); written++; keys.push(key); }
+    try { await bucket.put(key, urlset(rows)); written++; keys.push(key); changed.set(key, rows.reduce((last, row) => row.lastmod > last ? row.lastmod : last, "")); }
     catch {
       notes.push(`${key.slice(5)} failed`);
       try { if (await bucket.head(key)) keys.push(key); }
@@ -61,7 +68,7 @@ export async function writeSitemap(db: D1Database, bucket: R2Bucket, S: number, 
   }
   if (rows.length) await shard(`site/sitemap-documents-${++count}.xml`, rows);
   await bucket.put("site/sitemap.xml", declaration + "<sitemapindex" + namespace + ">"
-    + keys.map(key => `<sitemap><loc>${xml(siteOrigin(environment) + "/" + key.slice(5))}</loc></sitemap>`).join("") + "</sitemapindex>");
+    + keys.map(key => `<sitemap><loc>${xml(siteOrigin(environment) + "/" + key.slice(5))}</loc>${changed.get(key) ? `<lastmod>${changed.get(key)}</lastmod>` : ""}</sitemap>`).join("") + "</sitemapindex>");
   written++;
   try {
     let cursor: string | undefined;

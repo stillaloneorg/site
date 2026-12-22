@@ -131,7 +131,7 @@ One job on its own daily cron SHALL rebuild, in this order, the browse page summ
 - **THEN** `llms.txt` and the Collection page do not offer it
 
 ### Requirement: The sitemap lists only indexed pages, in production
-In production `/sitemap.xml` SHALL be an index of shards of at most 50,000 addresses. It SHALL list indexed static pages, archive pages with a published document, `/sightings`, indexable browse and case pages, and published, not-held documents. Documents SHALL carry `lastmod` from their current revision; static pages SHALL carry none. Staging SHALL NOT serve a sitemap.
+In production `/sitemap.xml` SHALL be an index of shards of at most 50,000 addresses. It SHALL list indexed static pages, archive pages with a published document, `/sightings`, indexable browse and case pages, and published, not-held documents. Documents SHALL carry `lastmod` from their current revision, collection pages from the latest change of their record or their newest published document, Archive from the newest of those, and Benchmark from its data's date; other static pages SHALL carry none. The index SHALL give each shard it wrote the newest `lastmod` inside it. Staging SHALL NOT serve a sitemap.
 
 #### Scenario: A noindex browse page
 - **WHEN** the sitemap is built
