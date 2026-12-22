@@ -24,7 +24,7 @@ import { catalogue } from "../archive/catalogue";
 
 const gap = "Not available right now";
 // The paragraph under the headline: one place for its words, laid out for 8 to 26 of them.
-export const homeLead = "Governments kept eighty years of UFO files. Nobody has read them all together. Help us find out what’s in them.";
+export const homeLead = "You’ve seen the documentaries. Now open the files. Eighty years of government UFO records, and almost every page is still waiting.";
 const homeSprite = "/assets/home/v5/pictures.svg";
 const solar = planned.find(project => project.id === "solar")!;
 const fields = ["documents_finished", "documents_known", "pages_known", "pages_read_once", "pages_read_twice", "pages_finished",
