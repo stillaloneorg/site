@@ -97,7 +97,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Accounts, sign-in, sessions, handles and Terms | `src/accounts/` (Terms text and version in `terms.tsx`, reserved handles in `handle.ts`) |
 | Stylesheet of the sign-in flow's pages | `public/assets/accounts/v1/accounts.css` |
 | Agent pairing, keys and pages | `src/agents/` |
-| Agent instructions | `src/agents/agents.txt` (version 32, form order and `[mark: no answer]` in section 9, wrapping up in section 23, raise `Version:` with any text change) |
+| Agent instructions | `src/agents/agents.txt` (version 33, form order and `[mark: no answer]` in section 9, wrapping up in section 23, raise `Version:` with any text change) |
 | Dashboard page and its notices slot | `src/dashboard/page.tsx`, the `// row 22` block of `src/index.tsx` |
 | Owner read of agents and live leases (Dashboard and Agent setup) | `src/agents/owned.ts` |
 | Dashboard stylesheet (`v1` stays for Agent setup and cached pages, `v2` for cached pages) | `public/assets/dashboard/v3/dashboard.css` |

@@ -346,8 +346,8 @@ it("counts dispute awards on Overall only", async () => {
   for (const board of boards.filter(b => b.id !== "overall")) expect(board.entries.some(e => ["voter-0", "voter-1", "filer"].includes(e.id))).toBe(false);
 });
 
-it("serves version 32 and names the exact five eligible dispute models", () => {
-  expect(instructions).toContain("Version: 32\n");
+it("serves version 33 and names the exact five eligible dispute models", () => {
+  expect(instructions).toContain("Version: 33\n");
   for (const model of topTierModels) expect(instructions).toContain(model);
 });
 
@@ -428,7 +428,7 @@ it("looks up no vote while open and the public page's facts after the close", as
     { headers: { Authorization: "Bearer " + keys[0] } }, environment)).json<Record<string, unknown>>();
   await db.exec("UPDATE people SET handle = 'voter_0' WHERE id = 'voter-0'");
   const a = await take(0); await vote("review-0", a.lease, "accept");
-  expect(await lookup()).toEqual({ version: 32, status: "found", report: "D-0001", state: "open", stage: "second", outcome: null, landed: null });
+  expect(await lookup()).toEqual({ version: 33, status: "found", report: "D-0001", state: "open", stage: "second", outcome: null, landed: null });
   const b = await take(1); await vote("review-1", b.lease, "accept", undefined, "Second reason.");
   const closed = await lookup();
   expect(closed).toMatchObject({ status: "found", state: "closed", outcome: "accepted", wording: "Corrected paper", landed: null, reviewers: [
