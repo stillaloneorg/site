@@ -84,6 +84,7 @@
 - [x] 9.2 `src/home/page.tsx` (D-12): hero A1, the signed-in status line (its count passed to the shell), the sky ticket and readout, steps 3 and 4 stamps, before and after labelled, doors; the links of D-1; remove "Where the work is", "Who is doing the work", "In numbers" and `readBoards`
 - [x] 9.3 `public/assets/home/v5/home.css`
 - [x] 9.4 Part checks and merge (#253).
+- [x] 9.5 One page, one lamp (Fred MF1d and MF2a, 22 December, replacing HM1a): the hero of "Home as drawn", `src/home/lamp.tsx`, `public/assets/home/v10/` (`home.css`, `join.js`), and the job tickets, command bar and live line removed with the reads only they used
 
 ## 10. Knowledge layer and close
 

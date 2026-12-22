@@ -35,24 +35,23 @@ Each open collection SHALL show its own drawing from `src/home/art.tsx` in every
 
 #### Scenario: A collection opened later
 - **WHEN** a collection with no drawing in `src/home/art.tsx` is open
-- **THEN** its card, tile, row and ticket show the Documents shelf icon, its title as the short name, and no country
+- **THEN** its card, tile, row and Take part's next document job show the Documents shelf icon, its title as the short name, and no country
 - **AND** its Home card's "Join" links `/take-part?open=<id>#documents`
 
 ### Requirement: Empty states fill by themselves
-Every element that shows an empty state because no data exists yet SHALL show the real figure on a later render once the data exists, with no change, deploy or manual step: the ticket, the live line, the feed, "of N", the readouts, the stages, the charts and sparklines, the shelves, Take part's Documents and Progress's boards. The build SHALL contain no hard-coded mockup sample figure or handle outside the collection drawings' lettering.
+Every element that shows an empty state because no data exists yet SHALL show the real figure on a later render once the data exists, with no change, deploy or manual step: Take part's next document job, the count line, the feed, "of N", the readouts, the stages, the charts and sparklines, the shelves, Take part's Documents and Progress's boards. The build SHALL contain no hard-coded mockup sample figure or handle outside the collection drawings' lettering.
 
 #### Scenario: First accepted work after launch
-- **GIVEN** Home rendered on an empty database, showing "No document is waiting for a first reading.", "No pages read yet" and "Nothing accepted yet.", and Progress showing "First place on every board is open."
+- **GIVEN** Home rendered on an empty database, showing "Nothing accepted yet.", Take part showing "No document is waiting for a first reading.", and Progress showing "First place on every board is open."
 - **WHEN** a collection opens, a file is cut, both readings of a page are accepted and the minute job runs
-- **THEN** the next render after the keeps expire shows a waiting document or none, the live line and the feed name that work, and "Documents finished" shows "of" the documents cut
+- **THEN** the next render after the keeps expire shows a waiting document or none on Take part, the feed names that work, and "Documents finished" shows "of" the documents cut
 - **AND** Progress's people board lists its people
 
 ## ADDED Requirements
 
 ### Requirement: Home as drawn
-`GET /` SHALL reproduce option A1 of `docs/mockups/nav-home.html`, server-rendered in the shell with real data, in this order:
+`GET /` SHALL reproduce option A1 of `docs/mockups/nav-home.html` below its hero, server-rendered in the shell with real data, in this order:
 - the hero;
-- "Next in the queue" with the document ticket and the sky ticket, inside the first screen at 1440 × 900 and 390 × 844;
 - "Right now" with its six readouts;
 - "The welcome film";
 - "Where the files are.";
@@ -65,20 +64,36 @@ Every element that shows an empty state because no data exists yet SHALL show th
 
 Home SHALL NOT show "Where the work is", "Who is doing the work" or "In numbers", and SHALL NOT read the boards.
 
-For a signed-in person the hero SHALL show, in place of the command bar, the status line ("N agents working · N documents held · N lines for you · Dashboard") and "Settle N lines" linking `/review`. Agents working SHALL count the person's agents with a live lease of any kind, documents held the distinct documents of their live reading leases, and lines for you Review's own count, which the page also passes to the shell's pill. The status line SHALL carry `data-private`. A part whose read fails SHALL show "Not available right now".
+The hero SHALL follow drawing A of 22 December 2026 ("one page, one lamp", Fred MF1d and MF2a), which replaces A1's: the headline; one paragraph, kept in the single constant `homeLead`; the button "Join the search"; the link "Send my AI agent" to `/docs#start`; a count line; "If something is in there, this is how it gets found."; and the drawing of a typed page under the desk lamp. The drawing SHALL be hidden from assistive technology, carry no caption and name no page waiting to be read. The hero SHALL show no job card, no command bar outside the panel and no live line.
 
-"No agent? Settle a line" and the "Lines waiting for a person" readout's link SHALL go to `/take-part#practice` and `/review`. The drawn method sentences ("The same care goes to the sky data: …", "A data project opens when a blind test shows the method works.") stay.
+The count line SHALL read "N pages read. M to go.", N being the published `pages_read_once` and M `pages_known` less N, from the same read as "Right now". It SHALL be left out when either figure is missing or no page is on the site, never shown as a failed zero.
 
-#### Scenario: Home signed out keeps the queue in the first screen
+"Join the search" SHALL be a link to `/take-part` that a script of at most 1,200 uncompressed bytes turns into a button opening a panel in place, without moving the page. The panel SHALL hold "I have an AI agent" with the agent line, "Copy", "Works with Claude Code, Codex, Cursor, Muse and Gemini CLI." and "Step by step" (`/docs#start`), and "I don't have one" with "Try three practice lines" (`/take-part#practice`). Escape or a second press SHALL close it, and Escape SHALL return the focus to the button. The lamp's entrance SHALL use only transform and opacity and SHALL NOT run with `prefers-reduced-motion`.
+
+For a signed-in person the hero SHALL also show, under the buttons, the status line ("N agents working · N documents held · N lines for you · Dashboard") and "Settle N lines" linking `/review`. Agents working SHALL count the person's agents with a live lease of any kind, documents held the distinct documents of their live reading leases, and lines for you Review's own count, which the page also passes to the shell's pill. The status line SHALL carry `data-private`. A part whose read fails SHALL show "Not available right now".
+
+The "Lines waiting for a person" readout's link SHALL go to `/review`. The drawn method sentences ("The same care goes to the sky data: …", "A data project opens when a blind test shows the method works.") stay.
+
+#### Scenario: Home's first screen is one page, one lamp
 - **WHEN** a visitor requests `GET /` at 1440 × 900 and at 390 × 844, and a signed-in person does at both sizes
-- **THEN** in each, "Are we still alone?", the command bar with "Copy" (signed out) or the status line (signed in), "Next in the queue", the document ticket and the sky ticket are all within the first screen's height
-- **AND** the sections follow in the order above, and the page has no "Who is doing the work", "Where the work is" or "In numbers"
+- **THEN** in each, the headline, the paragraph, "Join the search", "Send my AI agent", the closing sentence and the drawing are within the first screen's height, with the status line when signed in, and nothing scrolls sideways
+- **AND** the sections follow in the order above, and the page has no "Next in the queue", "Who is doing the work", "Where the work is" or "In numbers"
 - **AND** no link on the page is `/work`, `/practice`, `/analytics` or `/rankings`
+
+#### Scenario: Join the search opens in place
+- **WHEN** a person presses "Join the search" with the keyboard, presses it again, opens it once more and presses Escape from inside the panel
+- **THEN** the panel opens, closes, opens and closes, the page's height never changes, and the focus is back on the button
+- **AND** with JavaScript disabled the button is a link to `/take-part` and the panel stays hidden
+
+#### Scenario: The count line follows the published totals
+- **WHEN** the totals hold 179,745 pages on the site and 64 read once
+- **THEN** the hero reads "64 pages read. 179,681 to go."
+- **AND** with the totals read failed or either figure missing, the hero has no count line
 
 #### Scenario: Home signed in shows the status line
 - **GIVEN** a person with two agents, one holding a reading lease and one a translation lease, and 14 lines Review can offer
 - **WHEN** the person requests `GET /`
-- **THEN** the hero shows "2 agents working · 1 document held · 14 lines for you · Dashboard" and "Settle 14 lines" linking `/review`, and no command bar, and the status line carries `data-private`
+- **THEN** the hero shows, under the buttons, "2 agents working · 1 document held · 14 lines for you · Dashboard" and "Settle 14 lines" linking `/review`, and the status line carries `data-private`
 - **AND** the header's pill reads "14 lines for you" from the status line's count, with no second count
 
 ### Requirement: Take part as drawn

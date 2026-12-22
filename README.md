@@ -238,20 +238,22 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Page and health route | `src/index.tsx` |
 | HTML framing and HSTS headers, indexing header table, `robots.txt`, page descriptions and the project's structured data | `src/discovery/indexing.ts` (`indexingRules`), `src/discovery/robots.ts`, `src/discovery/site.ts` |
 | Design tokens | `public/assets/v6/tokens.css` (`v1` to `v5` stay for cached pages) |
-| Site stylesheet and font faces | `public/assets/v7/site.css` (Review uses `public/assets/v6/site.css`, `v2` to `v5` stay for cached pages) |
+| Site stylesheet and font faces | `public/assets/v8/site.css` (Review uses `public/assets/v6/site.css`, `v2` to `v5` and `v7` stay for cached pages; `v8` adds the footer's sky) |
 | Self-hosted fonts and their licences | `public/assets/fonts/v1/` |
 | Static asset headers | `public/_headers` |
 | Site icon and `/favicon.ico` | `public/assets/v1/icon.svg`, the `/favicon.ico` route in `src/index.tsx` |
 | Shell, components and gallery | `src/design/` |
+| The five paper drawings: spotting card (Archive), sighting to file (About), footer sky (every page with the shared footer), lamp (`/pair/approved` while reading, Review's empty page), sky search (Take part) | `src/design/drawings.tsx`; sprites and `drawings.css` in `public/assets/drawings/v1/` (colours through the page's tokens, a change takes a new `v` directory); the sky's layout and its one light are in `public/assets/v8/site.css` |
 | Header and footer, account menu, points and lines | `src/design/shell.tsx`, `shellUser` in `src/accounts/session.ts`, `readStatus` in `src/home/page.tsx` (Home and Take part only) |
 | Gallery screenshots | `scripts/gallery-screenshots.sh` |
 | Home page (`/`), its reads and the 60-second keeps | `src/home/page.tsx`, the `// row 23: home and work` block of `src/index.tsx` |
+| Home's first screen: the paragraph (`homeLead`) and the page under the lamp | `src/home/page.tsx`, `src/home/lamp.tsx` |
 | Take part page (`/take-part`: the two doors, Documents, Coming next, Science, How points work, the practice lines) and the second-read words (`secondReadWords`) | `src/home/take-part.tsx` (the three practice lines are `practiceLines` in `src/desk/review.tsx`) |
 | The 17 planned projects of Take part's Science sheet (stamp, opener, denominator) and their drawings | `src/home/coming.ts` (`planned`, `figure`), `src/home/coming-art.ts` |
 | The old addresses `/work` and `/practice` (301 to Take part, before the session) | `src/home/moved.ts` |
 | Take part stylesheet | `public/assets/take-part/v2/take-part.css`, and `public/assets/take-part/v1/contest-rows.css` for contest rows (linked only while the registry has a contest) |
 | Take part's science sprite (the 17 drawings of `src/home/coming-art.ts` for Home, Take part and Progress, colourless paint servers and class rules, Fred NB1a, decision 418) | `public/assets/take-part/art/v1/science.svg` (path in `scienceSprite`, `src/home/coming.ts`), built by `src/home/science-sprite.ts` and written by `node scripts/science-sprite.ts` (a change takes a new `v` directory) |
-| Home stylesheet, pictures, scripts and welcome poster | `public/assets/home/v9/home.css`, `public/assets/home/v5/` (`pictures.svg` built by `node scripts/home-sprite.ts`, `compare.js`), `public/assets/home/v1/` (`art.css`, `shelf.js`, `welcome-poster.webp`) and `public/assets/static-pages/v2/pages.js`. Earlier Home stylesheets and the old Work and Practice assets stay for cached pages. |
+| Home stylesheet, pictures, scripts and welcome poster | `public/assets/home/v10/` (`home.css`, `join.js` for the panel of "Join the search"), `public/assets/home/v5/` (`pictures.svg` built by `node scripts/home-sprite.ts`, `compare.js`), `public/assets/home/v1/` (`art.css`, `shelf.js`, `welcome-poster.webp`) and `public/assets/static-pages/v2/pages.js`. Earlier Home stylesheets and the old Work and Practice assets stay for cached pages. |
 | Design tests | `test/design.test.ts` |
 | Benchmark page, charts and SVG downloads | `src/benchmark/page.tsx`, `src/benchmark/charts.tsx`, the `// row 26` block of `src/index.tsx` |
 | Benchmark lab logo symbols | `src/benchmark/labs.tsx` |
