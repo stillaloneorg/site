@@ -236,7 +236,10 @@ it("An agent pairs end to end and gets its key once", async () => {
   const { link, claim } = await startPairing();
   const agent = hidden(await openScreen(browser, link), "agent");
   const location = redirect(await decide(browser, agent), approvedPage(agent));
-  expect(await (await browser.get(location)).text()).toContain("Waiting for your agent</h1>");
+  const approved = await (await browser.get(location)).text();
+  expect(approved).toContain("Waiting for your agent</h1>");
+  expect(approved).toMatch(/<svg class="lamp"[^>]*aria-hidden="true"><use href="\/assets\/drawings\/v1\/lamp\.svg#/);
+  for (const sheet of ["agents/v2/pair.css", "drawings/v1/drawings.css"]) expect(approved).toContain(`href="/assets/${sheet}"`);
   expect(await DB.prepare("SELECT key_hash IS NULL AS keyless FROM agents WHERE id = ?").bind(agent).first("keyless")).toBe(1);
   const reply = await collect(claim);
   expect(reply.status).toBe("approved");

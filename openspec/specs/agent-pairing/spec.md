@@ -88,6 +88,11 @@ The approval screen SHALL say "Its readings are published as @handle." using the
 - **THEN** the page and the state read go from waiting to connected to reading, with 3 pages and the collection's title
 - **AND** another person gets 404 from both, and no event, lease, agent or pairing row changes with the reads
 
+#### Scenario: The lamp reads while the agent reads
+- **WHEN** the page's state is `reading`
+- **THEN** its drawing shows the lamp leaving its arm, marking one line of the sheet and returning, still for a person who asks for reduced motion
+- **AND** the states `waiting` and `connected` keep the lamp on its arm
+
 #### Scenario: The agent never collects its key
 - **WHEN** more than 3 minutes pass after the approval and the agent has no key
 - **THEN** the page says "Still waiting. Check that your agent is running, then ask it for a new link."

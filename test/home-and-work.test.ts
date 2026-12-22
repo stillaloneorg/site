@@ -2519,7 +2519,7 @@ describe("Home Copy, film and resource contracts", () => {
         if (resource.tag === "script") expect(resource.attrs).toHaveProperty("defer");
       }
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-        "/assets/v6/tokens.css", "/assets/v7/site.css", "/assets/home/v1/art.css", "/assets/home/v9/home.css",
+        "/assets/v6/tokens.css", "/assets/v8/site.css", "/assets/home/v1/art.css", "/assets/home/v9/home.css",
       ]));
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).not.toContain("/assets/home/v1/home.css");
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).not.toContain("/assets/home/v2/home.css");
@@ -3391,7 +3391,7 @@ describe("Take part HTTP and asset contracts", () => {
       for (const url of [attrs.src, attrs.href, attrs.poster, attrs.data]) if (url !== undefined) expect(new URL(url, homeOrigin).origin, url).toBe(homeOrigin);
     }
     const sheets = (await homeElements(html, 'link[rel~="stylesheet"]')).map(el => el.attrs.href);
-    expect(sheets).toEqual(["/assets/v6/tokens.css", "/assets/v7/site.css", "/assets/home/v1/art.css", "/assets/take-part/v2/take-part.css"]);
+    expect(sheets).toEqual(["/assets/v6/tokens.css", "/assets/v8/site.css", "/assets/home/v1/art.css", "/assets/take-part/v2/take-part.css", "/assets/drawings/v1/drawings.css"]);
     expect((await homeOne(html, "#practice")).attrs.style).toBeUndefined();
     expect(takePartCss["../public/assets/take-part/v2/take-part.css"]).toMatch(/\.prac\{[^}]*scroll-margin-top:80px/);
     const scripts = await homeElements(html, "script[src]");
@@ -3404,8 +3404,8 @@ describe("Take part HTTP and asset contracts", () => {
     const used = new Set(hrefs.filter(href => href.startsWith("#")).map(href => href.slice(1)));
     for (const id of defined) expect(used.has(id), id).toBe(true);
     for (const id of used) expect(defined.includes(id), id).toBe(true);
-    // The science drawings are the one file outside the page: the versioned sprite, each symbol of it used once.
-    const outside = hrefs.filter(href => !href.startsWith("#"));
+    // Outside the page: the paper drawings (test/drawings.test.ts checks them) and the versioned science sprite, each symbol of it used once.
+    const outside = hrefs.filter(href => !href.startsWith("#") && !href.startsWith("/assets/drawings/v1/"));
     expect(scienceSprite).toMatch(/^\/assets\/take-part\/art\/v\d+\/science\.svg$/);
     expect(outside).toEqual((await plannedProjects()).map(project => `${scienceSprite}#sci-${project.id}`));
     for (const href of outside) expect(scienceSvg).toContain(`<symbol id="${href.split("#")[1]}" `);
