@@ -4,6 +4,7 @@ import type { Child } from "hono/jsx";
 import { postGuards } from "../accounts/routes";
 import { now, randomId, reviewDocument, type AccountEnv } from "../accounts/session";
 import { Logo } from "../design/logo";
+import { drawingStyles, LampLooking } from "../design/drawings";
 import { cookieTheme } from "../design/shell";
 import { disputeScanObject } from "../disputes/read";
 import { ArtDefs, collectionArt } from "../home/art";
@@ -354,6 +355,7 @@ async function showLine(c: Context<AccountEnv>) {
     <div class="lbox lbox-art"><div class="lbox-cap"><p class="mono">Queue for you</p><p>Lines, translation flags, disputes, science decisions</p></div>
       {queuePicture}</div>
     <div class="rcol calm-r">
+      <link rel="stylesheet" href={drawingStyles} /><div class="calm-lamp"><LampLooking /></div>
       <h1 class="calm-h">No lines are waiting for you.</h1><p class="calm-p">{reason}</p>
       <p class="calm-s">{f.projects.length} {f.projects.length === 1 ? "collection is" : "collections are"} open for reading.</p>
       {repair && <a href={f.signedOut ? publicLineUrl(collection, [...skip, ...offer.withheld], document) : lineUrl(collection, f.sitting, [...skip, ...offer.withheld], document)}>Try other lines</a>}

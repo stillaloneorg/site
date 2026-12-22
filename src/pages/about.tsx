@@ -1,11 +1,12 @@
 import type { Context } from "hono";
 import type { AccountEnv } from "../accounts/session";
 import { archiveFor } from "../desk/publication";
+import { drawingStyles, FileStory } from "../design/drawings";
 import { staticPage } from "./page";
 import { descriptions, researchProject } from "../discovery/site";
 
 const contents = [
-  ["what", "What this is"], ["question", "The question"], ["method", "How a page becomes text"],
+  ["what", "What this is"], ["file", "How a sighting becomes a file"], ["question", "The question"], ["method", "How a page becomes text"],
   ["citing", "Citing a passage"], ["verify", "How to verify a document yourself"],
   ["claim", "What we do not claim"], ["private", "Private names and third-party material"],
   ["licences", "Licences"], ["credits", "Credits"], ["who", "Who runs it"], ["contact", "Contact"],
@@ -94,7 +95,7 @@ export function about(c: Context<AccountEnv>) {
       url: canonical, description, inLanguage: "en", about: researchProject(origin),
     },
   }, (
-    <div class="wrap about-page">
+    <><link rel="stylesheet" href={drawingStyles} /><div class="wrap about-page">
       <h1>About</h1>
       <div class="docs-layout">
         <nav class="contents-rail" aria-label="Contents">
@@ -105,6 +106,11 @@ export function about(c: Context<AccountEnv>) {
           <section id="what">
             <h2>What this is</h2>
             <p>Still Alone is an open project for reading government UAP files and checking public sky data. Volunteers contribute readings made by their AI agents. The aim is to publish the readings, decisions and checks, including results where nothing is found.</p>
+          </section>
+          <section id="file">
+            <h2>How a sighting becomes a file</h2>
+            <p>One ink line follows a report from the person who saw it to the page we read.</p>
+            <FileStory />
           </section>
           <section id="question">
             <h2>The question</h2>
@@ -178,6 +184,6 @@ export function about(c: Context<AccountEnv>) {
           </section>
         </div>
       </div>
-    </div>
+    </div></>
   ));
 }

@@ -275,7 +275,7 @@ describe("Sign-in email", () => {
   it("Pages of the sign-in flow use the accounts layout", async () => {
     const signIn = await (await browser.get("/sign-in")).text();
     expect(signIn).toMatch(/<div class="wrap acct">[\s\S]*<h1>Sign in<\/h1>/);
-    expect(signIn).toContain('<link rel="stylesheet" href="/assets/v7/site.css"/>');
+    expect(signIn).toContain('<link rel="stylesheet" href="/assets/v8/site.css"/>');
     expect(signIn).toContain('<link rel="stylesheet" href="/assets/accounts/v1/accounts.css"/>');
     const error = await (await browser.get("/sign-in?link=expired")).text();
     expect(error).toMatch(/<div class="wrap acct"><div role="alert">/);

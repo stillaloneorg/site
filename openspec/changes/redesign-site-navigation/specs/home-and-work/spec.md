@@ -155,6 +155,11 @@ A catalogued collection's opener SHALL follow its catalogue `access` as `design.
 - **WHEN** Home is rendered with no published document
 - **THEN** "Before and after" shows its readings with the word "Illustration"
 
+#### Scenario: Sky search beside Science
+- **WHEN** `/take-part` is rendered
+- **THEN** its Science section shows a same-origin drawing, hidden from assistive technology, with the caption "How a sky search works: name every dot you can. Look again at the one you can't."
+- **AND** the drawing is still for a person who asks for reduced motion
+
 ### Requirement: Take part lists the largest catalogued collections not open
 Under "Coming next", Take part SHALL list the ten largest catalogue entries, by the page figure `/archive` ranks with and by the same function, that are not mapped in `src/archive/projects.json` to a registry collection and whose parent is not so mapped. Each SHALL show:
 - its country;

@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import type { Child } from "hono/jsx";
+import { FooterSky } from "./drawings";
 import { Logo } from "./logo";
 
 export type Theme = "light" | "dark";
@@ -113,6 +114,7 @@ function Footer() {
         </div>
         <p class="small-print">Scans as released by their holders. Text and translations are open.</p>
       </div>
+      <FooterSky />
     </footer>
   );
 }
@@ -175,7 +177,7 @@ export function Shell({ title, theme, current, user, children, description, cano
         {structured !== undefined && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(structured) }} />}
         <link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
         <link rel="stylesheet" href="/assets/v6/tokens.css" />
-        <link rel="stylesheet" href="/assets/v7/site.css" />
+        <link rel="stylesheet" href="/assets/v8/site.css" />
       </head>
       <body>
         <a class="saucer-skip" href="#main">Skip to content</a>

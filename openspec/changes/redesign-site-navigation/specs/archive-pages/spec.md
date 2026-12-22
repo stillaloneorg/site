@@ -84,3 +84,8 @@ Under "Where and when the sightings happened", Archive SHALL show sighting place
 #### Scenario: Nothing published yet
 - **WHEN** `/archive` is rendered with no published document
 - **THEN** the section shows three cards stamped "In preparation", each with its opener and "Example", and no count of 0
+
+#### Scenario: Shapes people reported
+- **WHEN** `/archive` is rendered
+- **THEN** the section ends with the drawn card "Shapes people reported", nine named shapes and "Drawn for this site like a wartime spotting card. A drawing, not a count."
+- **AND** its drawings are hidden from assistive technology, load from this origin and show no number of reports

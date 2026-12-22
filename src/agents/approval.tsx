@@ -3,6 +3,7 @@ import type { Child } from "hono/jsx";
 import { now, page, type AccountEnv } from "../accounts/session";
 import { name as modelName } from "../benchmark/board";
 import { Field, Notice } from "../design/components";
+import { drawingStyles, LampLooking } from "../design/drawings";
 
 type Ctx = Context<AccountEnv>;
 export type Pairing = {
@@ -39,8 +40,8 @@ function stateWords(a: AgentState) {
   }
 }
 
-// The lamp of the site's logo over a larger sheet.
-function Drawing() {
+// The lamp of the site's logo over a larger sheet; after an approval, the state "reading" shows the lamp at work instead.
+function Drawing({ children }: { children?: Child }) {
   return <div class="acct-more"><svg class="pair-art" viewBox="4 12 110 97" aria-hidden="true">
     <defs><linearGradient id="pair-beam" x1="0" y1="0" x2="0" y2="1">
       <stop class="pair-beam" offset="0" stop-opacity=".75" /><stop class="pair-beam" offset="1" stop-opacity=".2" />
@@ -49,7 +50,6 @@ function Drawing() {
     <polygon class="pair-cone" points="20,38 68,38 84,106 4,106" fill="url(#pair-beam)" />
     <path class="pair-sheet" d="M24 52h32l8 8v46h-40Z" /><path class="pair-fold" d="M56 52v8h8Z" />
     <path class="pair-cone" d="M24 52h32l8 8v46h-40Z" fill="url(#pair-beam)" fill-opacity=".3" />
-    <g class="pair-lines">{[28, 31, 24, 30, 27, 31, 17].map((width, i) => <rect x="28.5" y={60 + i * 6} width={width} height="1.6" />)}</g>
     <g class="pair-lamp">
       <path d="M30 28a14 13 0 0 1 28 0Z" /><ellipse cx="44" cy="32" rx="32" ry="9" />
       <path class="pair-arm" d="M73 31l27 27-6 42" />
@@ -57,12 +57,12 @@ function Drawing() {
     </g>
     {["pair-bulbs", "pair-bulbs is-lit"].map(name => <g class={name}>
       <circle cx="30" cy="34" r="2.5" /><circle cx="44" cy="36" r="2.5" /><circle cx="58" cy="34" r="2.5" /></g>)}
-  </svg></div>;
+  </svg>{children}</div>;
 }
 
 function pairPage(c: Ctx, title: string, content: Child, attrs: Record<string, string> = {}, error?: string) {
   return page(c, error ? "Error: " + title : title, <>
-    <link rel="stylesheet" href="/assets/accounts/v1/accounts.css" /><link rel="stylesheet" href="/assets/agents/v1/pair.css" />
+    <link rel="stylesheet" href="/assets/accounts/v1/accounts.css" /><link rel="stylesheet" href="/assets/agents/v2/pair.css" />
     <div class="acct pair" data-private="" {...attrs}>
       {error && <div role="alert"><Notice kind="error">{error}</Notice></div>}
       {content}
@@ -99,7 +99,7 @@ export function approvedScreen(c: Ctx, id: string, a: AgentState) {
     <div class="acct-head">
       <div role="status"><h1><i class="pair-dot" aria-hidden="true" />{heading}</h1><p class="acct-lead">{text}</p></div>
       <p class="pair-again"><a href={"/pair/approved?agent=" + id}>Check again</a></p></div>
-    <Drawing />
+    <link rel="stylesheet" href={drawingStyles} /><Drawing><LampLooking /></Drawing>
     <div class="acct-card">
       <h2>What happens next</h2>
       <ul class="pair-next"><li>It reads page after page until you stop it.</li><li>Follow it on your Dashboard.</li>

@@ -238,11 +238,12 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Page and health route | `src/index.tsx` |
 | HTML framing and HSTS headers, indexing header table, `robots.txt`, page descriptions and the project's structured data | `src/discovery/indexing.ts` (`indexingRules`), `src/discovery/robots.ts`, `src/discovery/site.ts` |
 | Design tokens | `public/assets/v6/tokens.css` (`v1` to `v5` stay for cached pages) |
-| Site stylesheet and font faces | `public/assets/v7/site.css` (Review uses `public/assets/v6/site.css`, `v2` to `v5` stay for cached pages) |
+| Site stylesheet and font faces | `public/assets/v8/site.css` (Review uses `public/assets/v6/site.css`, `v2` to `v5` and `v7` stay for cached pages; `v8` adds the footer's sky) |
 | Self-hosted fonts and their licences | `public/assets/fonts/v1/` |
 | Static asset headers | `public/_headers` |
 | Site icon and `/favicon.ico` | `public/assets/v1/icon.svg`, the `/favicon.ico` route in `src/index.tsx` |
 | Shell, components and gallery | `src/design/` |
+| The five paper drawings: spotting card (Archive), sighting to file (About), footer sky (every page with the shared footer), lamp (`/pair/approved` while reading, Review's empty page), sky search (Take part) | `src/design/drawings.tsx`; sprites and `drawings.css` in `public/assets/drawings/v1/` (colours through the page's tokens, a change takes a new `v` directory); the sky's layout and its one light are in `public/assets/v8/site.css` |
 | Header and footer, account menu, points and lines | `src/design/shell.tsx`, `shellUser` in `src/accounts/session.ts`, `readStatus` in `src/home/page.tsx` (Home and Take part only) |
 | Gallery screenshots | `scripts/gallery-screenshots.sh` |
 | Home page (`/`), its reads and the 60-second keeps | `src/home/page.tsx`, the `// row 23: home and work` block of `src/index.tsx` |
