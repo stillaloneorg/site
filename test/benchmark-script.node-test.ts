@@ -250,6 +250,6 @@ test("Every plotted figure is reachable without scripts", async () => {
       });
       const pairs = [...document.querySelectorAll('#results tr[data-pair]')];
       return [...counts, pairs.filter(row => row.cells[1]?.textContent.trim() && row.cells[2]?.textContent.trim()).length];
-    })()`), [64, 64, 64, 59]);
+    })()`), [74, 74, 74, 77]);
   });
 });

@@ -392,7 +392,7 @@ function pairs(b: Board, frame: Frame): Drawing {
   const pos = (p: ReadingPair) => ({ x: x(p.x), y: y(p.y), r });
   const placed = place(front.map((p, i) => ({
     ...pos(p), point: pointIds.get(p), model: pointIds.get(p), tip: pairTip(p), text: phone ? p.a.name + " +\n" + p.b.name : pairName(p), size: Math.max(13, f * 0.95),
-    priority: 100 - i, weight: 500, leads: [14, 26, 40, 56, 76, 100, 130, 160, 190],
+    priority: 100 - i, weight: 500, leads: [14, 26, 40, 56, 76, 100, 130, 160, 190, 220, 250, 280],
   })), front.map(pos), { left: left + 2, right: right - 2, top: top + 2, bottom: bottom - 2 });
   return { height, svg: <>{head.svg}
     {rect(left, top, right - left, bottom - top, "plot")}
