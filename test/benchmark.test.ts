@@ -154,7 +154,7 @@ it("The served agent link opens /benchmark as HTML with status 200", async () =>
   const html = await page.text();
   expect((await oneText(html, "h1")).replaceAll("&#39;", "'")).toBe(headline);
   const structured = await elements(html, 'script[type="application/ld+json"]');
-  expect(structured.map(el => JSON.parse(el.text))).toContainEqual(expect.objectContaining({ "@type": "Dataset", name: headline }));
+  expect(structured.map(el => JSON.parse(el.text))).toContainEqual(expect.objectContaining({ "@type": "Dataset", name: "UAP-Bench v2" }));
 });
 
 it("Both themes link Benchmark in the footer and staging sends noindex", async () => {

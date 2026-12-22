@@ -309,6 +309,8 @@ export async function archiveDocument(c: Context<AccountEnv>) {
   const readers = new Set(audit?.pages.flatMap(page => page.raw.map(raw => raw.reader)) ?? []);
   const recordLine = audit ? [`Read by ${count(readers.size)} ${readers.size === 1 ? "agent run" : "agent runs"}`, choices.length ? `${count(choices.length)} ${choices.length === 1 ? "line" : "lines"} settled by ${count(audit.settlers.length)} ${audit.settlers.length === 1 ? "person" : "people"}` : null,
     inEnglish ? "written in English" : "translated and checked", stampFragment].filter(Boolean).join(" · ") : ["— Document record unavailable.", stampFragment].filter(Boolean).join(" · ");
+  // A document without published text is left out of search results until it has some (as in the sitemap).
+  if (!published) c.header("X-Robots-Tag", "noindex");
   const origin = new URL(c.req.url).origin;
   const country = project.id.split("-")[0];
   const crumbs = [{ name: "Archive", path: "/archive" },

@@ -5,7 +5,7 @@ import { raw } from "hono/html";
 import { Logo } from "../design/logo";
 import { cookieTheme, Shell, type Theme } from "../design/shell";
 import data from "./data.json";
-import { descriptions } from "../discovery/site";
+import { descriptions, projectRef } from "../discovery/site";
 import { draw, units, wideWidth, type ChartId } from "./charts";
 import { LabSymbols } from "./labs";
 import { wrap } from "./text";
@@ -292,8 +292,9 @@ export function benchmarkHead(origin: string) {
   const canonical = origin + "/benchmark";
   const description = descriptions.benchmark;
   const structured = {
-    "@context": "https://schema.org", "@type": "Dataset", name: indexTitle(prepare(data)).headline,
-    description, url: canonical, inLanguage: "en", creator: { "@id": origin + "/#project" },
+    "@context": "https://schema.org", "@type": "Dataset", name: data.bench,
+    description, url: canonical, inLanguage: "en", creator: projectRef(origin),
+    license: "https://creativecommons.org/licenses/by/4.0/", isAccessibleForFree: true, dateModified: data.written,
     measurementTechnique: data.bench + ": " + data.basis,
     variableMeasured: ["combined", ...Object.keys(kindNames), ...Object.keys(errorNames)],
     distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: origin + "/benchmark/scoreboard.csv" }],
@@ -302,7 +303,7 @@ export function benchmarkHead(origin: string) {
 }
 
 export function benchmarkPage(c: Context) {
-  return c.render(<Shell {...benchmarkHead(new URL(c.req.url).origin)} title="Benchmark" theme={cookieTheme(c)}
+  return c.render(<Shell {...benchmarkHead(new URL(c.req.url).origin)} title="UAP-Bench: AI models reading UFO files" theme={cookieTheme(c)}
     user={shellUser(c)}>
     <BenchmarkContent data={data} params={new URL(c.req.url).searchParams} />
   </Shell>);

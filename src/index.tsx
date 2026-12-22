@@ -191,6 +191,13 @@ app.get("/logo.svg", async (c) => {
     headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" },
   });
 });
+app.get("/social.png", async (c) => {
+  const response = await c.env.ASSETS.fetch(new Request(new URL("/assets/social/v1/card.png", c.req.url)));
+  return new Response(response.body, {
+    status: response.status,
+    headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" },
+  });
+});
 app.get("/benchmark/scoreboard.csv", scoreboardCsv);
 // end add-discoverability
 

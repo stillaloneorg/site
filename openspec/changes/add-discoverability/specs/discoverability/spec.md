@@ -36,7 +36,7 @@ The Worker SHALL decide from one ordered table of path patterns whether a produc
 - **THEN** the address is disallowed
 
 ### Requirement: Every indexed page has a description, a canonical address and matching structured data
-Every page the indexing table marks for indexing SHALL carry a meta description, a canonical address and one JSON-LD block of the type the design assigns to it. Every name, description, breadcrumb and listed item in the JSON-LD SHALL also appear on the page. A browse page `?page=n` with n of 2 or more SHALL be canonical to itself; `?page=1` SHALL be canonical to the address without a query. The JSON-LD and page heads SHALL take description values only from the checked fields stored by `add-document-descriptions`, never from a transcription. The page `<title>` SHALL stay `{title} · Still Alone`.
+Every page the indexing table marks for indexing SHALL carry a meta description, a canonical address and one JSON-LD block of the type the design assigns to it. Every name, description, breadcrumb and listed item in the JSON-LD SHALL also appear on the page. A browse page `?page=n` with n of 2 or more SHALL be canonical to itself; `?page=1` SHALL be canonical to the address without a query. The JSON-LD and page heads SHALL take description values only from the checked fields stored by `add-document-descriptions`, never from a transcription. The page `<title>` SHALL stay `{title} · Still Alone`. A page with a description and a canonical address SHALL also carry its link preview (Open Graph and X card tags) with the image at `/social.png`. In production a holder file or a document with no published text SHALL send `X-Robots-Tag: noindex` until it has some.
 
 #### Scenario: The home page names the site and the project
 - **WHEN** `/` is rendered
@@ -145,11 +145,11 @@ In production `/sitemap.xml` SHALL be an index of shards of at most 50,000 addre
 - **THEN** that text appears in no CSV field, title, description, header, JSON-LD or `llms.txt`
 
 ### Requirement: llms.txt
-`/llms.txt` SHALL list, under an H1 "Still Alone" and a summary, the start pages, each collection with a published document, `/sightings`, the data downloads and licence, and one real published document as the citation example when one exists. Every listed address SHALL exist at the time the file is written. It SHALL list no work route and no transcript excerpt.
+`/llms.txt` SHALL list, under an H1 "Still Alone" and a summary, how many documents are published, the start pages, each open or paused collection with its published documents or that none is published yet, `/archive` as the place to browse once a browse page exists, the data downloads and licence, and one real published document as the citation example when one exists. Every listed address SHALL exist at the time the file is written. It SHALL list no work route and no transcript excerpt.
 
 #### Scenario: A collection with nothing published
 - **WHEN** an open collection has no published document
-- **THEN** `llms.txt` does not list it
+- **THEN** `llms.txt` lists it as being read, with none published yet
 
 ### Requirement: IndexNow pings changed addresses once a night, in production
 In production the nightly job SHALL post to IndexNow the addresses added to, changed in or removed from the sitemap since the previous night's shards, in batches of at most 10,000, all sent the same night, with the key served at `/{key}.txt`. A failed batch SHALL be recorded in the job's run and not resent. The first night, with no previous shards, SHALL post nothing. Shards SHALL follow document id order, and the comparison SHALL treat an address that only moved between shards as unchanged.

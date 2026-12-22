@@ -3360,7 +3360,7 @@ describe("Take part second-read words from independent benchmark fixtures", () =
       const content = workBenchmark.BenchmarkContent({ data: benchmarkData as WorkBenchmarkData,
         params: new URLSearchParams(query) });
       const before = "<!DOCTYPE html>" + await WorkShell({ ...workBenchmark.benchmarkHead(homeOrigin),
-        title: "Benchmark", theme: "light", current: "Benchmark", children: content }).toString();
+        title: "UAP-Bench: AI models reading UFO files", theme: "light", current: "Benchmark", children: content }).toString();
       const response = await app.request(homeOrigin + "/benchmark" + query, undefined, testEnv());
       expect(response.status).toBe(200);
       expect(await response.text()).toBe(before);

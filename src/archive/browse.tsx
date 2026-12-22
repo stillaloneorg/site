@@ -10,6 +10,7 @@ import { cookieTheme, Shell } from "../design/shell";
 import { stampState } from "../desk/stamps";
 import { readPublication, utc } from "../pages/status";
 import { catalogue, kindLabels, shortYears } from "./catalogue";
+import { projectRef } from "../discovery/site";
 import mappings from "./projects.json";
 import cases from "./cases.json";
 import { atlasPlate, illustrations, positions, methodIcons, copyIcon } from "./art";
@@ -622,11 +623,14 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
   const result = words && !today ? await searchArchive(db, url, namedCase) : null;
   const results = result && await Results({ c, url, finished, projects, result });
   const showCollections = !active.length || !!country || !!collection || !!words;
-  const description = `Government files on unidentified things in the sky, from ${countryCount} countries and international bodies.`;
+  const open = projects.filter(p => p.state === "open").length;
+  const description = `${count(catalogue.meta.primaries, "collection")} of government UFO and UAP files from ${countryCount} countries and international bodies: who holds them, what is being read and the published text.`;
+  const datasets = projects.filter(p => progress.get(p.id)?.documents_finished)
+    .map(p => ({ "@type": "Dataset", "@id": url.origin + path(p.id) + "#dataset", name: p.title, url: url.origin + path(p.id) }));
   const structured = { "@context": "https://schema.org", "@type": ["CollectionPage", "DataCatalog"], name: "Archive",
-    url: url.origin + "/archive", description, inLanguage: "en",
-    dataset: projects.filter(p => progress.get(p.id)?.documents_finished).map(p => ({ "@id": url.origin + path(p.id) + "#dataset" })) };
-  return c.html(html`<!DOCTYPE html>${<Shell title="Archive" current="Archive" theme={cookieTheme(c)}
+    url: url.origin + "/archive", description, inLanguage: "en", publisher: projectRef(url.origin),
+    ...(datasets.length ? { dataset: datasets } : {}) };
+  return c.html(html`<!DOCTYPE html>${<Shell title="Archive of government UFO and UAP files" current="Archive" theme={cookieTheme(c)}
     user={shellUser(c)}
     description={description} canonical={url.origin + "/archive"} structured={structured}>
     <link rel="stylesheet" href="/assets/archive/v5/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
@@ -636,7 +640,7 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
           <span class="a-v"><span class={key === "case" ? "case-slug" : undefined}>{encodeURIComponent(params.get(key)!)}</span></span></>)}</p>
         <div class="a-title"><h1>Archive</h1><p class="lead">{count(catalogue.meta.primaries, "collection")} in {countryCount} countries and international bodies.{" "}
           {finished === null ? "— Finished count unavailable." : finished ? count(finished, "document") + " published."
-            : registryFailed ? "— Collection status unavailable." : !projects.length ? "No collections are open yet." : projects.length + (projects.length === 1 ? " is" : " are") + " being read."}</p></div>
+            : registryFailed ? "— Collection status unavailable." : !open ? "No collections are open yet." : open + (open === 1 ? " is" : " are") + " being read."}</p></div>
         {publication.fataMorgana && <><p>Totals last published: {utc(publication.as_of!)}</p><p>These totals are more than five minutes old.</p></>}
         <Filters params={params} browse={browse} totals={totals} today={today} />
       </div>

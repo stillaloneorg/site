@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import type { AccountEnv } from "../accounts/session";
 import { archiveFor } from "../desk/publication";
 import { staticPage } from "./page";
-import { descriptions } from "../discovery/site";
+import { descriptions, researchProject } from "../discovery/site";
 
 const contents = [
   ["what", "What this is"], ["question", "The question"], ["method", "How a page becomes text"],
@@ -91,7 +91,7 @@ export function about(c: Context<AccountEnv>) {
   return staticPage(c, { title: "About", current: "About", description, canonical,
     structured: {
       "@context": "https://schema.org", "@type": "AboutPage", name: "About",
-      url: canonical, description, inLanguage: "en", about: { "@id": origin + "/#project" },
+      url: canonical, description, inLanguage: "en", about: researchProject(origin),
     },
   }, (
     <div class="wrap about-page">

@@ -1288,9 +1288,10 @@ describe("Archive Browse and results", () => {
     expect(html).toContain('rel="canonical" href="https://site.test/archive"');
     const encoded = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1];
     expect(encoded.length).toBeLessThan(1024);
-    expect(JSON.parse(encoded)).toMatchObject({ "@type": ["CollectionPage", "DataCatalog"], name: "Archive", dataset: [] });
+    expect(JSON.parse(encoded)).toMatchObject({ "@type": ["CollectionPage", "DataCatalog"], name: "Archive" });
+    expect(JSON.parse(encoded)).not.toHaveProperty("dataset");
     expect(encoded).not.toMatch(/[<>&]/);
-    expect(html).toContain('content="Government files on unidentified things in the sky, from 63 countries and international bodies."');
+    expect(html).toContain('content="863 collections of government UFO and UAP files from 63 countries and international bodies: who holds them, what is being read and the published text."');
   });
   it("S01 word syntax is inert and bounded", () => {
     expect(searchWords('operacao OR *')).toBe('"operacao" AND "OR"');
@@ -1869,7 +1870,7 @@ describe("Archive collection, file and document states", () => {
     expect(html).toContain('Translated</span><span class="v">—</span>');
     const structured = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1];
     expect(structured.length).toBeLessThan(1024); expect(structured).not.toContain("</script>");
-    expect(JSON.parse(structured)).toMatchObject({ "@type": "CollectionPage", about: { "@type": "Collection", identifier: "br-an", numberOfPages: 3566 } });
+    expect(JSON.parse(structured)).toMatchObject({ "@type": "CollectionPage", about: { "@type": ["Collection", "ArchiveComponent"], identifier: "br-an", materialExtent: "3,566 pages" } });
   });
 
   it("A collection mapped to several catalogue entries takes the first as its primary", async () => {

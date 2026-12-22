@@ -161,6 +161,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Scheduled handler and crons | `src/index.tsx` (row 03 block), `wrangler.jsonc` |
 | Nightly browse summaries and discovery step order | `src/discovery/browse.ts`, `src/discovery/job.ts` |
 | Nightly collection CSVs, multipart writer and current public collections | `src/discovery/csv.ts` |
+| Link preview tags (Open Graph, X card) and their one image at `/social.png` | `Shell` in `src/design/shell.tsx`, `public/assets/social/v1/card.png`, the `/social.png` route in `src/index.tsx` |
 | Sitemap writers, llms.txt, IndexNow comparison and pings | `src/discovery/sitemap.ts`, `src/discovery/llms.ts`, `src/discovery/indexnow.ts` |
 | Exact public export routes and the public IndexNow key route | `src/discovery/serve.ts`, the `// add-discoverability` block of `src/index.tsx` |
 | Description column contract, public-copy predicate and place codes | `src/discovery/fields.ts`, `src/discovery/places.ts` |

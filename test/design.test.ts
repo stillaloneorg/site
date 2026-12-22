@@ -9,7 +9,7 @@ import { catalogue } from "../src/archive/catalogue";
 import archiveCases from "../src/archive/cases.json";
 import { Field } from "../src/design/components";
 import { jsonLd, Shell } from "../src/design/shell";
-import { descriptions } from "../src/discovery/site";
+import { descriptions, researchProject } from "../src/discovery/site";
 import { device, signedInPerson, testEnv } from "./helpers/sign-in";
 
 const origin = "https://site.test";
@@ -79,7 +79,10 @@ async function caseRegistryData(html: string, requestPath?: string) {
       .on('link[rel="canonical"]', { element(el) {
         if (new URL(el.getAttribute("href") ?? "", origin).pathname === page.path) el.removeAttribute("href");
       } })
-      .on('meta[name="description"]', { element(el) { el.setAttribute("content", strip(el.getAttribute("content") ?? "")); } });
+      .on('meta[name="description"], meta[property="og:title"], meta[property="og:description"]', { element(el) { el.setAttribute("content", strip(el.getAttribute("content") ?? "")); } })
+      .on('meta[property="og:url"]', { element(el) {
+        if (new URL(el.getAttribute("content") ?? "", origin).pathname === page.path) el.removeAttribute("content");
+      } });
   }
   let structuredData = "";
   reader.on('script[type="application/ld+json"]', {
@@ -221,7 +224,23 @@ it("renders the Field email type, the handle attributes and the default text inp
   }
 });
 
+const preview = (title: string, description: string, address: string) =>
+  '<meta property="og:type" content="website"/><meta property="og:site_name" content="Still Alone"/>'
+  + `<meta property="og:title" content="${title}"/><meta property="og:description" content="${description}"/><meta property="og:url" content="${address}"/>`
+  + `<meta property="og:image" content="${new URL(address).origin}/social.png"/><meta property="og:image:width" content="1200"/><meta property="og:image:height" content="630"/>`
+  + '<meta property="og:image:alt" content="Are we still alone? Open science on UAP."/><meta name="twitter:card" content="summary_large_image"/><meta name="twitter:site" content="@stillaloneorg"/>';
+
 describe("shell render", () => {
+  it("A page without a canonical address has no link preview", async () => {
+    expect(await Shell({ title: "Sign in", theme: "light" }).toString()).not.toMatch(/og:|twitter:/);
+  });
+  it("The link preview image is a PNG of the size the pages declare", async () => {
+    const response = await app.request(origin + "/social.png", undefined, testEnv());
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("image/png");
+    const view = new DataView(await response.arrayBuffer());
+    expect([view.getUint32(16), view.getUint32(20)]).toEqual([1200, 630]);
+  });
   afterEach(() => { vi.restoreAllMocks(); });
   it("writes optional description, canonical and one safely escaped JSON-LD block after the title", async () => {
     const structured = { name: '</script><script>alert(1)</script>&<>\u2028\u2029' };
@@ -232,7 +251,8 @@ describe("shell render", () => {
       canonical: "https://site.test/archive", structured,
     }).toString();
     const head = html.match(/<head>[\s\S]*?<\/head>/)?.[0];
-    expect(head).toContain('<title>Archive · Still Alone</title><meta name="description" content="Published text &amp; &quot;proofs&quot; &lt;checked&gt;"/><link rel="canonical" href="https://site.test/archive"/><script type="application/ld+json">' + encoded + '</script>');
+    expect(head).toContain('<title>Archive · Still Alone</title><meta name="description" content="Published text &amp; &quot;proofs&quot; &lt;checked&gt;"/><link rel="canonical" href="https://site.test/archive"/>'
+      + preview("Archive", "Published text &amp; &quot;proofs&quot; &lt;checked&gt;", "https://site.test/archive") + '<script type="application/ld+json">' + encoded + '</script>');
     expect(await elements(html, 'meta[name="description"]')).toHaveLength(1);
     expect((await elements(html, 'link[rel="canonical"]')).map(el => el.attrs.href))
       .toEqual(["https://site.test/archive"]);
@@ -254,13 +274,13 @@ describe("shell render", () => {
       const description = path === "/about" ? descriptions.about : descriptions.progress;
       const structured = {
         "@context": "https://schema.org", "@type": path === "/about" ? "AboutPage" : "WebPage", name: title,
-        url: origin + path, description, inLanguage: "en", ...(path === "/about" ? { about: { "@id": origin + "/#project" } } : {}),
+        url: origin + path, description, inLanguage: "en", ...(path === "/about" ? { about: researchProject(origin) } : {}),
       };
       expect(html.match(/<head>[\s\S]*?<\/head>/)?.[0], path).toBe(
         '<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>' +
         `<title>${title} · Still Alone</title>` +
         `<meta name="description" content="${description.replaceAll("'", "&#39;")}"/>` +
-        `<link rel="canonical" href="${origin + path}"/><script type="application/ld+json">${jsonLd(structured)}</script>` +
+        `<link rel="canonical" href="${origin + path}"/>${preview(title, description.replaceAll("'", "&#39;"), origin + path)}<script type="application/ld+json">${jsonLd(structured)}</script>` +
         '<link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous"/>' +
         '<link rel="stylesheet" href="/assets/v6/tokens.css"/><link rel="stylesheet" href="/assets/v7/site.css"/></head>',
       );

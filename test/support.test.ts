@@ -667,10 +667,10 @@ describe("row 28: Support page", () => {
       for (const url of urls.filter((url): url is string => url !== undefined)) expect(new URL(url, origin).origin).toBe(origin);
     }
     const scripts = await elements(html, "script");
-    expect(scripts).toHaveLength(2);
+    expect(scripts).toHaveLength(3);
     expect(scripts.filter(el => el.attrs.src).map(el => el.attrs.src)).toEqual(["/assets/static-pages/v1/pages.js"]);
     const shell = await jsx(Shell, { title: "Support", theme: "light" }).toString();
-    expect(scripts.filter(el => !el.attrs.src).map(el => el.text)).toEqual((await elements(shell, "script")).map(el => el.text));
+    expect(scripts.filter(el => !el.attrs.src && el.attrs.type !== "application/ld+json").map(el => el.text)).toEqual((await elements(shell, "script")).map(el => el.text));
     expect((await elements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toContain("/assets/support/v2/support.css");
     expect(html).not.toMatch(/stripe\.com|patreon\.com|buymeacoffee\.com/i);
   });
