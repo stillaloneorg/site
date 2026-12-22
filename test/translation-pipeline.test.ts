@@ -559,10 +559,10 @@ it("Marks, dates, passage numbers and instruction versions match the contract", 
   const response = await app.request(origin + "/agents.txt", {}, testBindings);
   expect(response.status).toBe(200);
   const file = await response.text();
-  expect(file).toMatch(/^Version: 32$/m);
+  expect(file).toMatch(/^Version: 33$/m);
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(25);
-  for (const match of versions) expect(match[1]).toBe("32");
+  for (const match of versions) expect(match[1]).toBe("33");
   expect(file).toMatch(/^13\. A translation$/m);
   expect(file).toMatch(/^14\. An arbitration$/m);
   const translation = file.split("13. A translation\n")[1].split("14. An arbitration\n")[0].replace(/\s+/g, " ");
