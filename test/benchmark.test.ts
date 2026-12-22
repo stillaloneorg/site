@@ -361,8 +361,8 @@ it("Titles follow other data", async () => {
 it("Overlapping run ranges give the cautious headline whatever the medians", async () => {
   for (const [a, b] of [[[80, 81, 82], [79, 79.5, 80.5]], [[80, 80.4, 82], [79, 80.3, 81]]]) {
     const html = await render(fixture([result("claude-opus-5-5", a), result("grok", b)]));
-    const title = "Opus 5.5 has the highest index; its run range overlaps Grok's";
-    expect(await oneText(html, "h1")).toMatch(/Opus 5\.5 has the highest index; its run range overlaps Grok(?:'|&#39;)s/);
+    const title = "Opus 5.5 has the highest index; its run range overlaps Grok 4.7's";
+    expect(await oneText(html, "h1")).toMatch(/Opus 5\.5 has the highest index; its run range overlaps Grok 4\.7(?:'|&#39;)s/);
     expect((await titles(html))[0].replaceAll("&#39;", "'")).toBe(title);
     expect(html).not.toContain("run range of");
   }
@@ -399,7 +399,7 @@ it("Each chart's title follows changed data", async () => {
       d.pairs.forEach(p => {
         if (!p.a.includes("grok") && !p.b.includes("grok")) p.mean_over_run_pairs = null;
       });
-    }, title: /^Grok is in \d+ of the \d+ best reading pairs$/, affected: ["pairs"] },
+    }, title: /^Grok 4\.7 is in \d+ of the \d+ best reading pairs$/, affected: ["pairs"] },
     { id: "kinds", edit: d => {
       const modelIds = [...new Set(d.rows.map(r => r.model))];
       d.rows.forEach(r => { r.kinds = { ...r.kinds, typed: modelIds.indexOf(r.model) < 9 ? 20 : 100 }; });
@@ -436,6 +436,13 @@ it("Sections follow the approved order", async () => {
   expect(bars.slice(0, 15).map(b => b.attrs["aria-label"])).toEqual(bars.slice(15).map(b => b.attrs["aria-label"]));
   expect(await elements(html, "#index .wide .bar path.bar-fill")).toHaveLength(15);
   expect(await elements(html, "#index .wide .bar rect.glyph")).toHaveLength(0);
+  for (const size of ["wide", "narrow"]) {
+    const rest = await elements(html, `#index .${size} .bar path.bar-rest`);
+    expect(rest).toHaveLength(15);
+    expect(rest.reduce((sum, el) => sum + el.attrs.d.split("M").length - 1, 0)).toBe(74 - 15);
+  }
+  const opus = bars.find(b => b.attrs["data-m"] === "claude-opus-5-6")!.attrs["aria-label"];
+  expect(opus).toContain("Opus 5.6 (max) · Anthropic · index 84.6 · run range 84.1–85.3\nlow 83.2 · medium 83.0 · high 83.3 · xhigh 83.3 · max 84.6");
   for (const el of await elements(html, "#index .narrow .bar rect.bar-fill")) expect(+el.attrs.width).toBeGreaterThan(+el.attrs.height);
   for (const size of ["wide", "narrow"]) {
     const effortRows = await elements(html, `#effort .${size} g[data-m]`);
@@ -492,8 +499,8 @@ it("Index bars and legends reference shared lab logos on the page and in the SVG
 
 it("Axes and word budget", async () => {
   const html = await served();
-  // 74 rows: 334,275 bytes raw and 48,280 with gzip -9, under the 50,000 the page is held to in transfer (D-10, decision 436).
-  expect(encoder.encode(html).length).toBeLessThanOrEqual(340_000);
+  // 74 rows and every effort in the first chart: 341,792 bytes raw and 49,498 with gzip -9, under the 50,000 the page is held to in transfer (D-10, decision 439).
+  expect(encoder.encode(html).length).toBeLessThanOrEqual(345_000);
   for (const axis of await elements(html, "#index .chart > svg")) {
     expect(axis.attrs["aria-label"]).toBe("UAP-Bench index, 0 to 100");
   }
@@ -518,7 +525,7 @@ it("Pair labels name the measure, the runs and the best pairs", async () => {
   expect(await oneText(html, "#pairs .pair-list .note")).toContain("mean of 9 run pairs");
   const list = await elements(html, "#pairs li");
   expect(list).toHaveLength(10);
-  expect(list[0].text).toMatch(/GPT-6\.3 Astra \+ Grok.*8\.4.*10\.7/);
+  expect(list[0].text).toMatch(/GPT-6\.3 Astra \+ Grok 4\.7.*8\.4.*10\.7/);
   expect(list[0].attrs.class).toBe("front");
   const dots = await elements(html, "#pairs .wide .dot");
   const table = await elements(html, "#results tr[data-pair]");
@@ -536,7 +543,7 @@ it("Pair labels name the measure, the runs and the best pairs", async () => {
   ]));
   expect(await elements(shown, "#pairs .wide .dot")).toHaveLength(3);
   expect((await elements(shown, "#pairs .wide .dot[tabindex='0']")).map(d => d.attrs["aria-label"]))
-    .toEqual(expect.arrayContaining([expect.stringContaining("Opus 5.5 + Grok"), expect.stringContaining("Opus 5.5 + GPT-6.2 Astra")]));
+    .toEqual(expect.arrayContaining([expect.stringContaining("Opus 5.5 + Grok 4.7"), expect.stringContaining("Opus 5.5 + GPT-6.2 Astra")]));
   expect(await elements(shown, "#pairs .wide .dot[tabindex='0']")).toHaveLength(2);
 });
 

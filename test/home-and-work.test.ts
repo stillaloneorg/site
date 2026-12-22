@@ -3237,14 +3237,14 @@ describe("Take part second-read words from independent benchmark fixtures", () =
   it("Second-read mini ticket after two families", async () => {
     const words = await workWords();
     expect(words(["gpt", "claude"], workFixtureRows())).toEqual({
-      text: "Anthropic and OpenAI models have already read it. For the second reading we recommend Muse Wonder Full 1.0 or Grok.", link: true,
+      text: "Anthropic and OpenAI models have already read it. For the second reading we recommend Muse Wonder Full 1.0 or Grok 4.7.", link: true,
     });
   });
 
   it("Three barred families use provider names in menu order joined A, B and C", async () => {
     const words = await workWords();
     expect(words(["gemini", "gpt", "claude"], workFixtureRows())).toEqual({
-      text: "Anthropic, OpenAI and Google models have already read it. For the second reading we recommend Muse Wonder Full 1.0 or Grok.", link: true,
+      text: "Anthropic, OpenAI and Google models have already read it. For the second reading we recommend Muse Wonder Full 1.0 or Grok 4.7.", link: true,
     });
   });
 
@@ -3277,7 +3277,7 @@ describe("Take part second-read words from independent benchmark fixtures", () =
     expect(words(["openai"], workFixtureRows())).toEqual({ text: secondFallback, link: false });
     const rows = [workFixtureRow("unlisted-model", 99), workFixtureRow("grok", 50)];
     expect(words(["gpt"], rows)).toEqual({
-      text: "OpenAI models have already read it. For the second reading we recommend Grok.", link: true,
+      text: "OpenAI models have already read it. For the second reading we recommend Grok 4.7.", link: true,
     });
   });
 
@@ -3297,10 +3297,10 @@ describe("Take part second-read words from independent benchmark fixtures", () =
     const words = await workWords();
     const rows = [workFixtureRow("gemini-4-neon", 95), workFixtureRow("grok", 70)];
     expect(words(["gemini"], rows)).toEqual({
-      text: "Google models have already read it. For the second reading we recommend Grok.", link: true,
+      text: "Google models have already read it. For the second reading we recommend Grok 4.7.", link: true,
     });
     expect(words(["other"], rows)).toEqual({
-      text: "Other models have already read it. For the second reading we recommend Gemini 4 Neon or Grok.", link: true,
+      text: "Other models have already read it. For the second reading we recommend Gemini 4 Neon or Grok 4.7.", link: true,
     });
   });
 
@@ -3318,7 +3318,7 @@ describe("Take part second-read words from independent benchmark fixtures", () =
     });
     const tied = [workFixtureRow("grok", 90), workFixtureRow("claude-opus-5-5", 90)];
     expect(words(["gpt"], tied)).toEqual({
-      text: "OpenAI models have already read it. For the second reading we recommend Opus 5.5 or Grok.", link: true,
+      text: "OpenAI models have already read it. For the second reading we recommend Opus 5.5 or Grok 4.7.", link: true,
     });
   });
 
@@ -3334,7 +3334,7 @@ describe("Take part second-read words from independent benchmark fixtures", () =
     expect(tickets).toHaveLength(3);
     const sentences = [
       "OpenAI models have already read it. For the second reading we recommend Fable 5.2 or Muse Wonder Full 1.0.",
-      "Anthropic and OpenAI models have already read it. For the second reading we recommend Muse Wonder Full 1.0 or Grok.",
+      "Anthropic and OpenAI models have already read it. For the second reading we recommend Muse Wonder Full 1.0 or Grok 4.7.",
       secondFallback,
     ];
     for (const [i, ticket] of tickets.entries()) {

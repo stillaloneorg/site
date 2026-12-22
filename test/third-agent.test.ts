@@ -1789,7 +1789,7 @@ describe("recommendation", () => {
   });
   it("Today's recommendation table gives all 25 measured or unmeasured cells", () => {
     expect(kinds.map(kind => providers.map(provider => recommend(provider, kind)))).toEqual([
-      ["Fable 5.2 (xhigh) · 85.3", "GPT-6.2 Astra (high) · 84.3", "Not measured yet", "Grok (high) · 76.3", "Muse Wonder Full 1.0 (high) · 79.8"],
+      ["Fable 5.2 (xhigh) · 85.3", "GPT-6.2 Astra (high) · 84.3", "Not measured yet", "Grok 4.7 (high) · 76.3", "Muse Wonder Full 1.0 (high) · 79.8"],
       ["Not measured yet", "Not measured yet", "Not measured yet", "Not measured yet", "Not measured yet"],
       ["Not measured yet", "Not measured yet", "Not measured yet", "Not measured yet", "Not measured yet"],
       ["Fable 5.2 (xhigh) · 85.3", "GPT-6.2 Astra (high) · 84.3", "Not eligible", "Not eligible", "Not eligible"],
@@ -1817,7 +1817,7 @@ describe("recommendation", () => {
   });
   it("Today's secondReadWords keeps names only and its limit of two", () => {
     expect(secondReadWords(["gpt"])).toEqual({ text: "OpenAI models have already read it. For the second reading we recommend Fable 5.2 or Muse Wonder Full 1.0.", link: true });
-    expect(secondReadWords(["claude", "gpt"])).toEqual({ text: "Anthropic and OpenAI models have already read it. For the second reading we recommend Muse Wonder Full 1.0 or Grok.", link: true });
+    expect(secondReadWords(["claude", "gpt"])).toEqual({ text: "Anthropic and OpenAI models have already read it. For the second reading we recommend Muse Wonder Full 1.0 or Grok 4.7.", link: true });
   });
   it("Departure 21 keeps the model suggestion on Agent setup", async () => {
     const html = await peoplePage("/benchmark");

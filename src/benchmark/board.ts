@@ -31,7 +31,7 @@ export const models = new Map<string, [string, string]>([
   ["gpt-6.3-astra", ["GPT-6.3 Astra", "OpenAI"]],
   ["gpt-6.2-astra", ["GPT-6.2 Astra", "OpenAI"]], ["gpt-6.2-sol", ["GPT-6.2 Sol", "OpenAI"]],
   ["gpt-6.1-terra", ["GPT-6.1 Terra", "OpenAI"]], ["gpt-6-luna", ["GPT-6 Luna", "OpenAI"]],
-  ["grok", ["Grok", "xAI"]], ["muse-wonder-full-1.0", ["Muse Wonder Full 1.0", "Meta"]],
+  ["grok", ["Grok 4.7", "xAI"]], ["muse-wonder-full-1.0", ["Muse Wonder Full 1.0", "Meta"]],
   ["muse-spark-1.3", ["Muse Spark 1.3", "Meta"]], ["muse-ember-1.1", ["Muse Ember 1.1", "Meta"]],
   ["gemini-4-neon", ["Gemini 4 Neon", "Google"]],
 ]);
