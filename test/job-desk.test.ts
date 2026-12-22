@@ -399,7 +399,7 @@ it("A submission writes the reading once and a retry gets the same receipt", asy
   }
   expect(json).not.toContain("Changed reading");
   // add-page-notes D-4: the desk's stamps sit beside the texts.
-  await leaseEvent(job.lease, "submitted", { texts: object, pages: hashes, instructions: 32, tool: "local",
+  await leaseEvent(job.lease, "submitted", { texts: object, pages: hashes, instructions: 33, tool: "local",
     counts: { version: 1, pages: Object.fromEntries(body.pages.map(({ page }) => [page, expect.any(Object)])) } });
 });
 
@@ -429,7 +429,7 @@ it("Competing submissions keep separate objects and the event names the winning 
     const [{ page, text, sha256 }] = JSON.parse(json);
     expect([page, sha256]).toEqual([id, await hash(text)]);
     texts.push(text);
-    if (text === winner.pages[0].text) expect(detail).toEqual({ texts: key, pages: { [id]: sha256 }, instructions: 32, tool: "local",
+    if (text === winner.pages[0].text) expect(detail).toEqual({ texts: key, pages: { [id]: sha256 }, instructions: 33, tool: "local",
       counts: { version: 1, pages: { [id]: expect.any(Object) } } });
   }
   expect(texts.sort()).toEqual([winner.pages[0].text, loser.pages[0].text].sort());
