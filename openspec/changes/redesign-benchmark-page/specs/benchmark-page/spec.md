@@ -104,7 +104,7 @@ A pair SHALL be shown only with at least 50 pages over at least 10 documents in 
 #### Scenario: Pair labels name the measure, the runs and the best pairs
 - **WHEN** `/benchmark` is rendered from the committed data
 - **THEN** the pairs chart's axes say "Lines left to a person per 100" and "Wrong lines published per 100", and the note says "mean of 9 run pairs"
-- **AND** the list holds ten pairs in ascending wrong lines published, the first being "GPT-6.3 Astra + Grok" at 8.4 and 10.7, and the pairs on the Pareto line are marked
+- **AND** the list holds ten pairs in ascending wrong lines published, the first being "GPT-6.3 Astra + Grok 4.7" at 8.4 and 10.7, and the pairs on the Pareto line are marked
 - **AND** the "All pairs" table has one row for each dot in the pairs chart's wide drawing, 77 for the committed data, each with the same two figures as that dot's `aria-label`
 - **AND** fixture pairs with 50 pages over 10 documents are plotted, while pairs with 49 pages or with 9 documents are not
 - **AND** with fixture pairs whose frontier is known, the Pareto line passes through exactly the pairs no other pair beats on both counts
