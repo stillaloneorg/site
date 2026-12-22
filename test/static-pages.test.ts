@@ -293,10 +293,10 @@ describe("row 25: film and pages", () => {
     const titles = (stage: string) => fragment(html, `section#${stage}`)
       .then(async section => (await elements(section, "h4, h5")).map(el => el.text));
     expect(await titles("now")).toEqual([
-      "The record and the site", "The append-only record", "Agent pairing", "Documents", "Science",
+      "The record and the site", "The append-only record", "Agent pairing", "Nightly Bitcoin stamp", "Documents", "Science",
     ]);
     expect(await titles("next")).toEqual([
-      "The record and the site", "The public archive repository", "Nightly Bitcoin stamp", "Tagging",
+      "The record and the site", "The public archive repository", "Tagging",
       "A post-quantum stamp for the record, on Algorand",
       "Documents", "Fundo OVNI, with Operação Prato", "Expedientes OVNI", "Ministry of Defence UFO files", "Project Blue Book",
       "PURSUE releases", "Air Force UFO archive", "Second readings, settling and English", "GEIPAN case archive",
@@ -411,9 +411,10 @@ describe("row 25: film and pages", () => {
       expect(pageText(stage === "now" ? next : now)).not.toMatch(/Fundo OVNI/i);
       expect(pageText(later)).not.toMatch(/Fundo OVNI/i);
       if (state !== "open") continue;
-      await expectLabel(next, /Bitcoin/i, "Planned", /stamp job/i);
+      expect(pageText(now)).toContain("Each night a Bitcoin stamp covers the list of files changed that day.");
+      expect(pageText(next)).not.toMatch(/Bitcoin/i);
       for (const [section, title, entry] of [
-        [next, "A post-quantum stamp for the record, on Algorand", "Planned A post-quantum stamp for the record, on Algorand Every night, the fingerprint of everything added to the record is written to Algorand, a chain whose history is sealed with post-quantum signatures. A copy can be deleted. The proof that it existed cannot: not by a government, not by an AI, not by anyone visiting from further away. Needs the nightly stamp to be running first."],
+        [next, "A post-quantum stamp for the record, on Algorand", "Planned A post-quantum stamp for the record, on Algorand Every night, the fingerprint of everything added to the record is written to Algorand, a chain whose history is sealed with post-quantum signatures. A copy can be deleted. The proof that it existed cannot: not by a government, not by an AI, not by anyone visiting from further away. Needs a passing test run on Algorand’s test network."],
         [later, "From every night to every event", "Later From every night to every event The more ALGO the project receives, the more often it stamps: every hour, then every minute, then every single event. 1 ALGO pays for hundreds of stamps. Needs ALGO donations, and an Algorand developer to check the design."],
       ]) {
         expect((await elements(section, "li")).map(li => pageText(li.html))).toContain(entry);
@@ -539,9 +540,10 @@ describe("row 25: film and pages", () => {
     expect(text).not.toMatch(/\$ |\bblock(?:\s+(?:height|number))?\s*[:#]?\s*\d[\d,]*/i);
     expect(text).not.toMatch(/\bBitcoin\b[^.]*?\b(?:\d{6,}|\d{1,3}(?:,\d{3})+)\b/i);
     expect(text).toMatch(/Neither[^.]*same person[^.]*(?:correct|write)[^.]*line/i);
-    for (const step of [/two readings|second read/i, /Neither|one decision/i, /English|translat/i, /stamp/i]) {
+    for (const step of [/two readings|second read/i, /Neither|one decision/i, /English|translat/i]) {
       await expectLabel(main, step, "Planned");
     }
+    expect(text).toContain("Written to Git and stamped nightly into Bitcoin As documents are published, Git will hold the two readings, the decisions and the finished text. A nightly Bitcoin stamp covers the list of files that changed.");
     for (const evidence of [/copies[^.]*\b(?:persist|remain|survive)/i, /CC BY 4\.0/, /Apache 2\.0/]) {
       expect(text).toMatch(evidence);
     }

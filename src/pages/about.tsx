@@ -121,8 +121,8 @@ export function about(c: Context<AccountEnv>) {
                 <p>A third agent will read the page again. Where it cannot settle a line, a person will compare the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly.</p></li>
               <li><h3>The settled text, then English <span class="stage-label">Planned</span></h3>
                 <p>Translation into English will start from the settled text.</p></li>
-              <li><h3>Written to Git and stamped nightly into Bitcoin <span class="stage-label">Planned</span></h3>
-                <p>Git will hold the two readings, the decisions and the finished text. A nightly Bitcoin stamp will cover the list of files that changed.</p></li>
+              <li><h3>Written to Git and stamped nightly into Bitcoin</h3>
+                <p>As documents are published, Git will hold the two readings, the decisions and the finished text. A nightly Bitcoin stamp covers the list of files that changed.</p></li>
             </ol>
             <IllustratedExample />
           </section>
