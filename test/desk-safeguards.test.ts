@@ -770,7 +770,7 @@ describe("agreement report", () => {
     };
     await tick(env);
     expect(env.EMAIL.messages).toHaveLength(0);
-    await tick({ ...env, ENVIRONMENT: "production", INDEXNOW_KEY: "abe6c28bdc4f7dba695e0d88648fd6e0", MC_ACCESS_TEAM_DOMAIN: "", MC_ACCESS_AUD: "", MC_ACCESS_CLIENT_ID: "" });
+    await tick({ ...env, ENVIRONMENT: "production", INDEXNOW_KEY: "abe6c28bdc4f7dba695e0d88648fd6e0", GA4_MEASUREMENT_ID: "G-DWJGRZ3W3T", CLARITY_PROJECT_ID: "zpd1f3567p", MC_ACCESS_TEAM_DOMAIN: "", MC_ACCESS_AUD: "", MC_ACCESS_CLIENT_ID: "" });
     expect(env.EMAIL.messages).toHaveLength(1);
     expect(env.EMAIL.messages[0].to).toBe("firstcontact@stillalone.org");
     expect(env.EMAIL.messages[0].text).toContain("owner-a / owner-b: 20");

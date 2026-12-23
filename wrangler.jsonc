@@ -40,7 +40,7 @@
       "name": "stillalone-site-production",
       // INDEXNOW_KEY is public by the protocol's design; it turned IndexNow on at the public switch (docs/launch.md D3.2)
       "vars": {
-        "ENVIRONMENT": "production", "INDEXNOW_KEY": "abe6c28bdc4f7dba695e0d88648fd6e0", "GA4_MEASUREMENT_ID": "", "CLARITY_PROJECT_ID": "",
+        "ENVIRONMENT": "production", "INDEXNOW_KEY": "abe6c28bdc4f7dba695e0d88648fd6e0", "GA4_MEASUREMENT_ID": "G-DWJGRZ3W3T", "CLARITY_PROJECT_ID": "zpd1f3567p",
         "MC_ACCESS_TEAM_DOMAIN": "", "MC_ACCESS_AUD": "", "MC_ACCESS_CLIENT_ID": ""
       },
       // row 34: the rehearsal used the hidden preview host; from decision 409 the friends' soft launch also uses stillalone.org,
