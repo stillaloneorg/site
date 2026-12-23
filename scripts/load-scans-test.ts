@@ -1189,10 +1189,17 @@ test("Holding a shown page removes its reading and display digests and preserves
 
 // The same PDFs exercise the original refusals and the opt-in whole-page renders.
 const poppler = /^pdftoppm version (\S+)/.exec(spawnSync("pdftoppm", ["-v"], { encoding: "utf8" }).stderr)![1];
-function renderedLine(result: Result, file: string, pages: number, dpi: number, counts: Record<string, number>) {
+const packer: string = createRequire(createRequire(import.meta.url).resolve("wrangler"))("sharp").versions.sharp;
+const versions = `pdftoppm ${poppler} and sharp ${packer}`.replace(/\./g, "\\.");
+async function rgb(png: Buffer): Promise<Buffer> {
+  // 8-bit truecolour with no palette, as Poppler writes it.
+  assert.deepEqual([...png.subarray(24, 26)], [8, 2]);
+  return createRequire(createRequire(import.meta.url).resolve("wrangler"))("sharp")(png, { limitInputPixels: false }).raw().toBuffer();
+}
+function renderedLine(result: Result, file: string, pages: number, dpi: number, counts: Record<string, number>, packed = true) {
   const reasons = ["multiple-images", "jpx-jbig2", "no-image", "tiny-stencil", "coverage", "soft-mask", "stencil", "drawn-over"];
   const totals = reasons.map(reason => `${reason}=${counts[reason] ?? 0}`).join(" ");
-  line(result, `rendered ${file} pages=${pages} ${totals} dpi=${dpi} pdftoppm=${poppler}`);
+  line(result, `rendered ${file} pages=${pages} ${totals} dpi=${dpi} pdftoppm=${poppler}${packed ? ` sharp=${packer}` : ""}`);
 }
 const renderCases = [["multiple", "multiple embedded images", "multiple-images", "multiple embedded images"],
   ["jpx", "unsupported image encoding jpx", "jpx-jbig2", "jpx image"], ["jbig2", "unsupported image encoding jbig2", "jpx-jbig2", "jbig2 image"],
@@ -1234,7 +1241,7 @@ for (const [kind, , reason, note] of renderCases) {
     assert.equal(entry.page_sha256, f.objects.get(f.key(kind) + ".page")!.hash);
     assert.equal(entry.small_sha256, f.objects.get(f.key(kind) + ".small")!.hash);
     const yaml = readFileSync(join(f.checkout, f.path(kind)), "utf8");
-    assert.match(yaml, new RegExp(`- page: 1 # rendered by pdftoppm ${poppler.replace(/\./g, "\\.")} at 300 dpi: ${note}$`, "m"));
+    assert.match(yaml, new RegExp(`- page: 1 # rendered by pdftoppm ${poppler.replace(/\./g, "\\.")} at 300 dpi, packed by sharp ${packer.replace(/\./g, "\\.")}: ${note}$`, "m"));
     // The render is byte-identical on the reload, so it uploads nothing and keeps the list.
     f.commit();
     f.requests.length = 0;
@@ -1268,9 +1275,9 @@ test("--render stores the drawing the check flagged and keeps checked images and
     const reference = join(f.dir, file + "-reference");
     execFileSync("pdftoppm", ["-png", "-r", "150", "-cropbox", "-singlefile", join(f.dir, file + ".pdf"), reference]);
     const stored = f.objects.get(f.key(file))!;
-    assert.deepEqual(stored.body, readFileSync(reference + ".png"));
+    assert.ok((await rgb(stored.body)).equals(await rgb(readFileSync(reference + ".png"))));
     assert.equal(validList(f, file).pages[0].sha256, sha256(stored.body));
-    assert.ok(readFileSync(join(f.checkout, f.path(file)), "utf8").includes(`# rendered by pdftoppm ${poppler} at 150 dpi: ${note}`));
+    assert.ok(readFileSync(join(f.checkout, f.path(file)), "utf8").includes(`# rendered by pdftoppm ${poppler} at 150 dpi, packed by sharp ${packer}: ${note}`));
   }
   assert.deepEqual(f.objects.get(f.key("checked"))!.body, jpeg);
   assert.deepEqual(pngSize(f.objects.get(f.key("exact"))!.body), [8, 16]);
@@ -1304,7 +1311,7 @@ test("--render reports tiny stencils as the reason even when the page has no oth
   renderedLine(result, "combined", 4, 150, { "tiny-stencil": 4 });
   const yaml = readFileSync(join(f.checkout, f.path("combined")), "utf8");
   for (const page of [1, 2, 3, 4]) {
-    assert.match(yaml, new RegExp(`- page: ${page} # rendered by pdftoppm \\S+ at 150 dpi: tiny stencils of at most 16 samples$`, "m"));
+    assert.match(yaml, new RegExp(`- page: ${page} # rendered by pdftoppm \\S+ at 150 dpi, packed by sharp \\S+: tiny stencils of at most 16 samples$`, "m"));
   }
 });
 
@@ -1339,7 +1346,7 @@ test("--render draws a page whose only refusal is an image not covering it, at t
     assert.ok(pixels.equals(reference), `${name}: the stored scan is the page's render`);
     assert.ok(pixels.some(value => value < 64) && pixels.some(value => value > 160), `${name}: a blank page would fail here`);
     assert.match(readFileSync(join(f.checkout, f.path(name)), "utf8"),
-      new RegExp(`- page: 1 # rendered by pdftoppm \\S+ at 300 dpi: image does not cover its page$`, "m"));
+      new RegExp(`- page: 1 # rendered by pdftoppm \\S+ at 300 dpi, packed by sharp \\S+: image does not cover its page$`, "m"));
   }
 });
 
@@ -1376,8 +1383,39 @@ test("A render that differs from the recorded digest stops before anything is se
   f.commit();
   const result = await f.batch([{ file: "none", source: f.source("none.pdf", pdf), pages: 1 }], ["--render", "300", "--apply"]);
   refused(f, result, "none", new RegExp(`^row 1 \\(none\\): page 1: the render differs from the recorded digest\\. Nothing was replaced\\.\\n` +
-    `list ${recorded}, render [0-9a-f]{64}, pdftoppm ${poppler.replace(/\./g, "\\.")} at 300 dpi\\n$`));
+    `list ${recorded}, render [0-9a-f]{64}, ${versions} at 300 dpi\\n$`));
   assert.equal(readFileSync(join(f.checkout, f.path("none")), "utf8"), original);
+});
+
+test("A list that recorded Poppler's own PNG reloads unchanged, with its old note", async t => {
+  const f = await fixture(t);
+  const row = { file: "none", source: f.source("none.pdf", renderPdf("none")), pages: 1 }, flags = ["--render", "300"];
+  execFileSync("pdftoppm", ["-png", "-r", "300", "-cropbox", "-singlefile", row.source, join(f.dir, "old")]);
+  const old = readFileSync(join(f.dir, "old.png"));
+  f.write(f.path("none"), `file: none\nholder_url: https://holder.invalid/file\nfile_sha256: ${sha256(renderPdf("none"))}\npage_count: 1\nscan: shown\ntext: publish\npages:\n` +
+    `  - page: 1 # rendered by pdftoppm ${poppler} at 300 dpi: no embedded image\n    sha256: ${sha256(old)}\n`);
+  f.commit();
+  const dry = await f.batch([row], flags);
+  ok(dry);
+  renderedLine(dry, "none", 1, 300, { "no-image": 1 }, false);
+  ok(await f.batch([row], [...flags, "--apply"]));
+  assert.ok(f.objects.get(f.key("none"))!.body.equals(old));
+  const yaml = readFileSync(join(f.checkout, f.path("none")), "utf8");
+  assert.match(yaml, new RegExp(`- page: 1 # rendered by pdftoppm ${poppler.replace(/\./g, "\\.")} at 300 dpi: no embedded image$`, "m"));
+  assert.doesNotMatch(yaml, /packed by/);
+});
+
+test("Grey, colour and very large pages keep every pixel Poppler draws, in 8-bit RGB", async t => {
+  const f = await fixture(t);
+  const pages = { grey: stencilPdf("0.5 g 10 10 50 50 re f"), colour: stencilPdf("1 0.2 0 rg 10 10 50 50 re f 0 0.4 0.9 RG 5 w 20 90 m 130 250 l S"),
+    large: stencilPdf("0 0.5 0.3 rg 100 100 900 1200 re f 9 w 0 0 m 1440 1800 l S", { box: [1440, 1800], crop: [1440, 1800] }) };
+  const rows = Object.entries(pages).map(([file, pdf]) => ({ file, source: f.source(file + ".pdf", pdf), pages: 1 }));
+  ok(await f.batch(rows, ["--render", "200", "--apply"]));
+  for (const row of rows) {
+    execFileSync("pdftoppm", ["-png", "-r", "200", "-cropbox", "-singlefile", row.source, join(f.dir, row.file + "-reference")]);
+    assert.ok((await rgb(f.objects.get(f.key(row.file))!.body)).equals(await rgb(readFileSync(join(f.dir, row.file + "-reference.png")))), row.file);
+  }
+  assert.deepEqual(pngSize(f.objects.get(f.key("large"))!.body), [4000, 5000]);
 });
 
 test("--render takes a resolution from 72 to 600 dpi and only where a source is read", async t => {
@@ -1424,36 +1462,39 @@ test("--render keeps a PNG that Poppler drew despite a Syntax Error", async t =>
     ok(run);
     assert.equal(run.stderr, "");
   }
-  assert.deepEqual(f.objects.get(f.key("warned"))!.body, readFileSync(reference + ".png"));
+  assert.ok((await rgb(f.objects.get(f.key("warned"))!.body)).equals(await rgb(readFileSync(reference + ".png"))));
 });
 
-test("--render accepts a Syntax Warning only with a successful exit and a nonempty PNG", async t => {
+test("--render accepts a Syntax Warning only with a successful exit and a complete image", async t => {
   const f = await fixture(t);
   const row = { file: "warned", source: f.source("warned.pdf", renderPdf("none")), pages: 1 };
-  execFileSync("pdftoppm", ["-png", "-r", "72", "-cropbox", "-singlefile", row.source, join(f.dir, "reference")]);
+  execFileSync("pdftoppm", ["-r", "72", "-cropbox", "-singlefile", row.source, join(f.dir, "reference")]);
+  const reference = readFileSync(join(f.dir, "reference.ppm"));
   writeFileSync(join(f.dir, "pdftoppm"), `#!/bin/sh
 if [ "$1" = "-v" ]; then echo "pdftoppm version fixture" >&2; exit 0; fi
 for output do :; done
 echo "Syntax Warning: Could not parse ligature component" >&2
 case "$MODE" in
   missing) exit 0;;
-  empty) : > "$output.png"; exit 0;;
+  empty) : > "$output.ppm"; exit 0;;
+  short) head -c 5000 "$HOME/reference.ppm" > "$output.ppm"; exit 0;;
 esac
-cp "$HOME/reference.png" "$output.png" || exit 1
+cp "$HOME/reference.ppm" "$output.ppm" || exit 1
 if [ "$MODE" = failed ]; then echo "write failed" >&2; exit 1; fi
 exit 0
 `, { mode: 0o755 });
   const flags = ["--render", "72", "--apply"];
   for (const MODE of ["missing", "empty"]) {
-    refused(f, await f.batch([row], flags, { MODE }), "warned", /^row 1 \(warned\): page 1: pdftoppm produced no PNG\n$/);
+    refused(f, await f.batch([row], flags, { MODE }), "warned", /^row 1 \(warned\): page 1: pdftoppm produced no image\n$/);
   }
+  refused(f, await f.batch([row], flags, { MODE: "short" }), "warned", /^row 1 \(warned\): page 1: pdftoppm produced an incomplete image\n$/);
   refused(f, await f.batch([row], flags, { MODE: "failed" }), "warned",
     /^row 1 \(warned\): page 1: pdftoppm reported an error rendering the page: write failed\n$/);
   assert.equal(existsSync(join(f.checkout, f.path("warned"))), false);
   const result = await f.batch([row], flags, { MODE: "ok" });
   ok(result);
   assert.equal(result.stderr, "");
-  assert.deepEqual(f.objects.get(f.key("warned"))!.body, readFileSync(join(f.dir, "reference.png")));
+  assert.ok(reference.subarray(-144 * 288 * 3).equals(await rgb(f.objects.get(f.key("warned"))!.body)));
 });
 
 test("A reload at another resolution stops at the recorded digest, in a dry run and with --apply", async t => {
@@ -1466,7 +1507,7 @@ test("A reload at another resolution stops at the recorded digest, in a dry run 
   rmSync(f.marker);
   for (const flags of [[], ["--apply"]]) {
     refused(f, await f.batch([row], ["--render", "96", ...flags]), "none", new RegExp(`^row 1 \\(none\\): page 1: the render differs from the recorded digest\\. ` +
-      `Nothing was replaced\\.\\nlist ${recorded}, render [0-9a-f]{64}, pdftoppm ${poppler.replace(/\./g, "\\.")} at 96 dpi\\n$`));
+      `Nothing was replaced\\.\\nlist ${recorded}, render [0-9a-f]{64}, ${versions} at 96 dpi\\n$`));
   }
   assert.equal(readFileSync(join(f.checkout, f.path("none")), "utf8"), yaml);
 });
@@ -1478,7 +1519,7 @@ test("The rendered note lands on its own page whatever the list's order, and a m
   execFileSync("pdfunite", ["none.pdf", "a.pdf"].map(name => join(f.dir, name)).concat(join(f.dir, "two.pdf")));
   const row = { file: "two", source: join(f.dir, "two.pdf"), pages: 2 };
   ok(await f.batch([row], ["--render", "72", "--apply"]));
-  const note = new RegExp(`^\\s*- page: 1 # rendered by pdftoppm \\S+ at 72 dpi: no embedded image$`, "m");
+  const note = new RegExp(`^\\s*- page: 1 # rendered by pdftoppm \\S+ at 72 dpi, packed by sharp \\S+: no embedded image$`, "m");
   assert.match(readFileSync(join(f.checkout, f.path("two")), "utf8"), note);
   const loaded = parse(readFileSync(join(f.checkout, f.path("two")), "utf8"));
   // The same values without the note: the dry run writes it back.
