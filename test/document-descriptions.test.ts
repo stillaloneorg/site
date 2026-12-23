@@ -343,7 +343,7 @@ describe("document descriptions: pure rules", () => {
     const b = description({ summary: "Missing summary." });
     const result = settled(settleDescription({ ...input(), a, b, original }));
     expect(result.summarySource).toBe("facts");
-    const file = descriptionFile({ settled: result, a, b, check: null, namedCases: [], origin: siteOrigin("production"), document });
+    const file = descriptionFile({ settled: result, a, b, check: null, namedCases: [], origin: siteOrigin("production"), document, at: 1_800_000_000 });
     for (const value of [result.title, result.factsSentence, JSON.stringify(result.tags), JSON.stringify(result.chips), file.split("\n---\n")[0]]) {
       expect(value).not.toMatch(/Luma|Vexley/);
     }
@@ -359,8 +359,8 @@ describe("document descriptions: pure rules", () => {
     const expected = [
       "---", 'type: "Archival document"', 'title: "Report on a sighting at Lake Town, Mississippi, United States, 1960"',
       'description: "Report of lights."', 'resource: "https://stillalone.org/archive/invented/notes/d001"',
-      'tags: ["Report","Mississippi","United States","still open"]', 'sources: ["d001.md","file.yaml"]',
-      'generated: {"by":"process:stillalone-desk"}', 'license: "CC-BY-4.0"',
+      'tags: ["Report","Mississippi","United States","still open"]', 'sources: [{"resource":"d001.md"},{"resource":"file.yaml"}]',
+      'generated: {"by":"process:stillalone-desk","at":"2027-01-15T08:00:00Z"}', 'license: "CC-BY-4.0"',
       'x-stillalone-facts: {"doc_type":"report","doc_date":"1960","named_case":"","sightings":"one","event_date":"1959-12","region":"US-MS","country":"US","conclusion":"open"}',
       'x-stillalone-printed: {"printed_title":"Report","issuer":"Invented Office","place":"Lake Town","conclusion_words":"","sightings_count":null}',
       'x-stillalone-summary: "r1"', 'x-stillalone-checks: {"r1":"passed","r2":"failed"}',
@@ -369,12 +369,12 @@ describe("document descriptions: pure rules", () => {
       'x-stillalone-readings: {"r1":{"printed_title":"Report","doc_type":"report","doc_date":"1960","issuer":"Invented Office","named_case":"","sightings":"one","sightings_count":null,"event_date":"1959-12","place":"Lake Town","region":"US-MS","country":"US","conclusion":"open","conclusion_words":"","summary":"Report of lights."},"r2":{"printed_title":"Report","doc_type":"report","doc_date":"1960","issuer":"Invented Office","named_case":"","sightings":"one","sightings_count":null,"event_date":"1959-12","place":"Lake Town","region":"US-MS","country":"US","conclusion":"not_stated","conclusion_words":"","summary":"UFO."},"check":{"reader":"invented-reader","model":"gpt-6.2-astra","description":{"printed_title":"Report","doc_type":"report","doc_date":"1960","issuer":"Invented Office","named_case":"","sightings":"one","sightings_count":null,"event_date":"1959-12","place":"Lake Town","region":"US-MS","country":"US","conclusion":"open","conclusion_words":"","summary":""}}}',
       "---", "Report of lights.", "",
     ].join("\n");
-    expect(descriptionFile({ settled: result, a, b, check, namedCases: [namedCases[2]], origin: siteOrigin("production"), document })).toBe(expected);
-    const noCheck = descriptionFile({ settled: result, a, b, check: null, namedCases: [], origin: siteOrigin("staging"), document });
+    expect(descriptionFile({ settled: result, a, b, check, namedCases: [namedCases[2]], origin: siteOrigin("production"), document, at: 1_800_000_000 })).toBe(expected);
+    const noCheck = descriptionFile({ settled: result, a, b, check: null, namedCases: [], origin: siteOrigin("staging"), document, at: 1_800_000_000 });
     expect(noCheck).not.toContain('"check":');
     expect(noCheck).toContain('resource: "https://staging.stillalone.org/archive/invented/notes/d001"\n');
     const escaped = descriptionFile({ settled: { ...result, title: 'Report: "lights"\nsecond line' }, a, b, check: null,
-      namedCases: [], origin: siteOrigin("staging"), document });
+      namedCases: [], origin: siteOrigin("staging"), document, at: 1_800_000_000 });
     expect(escaped).toContain('title: "Report: \\"lights\\"\\nsecond line"\n');
   });
 

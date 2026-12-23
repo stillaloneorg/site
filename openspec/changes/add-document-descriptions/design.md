@@ -119,8 +119,8 @@ title: "Socorro (1964): report, 1964-04-27"
 description: "<the shown summary>"
 resource: "https://stillalone.org/archive/<project>/<file>/dNNN"
 tags: ["Report", "Socorro (1964)", "New Mexico", "United States", "unidentified"]
-sources: ["dNNN.md", "file.yaml"]
-generated: {"by": "process:stillalone-desk"}
+sources: [{"resource": "dNNN.md"}, {"resource": "file.yaml"}]
+generated: {"by": "process:stillalone-desk", "at": "<the latest settled page, English or check behind it>"}
 license: "CC-BY-4.0"
 x-stillalone-facts: {"doc_type": "report", "doc_date": "1964-04-27", ...}
 x-stillalone-printed: {"printed_title": "...", "issuer": "...", ...}
@@ -133,7 +133,7 @@ x-stillalone-readings: {"r1": {...}, "r2": {...}, "check": {"reader": "<handle o
 <the shown summary>
 ```
 
-`sources` names `file.yaml`, which carries the holder's record (the registry path, commit and blob, and each page's holder address); `x-stillalone-checks` gives the text check's result for each reader's summary. With the file's raw values, the named-case list and the settled text, anyone can recompute every settled value. `r1` and `r2` are the audit's reader keys; `resource` uses the environment's origin (`https://staging.stillalone.org` on staging). No `verified` key: no actor checks the description against its sources (plan, Part 3). The check reader's owner joins the pull request's credits. A hand-written `index.md` at each archive's root (`okf_version: "0.3"`, title, description, `license`), no per-folder index (plan, Part 3).
+`sources` names `file.yaml`, which carries the holder's record (the registry path, commit and blob, and each page's holder address); `x-stillalone-checks` gives the text check's result for each reader's summary. With the file's raw values, the named-case list and the settled text, anyone can recompute every settled value. `r1` and `r2` are the audit's reader keys; `resource` uses the environment's origin (`https://staging.stillalone.org` on staging). No `verified` key: no actor checks the description against its sources (plan, Part 3). The check reader's owner joins the pull request's credits. A hand-written `index.md` at each archive's root (`okf_version: "0.2"`, title, description, `license`), no per-folder index (plan, Part 3).
 
 **Archive patch** (both archives, built here, opened by the integrator, merged by Fred before this build is merged): `scripts/verify.ts` check 1 allows a sixth file, `dNNN.description.md`, which may be absent; when present, every front-matter line parses as `key: <JSON>`, `type` is `"Archival document"`, `resource` ends with `/<project>/<file>/dNNN` of the document checked, and `sources` names `dNNN.md`. The verifier does not rebuild the settled values (Risks). One fixture and a failing mutation in `scripts/verify.test.ts`; root `index.md`; README lists the file. Because the workflow runs the base's verifier, a document pull request with the sixth file fails until the patch is on the archive's `main`.
 

@@ -227,13 +227,17 @@ export function descriptionFile(input: {
   settled: SettledDescription; a: Description; b: Description;
   check: { reader: string; model: string; description: Description } | null;
   namedCases: string[]; origin: string; document: string;
+  /** Unix seconds of the latest evidence behind the description. */
+  at: number;
 }): string {
-  const { settled, a, b, check, namedCases, origin, document } = input;
+  const { settled, a, b, check, namedCases, origin, document, at } = input;
   const id = document.split("/").at(-1)!;
   const values = {
     type: "Archival document", title: settled.title, description: settled.summary,
-    resource: origin + "/archive/" + document, tags: settled.tags, sources: [id + ".md", "file.yaml"],
-    generated: { by: "process:stillalone-desk" }, license: "CC-BY-4.0",
+    resource: origin + "/archive/" + document, tags: settled.tags,
+    // Open Knowledge Format 0.2: sources are entries, and `at` comes from the evidence, so a rebuilt file keeps its bytes.
+    sources: [{ resource: id + ".md" }, { resource: "file.yaml" }],
+    generated: { by: "process:stillalone-desk", at: new Date(at * 1000).toISOString().replace(".000Z", "Z") }, license: "CC-BY-4.0",
     "x-stillalone-facts": settled.facts, "x-stillalone-printed": settled.printed,
     "x-stillalone-summary": settled.summarySource, "x-stillalone-checks": settled.checks,
     "x-stillalone-facts-sentence": settled.factsSentence, "x-stillalone-named-cases": namedCases,
