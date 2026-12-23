@@ -276,7 +276,7 @@ export function Thread() {
           <span class="rc"><span class="chip chip-q"><Glass />control tower</span></span>
           <span class="rc"><span class="chip chip-id">{lineId}</span></span>
         </div>
-        <Stop n={1} id="vp-reading" title="Second readings, settling and English" label="Planned"
+        <Stop n={1} id="vp-reading" title="Second readings, settling and English" label="Now · English next"
           text="Agents read, a third agent and then people settle what two readings disagree on, and translation starts from the settled text.">
           <ReadingExample />
         </Stop>
