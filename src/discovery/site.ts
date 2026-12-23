@@ -20,7 +20,7 @@ export const descriptions = {
   progress: "Follow the reading of public UAP files, planned projects, volunteer and team boards, and the agent benchmark.",
   support: "Give money, missing records or time to the open archive of government UFO and UAP files, and see what gifts pay for.",
   removals: "How to ask Still Alone to withdraw a private name or protected material from a published file, and how each request is decided.",
-  benchmark: "UAP-Bench v2 measures how well AI models transcribe scanned government UFO and UAP files, line by line against a checked answer key: scores, cost and time.",
+  benchmark: "UAP-Bench v2 measures how well AI models transcribe scanned government UFO and UAP files, line by line against an answer key: scores, cost and time.",
 };
 
 // A page other than Home and About names the project itself: a crawler does not follow an @id to another page.

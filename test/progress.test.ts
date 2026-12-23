@@ -386,7 +386,7 @@ it("Progress and Benchmark draw the same chart", async () => {
   expect(await elements(chart, 'use[href="#benchmark-logo"]')).toHaveLength(2);
   expect(chart).toContain('href="/benchmark/chart/index.svg"');
   expect(progress).toContain('href="/benchmark">Full agent benchmark');
-  expect(progress).toContain("Index: 100 minus wrong lines per 100, scored line by line against a checked answer key.");
+  expect(progress).toContain("Index: 100 minus wrong lines per 100, scored line by line against an answer key.");
   expect(progress).not.toContain("benchmark.css");
 });
 

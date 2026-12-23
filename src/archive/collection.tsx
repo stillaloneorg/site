@@ -7,7 +7,7 @@ import cases from "./cases.json";
 import { archiveProject } from "./guard";
 import { documentState, documentWords, fileDocuments, publishedSql } from "./state";
 import { parseOriginal } from "./text";
-import { Band, catalogueIds, languageName, primaryOf } from "./browse";
+import { Band, catalogueIds, languageName, onlyEntryOf, primaryOf } from "./browse";
 import { archiveFor, needsEnglish } from "../desk/publication";
 import { currentPublicCopy } from "../discovery/fields";
 import { exportIsFresh } from "../discovery/serve";
@@ -154,10 +154,11 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   if (documents === undefined) return archiveNotFound(c);
   const data = JSON.parse(project.data) as { title: string; holder: string; language: string; holder_units?: string };
   const primary = primaryOf(project.id);
+  const only = onlyEntryOf(project.id);
   const country = project.id.split("-")[0];
   const countryName = catalogue.countries[country.toUpperCase()]?.name ?? country;
-  const otherName = primary && (/^en(?:-|$)/i.test(data.language) ? primary.original : primary.english);
-  const tiers = [["measured", primary?.pages.measured], ["stated by the holder", primary?.pages.stated], ["claimed by others", primary?.pages.claimed]] as const;
+  const otherName = only && (/^en(?:-|$)/i.test(data.language) ? only.original : only.english);
+  const tiers = [["measured", only?.pages.measured], ["stated by the holder", only?.pages.stated], ["claimed by others", only?.pages.claimed]] as const;
   const tier = tiers.find(([, pages]) => pages);
   const size = tier?.[1]?.as_written || data.holder_units;
   const totals = await readProgress(c.env.DB, project.id);
@@ -199,7 +200,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   const heading = file ? file.slice(project.id.length + 1) : data.title;
   // One catalogue entry is one holder and one page of theirs; a project made of several entries names its holders in text only.
   const single = catalogueIds(project.id).length === 1;
-  const years = shortYears(primary?.years);
+  const years = shortYears(only?.years);
   const description = file ? `File ${heading} of ${data.title}, held by ${data.holder}.`
     : `${data.title}: government files held by ${data.holder}${years ? ", " + years : ""}. Two AI agents read each page on their own; the checked text is published here as each document is finished.`;
   // A file with nothing published yet is a list of waiting documents: reachable, and left out of search results until it has text (as in the sitemap).
@@ -232,14 +233,14 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
         ? <a href={crumb.path}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</>)}</nav>
       <header class="cp-head"><div><h1>{heading}</h1>{file ? <p class="en">{data.title}</p> : otherName && otherName !== data.title && <p class="en">{otherName}</p>}
         <dl class="cp-facts"><dt>Holder</dt><dd>{data.holder}</dd><dt>Reference</dt><dd class="mono">{project.id}</dd>
-          {shortYears(primary?.years) && <><dt>Years</dt><dd class="mono">{shortYears(primary?.years)}</dd></>}
+          {shortYears(only?.years) && <><dt>Years</dt><dd class="mono">{shortYears(only?.years)}</dd></>}
           {size && <><dt>Size</dt><dd class="mono">{size} · {languageName(data.language)}</dd></>}
           <dt>Finished</dt><dd class="mono">{finished(totals)}</dd></dl>
         {paragraph && <><p class="cp-data">{paragraph}</p>{csv && <p class="cp-csv"><a href={`/data/${project.id}.csv`}>Download the document list (CSV)</a></p>}</>}
         {named.length > 0 && <div class="cp-cases"><h2>Named cases inside</h2><ul>{named.map(item => <li><a class="case" href={"/archive?" + new URLSearchParams({ q: item.query, collection: project.id })}>{item.name} <span class="mono">{item.year}</span></a></li>)}</ul></div>}
       </div><Progress project={project} totals={totals} language={data.language} landing={primary?.landing} /></header>
       <div class="cp-body"><div>{file ? <Documents result={documents} file={file} project={project} /> : <Files project={project} result={files} page={page} dir={dir} />}
-        {primary && tier?.[1] && <p class="cp-foot-note">Pages here are the holder's count for this fonds: {number(tier[1].value)} {tier[0]}.</p>}</div>
+        {tier?.[1] && <p class="cp-foot-note">Pages here are the holder's count for this fonds: {number(tier[1].value)} {tier[0]}.</p>}</div>
         <aside class="cp-side"><h2>Recently finished</h2>{recent === null ? <p>— Finished documents unavailable.</p> : recent.length === 0 ? <p>No documents finished yet.</p>
           : <><p class="sub">{recent.length === 1 ? "One document, read line by line by two agents; where they differed, a third agent or a person settled it."
             : ["", "", "Two", "Three", "Four", "Five"][recent.length] + " documents, newest first."}</p><ul class="recent">{recent.map(row => <li><a href={path(row.document)} lang={row.title ? "en" : row.language}>{row.title || row.document}</a>{row.printed_title && <span class="en" lang={row.language}>{row.printed_title}</span>}

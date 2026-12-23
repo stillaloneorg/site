@@ -388,7 +388,7 @@ export async function progressPage(c: Context) {
       <div class="sec-h"><div><span class="kick">Benchmark</span><h2>Which AI model reads best</h2></div></div>
       <svg class="bench-svg art-defs" width="0" height="0" aria-hidden="true"><BenchmarkLogo /><LabSymbols providers={benchmark.providers} /></svg>
       <Card board={benchmark} id="index" />
-      <p class="b-end">Index: 100 minus wrong lines per 100, scored line by line against a checked answer key.
+      <p class="b-end">Index: 100 minus wrong lines per 100, scored line by line against an answer key.
         <a href="/benchmark">Full agent benchmark →</a></p>
     </section>
     <HowPoints />

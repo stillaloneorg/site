@@ -1,5 +1,5 @@
 import { n } from "../home/shared";
-import { accessOpener, CountryArt, countryOf, pagesOf, primaryOf, rankedCatalogue, sizeWords } from "../archive/browse";
+import { accessOpener, CountryArt, countryOf, onlyEntryOf, pagesOf, rankedCatalogue, sizeWords } from "../archive/browse";
 import { catalogue, shortYears } from "../archive/catalogue";
 import mappings from "../archive/projects.json";
 import { Art, collectionArt, hasArt } from "../home/art";
@@ -143,7 +143,7 @@ export function RecordSection({ collections, totals, at }: {
         <div class="rv-head"><span /><span>Collection</span><div class="rv-st">{["Measured", ...labels.slice(1)].map(label => <span>{label}</span>)}</div></div>
         {!collections && <p class="rv-div">{gap}</p>}
         {rows.map(({ id, title, country, state, figures: f }) => {
-          const primary = primaryOf(id);
+          const primary = onlyEntryOf(id);
           return <div class="rv-row">
             <span class="cov">{hasArt(id, "card") ? <Art id={id} placement="card" external /> : <CountryArt code={countryOf(id)} />}</span>
             <div class="rv-n"><b>{title}</b><span>{[country, primary?.holder, shortYears(primary?.years), state === "paused" && "paused"].filter(Boolean).join(" · ")}</span></div>

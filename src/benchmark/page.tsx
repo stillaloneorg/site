@@ -265,7 +265,7 @@ export function BenchmarkContent({ data, params }: { data: Data; params: URLSear
       <section class="hero" id="opening">
         <p class="kicker mono">{data.bench}</p>
         <h1>{indexTitle(board).headline}</h1>
-        <p class="lede">AI models transcribe scanned government UAP files, scored line by line against a checked answer key. Index: 100 minus wrong lines per 100.</p>
+        <p class="lede">AI models transcribe scanned government UAP files, scored line by line against an answer key. Index: 100 minus wrong lines per 100.</p>
         <p class="runline mono">{date(data.written)} · {count(data.pages_scored)} pages · {count(data.documents_scored)} documents · {board.modelCount} models · {board.runLabel}</p>
       </section>
       <div class="cards">
@@ -274,7 +274,8 @@ export function BenchmarkContent({ data, params }: { data: Data; params: URLSear
         <section class="method" id="method">
           <h2>How it is measured</h2>
           <ul>
-            <li><b>Pages.</b> {count(data.pages_scored)} scans, {count(data.documents_scored)} government UAP documents, checked answer keys.</li>
+            <li><b>Pages.</b> {count(data.pages_scored)} scans, {count(data.documents_scored)} government UAP documents.</li>
+            <li><b>Keys.</b> Where key lines were in doubt, a person settled some and models ranked here settled the rest, so the keys may lean their way.</li>
             <li><b>Runs.</b> {board.runCount} per model and effort; median reported.</li>
             <li><b>Index.</b> 100 minus wrong lines per 100 key lines.</li>
             <li><b>Pairs.</b> Two blind readers; a third model, then a person, settles disagreements.</li>
