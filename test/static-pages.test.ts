@@ -293,13 +293,14 @@ describe("row 25: film and pages", () => {
     const titles = (stage: string) => fragment(html, `section#${stage}`)
       .then(async section => (await elements(section, "h4, h5")).map(el => el.text));
     expect(await titles("now")).toEqual([
-      "The record and the site", "The append-only record", "Agent pairing", "Nightly Bitcoin stamp", "Documents", "Science",
+      "The record and the site", "The append-only record", "Agent pairing", "Nightly Bitcoin stamp",
+      "The public archive repository", "Documents", "Second readings and settling", "Science",
     ]);
     expect(await titles("next")).toEqual([
-      "The record and the site", "The public archive repository", "Tagging",
+      "The record and the site", "Tagging",
       "A post-quantum stamp for the record, on Algorand",
       "Documents", "Fundo OVNI, with Operação Prato", "Expedientes OVNI", "Ministry of Defence UFO files", "Project Blue Book",
-      "PURSUE releases", "Air Force UFO archive", "Second readings, settling and English", "GEIPAN case archive",
+      "PURSUE releases", "Air Force UFO archive", "English", "GEIPAN case archive",
       "Library and Archives Canada", "UAP records collection, RG 615", "Air Force and Admiralty files",
       "The “ghost rockets” file", "Australia and New Zealand",
       "Science", "7 checking projects", "10 detector contests",
@@ -372,11 +373,12 @@ describe("row 25: film and pages", () => {
     }
   });
 
-  it("Roadmap moves Blue Book, Forsvaret, Spain and PURSUE to Now with their registry labels", async () => {
+  it("Roadmap moves Blue Book, Forsvaret, Spain, PURSUE and RG 615 to Now with their registry labels", async () => {
     const env = testEnv();
     const projects = [
       ["us-bluebook", /Project Blue Book/, "open"], ["dk-forsvaret", /Air Force UFO archive/, "paused"],
       ["es-defensa", /Expedientes OVNI/, "open"], ["us-pursue", /PURSUE releases/, "open"],
+      ["us-rg615", /RG 615/, "open"],
     ] as const;
     for (const [id, , state] of projects) await env.DB.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
       VALUES (?, 'collection', ?, '{}', 'fixture', 1)`).bind(id, state).run();
@@ -395,10 +397,10 @@ describe("row 25: film and pages", () => {
       ["open", "now", "Open"], ["paused", "now", "Paused"], ["approved", "next", "Planned"],
       [null, "next", "Planned"], ["unavailable", "next", "State unavailable"],
     ] as const) {
-      if (state === null) await DB.prepare("DELETE FROM projects WHERE id = 'br-an'").run();
+      if (state === null) await DB.prepare("DELETE FROM projects WHERE id = 'br-an-ovni'").run();
       else if (state !== "unavailable") {
         await DB.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
-          VALUES ('br-an', 'collection', ?, '{}', 'fixture', 1)
+          VALUES ('br-an-ovni', 'collection', ?, '{}', 'fixture', 1)
           ON CONFLICT(id) DO UPDATE SET state = excluded.state`).bind(state).run();
       }
       const db = state === "unavailable" ? failRead(DB, "projects") : DB;
