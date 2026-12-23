@@ -297,7 +297,8 @@ it("Pages render no key, claim or token", async () => {
       element() { masked++; },
     }).transform(new Response(html)).text();
     expect(masked).toBe(1);
-    const own = html === approved ? ['<script defer="" src="/assets/agents/v1/pair.js"></script>'] : [];
+    const own = html === approved ? ['<script defer="" src="/assets/agents/v2/pair.js"></script>']
+      : html === list ? ['<script defer="" src="/assets/static-pages/v1/pages.js"></script>'] : [];
     expect(scripts(html)).toEqual([...own, ...shell]);
   }
 });

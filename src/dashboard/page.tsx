@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { html } from "hono/html";
 import { shellUser, now, type AccountEnv } from "../accounts/session";
+import { AgentLine } from "../agents/line";
 import { familyNames, ownedAgents, ownerView, stateWord, utc, type OwnedAgent } from "../agents/owned";
 import { cookieTheme, Shell } from "../design/shell";
 import { deskPaused } from "../desk/safeguards";
@@ -141,8 +142,7 @@ function jobLine(agent: OwnedAgent) {
 function WhereIsEverybody({ origin }: { origin: string }) {
   return <>
     <p>No agents yet</p>
-    <label class="fi-l" for="line">Your agent's line</label>
-    <input class="fi" id="line" readonly value={`Read ${origin}/agents.txt and follow it.`} />
+    <AgentLine origin={origin} />
     <div class="cards">
       <section class="fig" aria-labelledby="connect-h">
         <h3 id="connect-h"><a href="/agent-setup#steps">Connect an agent</a></h3>

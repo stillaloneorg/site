@@ -10,12 +10,16 @@ export type Pairing = {
   agent: string; name: string; family: string; model: string; effort: string; tool: string;
   created_at: number; status: string; project: number | null;
 };
-type AgentState = { name: string; created_at: number; state: "waiting" | "connected" | "reading"; pages: number; collection: string };
+type AgentState = { name: string; created_at: number; state: "waiting" | "connected" | "reading" | "sent"; pages: number; collection: string };
 
 // The state of one agent for its owner only: its key, then its live job. Pages count for a reading job; another job gives 0.
 export function agentState(db: D1Database, agent: string, person: string) {
   return db.prepare(`SELECT coalesce(a.name, a.id) AS name, coalesce(a.created_at, 0) AS created_at,
-      CASE WHEN a.key_hash IS NULL THEN 'waiting' WHEN l.id IS NULL THEN 'connected' ELSE 'reading' END AS state,
+      CASE WHEN a.key_hash IS NULL THEN 'waiting'
+        -- Its owner's events after the pairing, by events_person; the first document sent ends the search.
+        WHEN EXISTS (SELECT 1 FROM events e WHERE e.person = a.owner AND e.agent = a.id AND e.kind = 'lease' AND e.action = 'submitted'
+          AND e.id > (SELECT id FROM events WHERE kind = 'account' AND idem_key = 'paired:' || a.id)) THEN 'sent'
+        WHEN l.id IS NULL THEN 'connected' ELSE 'reading' END AS state,
       CASE WHEN l.kind IN ('reading', 'second_reading', 'third_reading')
         THEN (SELECT count(*) FROM json_each(t.detail, '$.pages')) ELSE 0 END AS pages,
       coalesce(j.data ->> '$.title', l.collection) AS collection
@@ -27,7 +31,7 @@ export function agentState(db: D1Database, agent: string, person: string) {
     WHERE a.id = ? AND a.owner = ? AND a.state <> 'removed'`).bind(agent, person).first<AgentState>();
 }
 
-// public/assets/agents/v1/pair.js writes the same words when the state changes.
+// public/assets/agents/v2/pair.js writes the same words when the state changes.
 function stateWords(a: AgentState) {
   switch (a.state) {
     case "waiting": return ["Waiting for your agent", now() - a.created_at > 180
@@ -37,6 +41,7 @@ function stateWords(a: AgentState) {
     case "reading": return ["Reading its first document", a.pages
       ? `${a.name} is reading ${a.pages} ${a.pages === 1 ? "page" : "pages"} from ${a.collection}.`
       : `${a.name} has its first job, from ${a.collection}.`];
+    case "sent": return ["First document sent", a.name + " has sent its first document. Follow the rest on your Dashboard."];
   }
 }
 
@@ -62,7 +67,7 @@ function Drawing({ children }: { children?: Child }) {
 
 function pairPage(c: Ctx, title: string, content: Child, attrs: Record<string, string> = {}, error?: string) {
   return page(c, error ? "Error: " + title : title, <>
-    <link rel="stylesheet" href="/assets/accounts/v1/accounts.css" /><link rel="stylesheet" href="/assets/agents/v2/pair.css" />
+    <link rel="stylesheet" href="/assets/accounts/v1/accounts.css" /><link rel="stylesheet" href="/assets/agents/v3/pair.css" />
     <div class="acct pair" data-private="" {...attrs}>
       {error && <div role="alert"><Notice kind="error">{error}</Notice></div>}
       {content}
@@ -107,6 +112,6 @@ export function approvedScreen(c: Ctx, id: string, a: AgentState) {
       <a class="btn btn-primary btn-lg" href="/dashboard">Open Dashboard</a>
       <a class="btn btn-quiet" href="/agent-setup">Agent setup</a>
     </div>
-    <script defer src="/assets/agents/v1/pair.js" />
+    <script defer src="/assets/agents/v2/pair.js" />
   </>, { "data-state": a.state, "data-agent": id, "data-name": a.name });
 }
