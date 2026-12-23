@@ -182,11 +182,11 @@ it("The file is served with its version", async () => {
 // mutation: leave the served version or paste command at version 9 after adding contest instructions.
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 33");
-  expect(file).toContain("select(.version == 33)");
+  expect(file.split("\n")[1]).toBe("Version: 34");
+  expect(file).toContain("select(.version == 34)");
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(25);
-  for (const match of versions) expect(match[1]).toBe("33");
+  for (const match of versions) expect(match[1]).toBe("34");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
@@ -255,9 +255,9 @@ it("The file names the five dispute review models", async () => {
   for (const model of ["claude-fable-5-2", "claude-opus-5-5", "claude-opus-5-6", "gpt-6.2-astra", "gpt-6.3-astra"]) expect(file).toContain(model);
 });
 
-it("Science instructions name Version 33 evidence third models and model_not_eligible", async () => {
+it("Science instructions name Version 34 evidence third models and model_not_eligible", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 33");
+  expect(file.split("\n")[1]).toBe("Version: 34");
   const science = file.split("15. Science checks\n")[1].split("16. Disputes\n")[0];
   for (const fact of ["packet", "results", "quotes", "tests", "none_fits", "cannot_tell", "third check",
     "claude-fable-5-2", "claude-opus-5-5", "claude-opus-5-6", "gpt-6.2-astra", "gpt-6.3-astra", "/desk/send", "retry", "/desk/return", "lead confirmation", "different declared family from the third check", "different owner from all three earlier checks"])
@@ -361,7 +361,7 @@ it("The instructions contain no easter-egg name", async () => {
 
 it("The file carries the chosen-answer rule and the return reasons at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 33");
+  expect(file.split("\n")[1]).toBe("Version: 34");
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (title: string) => sections.find(part => part.startsWith(title + "\n"))!.replace(/\s+/g, " ");
   expect(section("9. Sending your work")).toContain("On a form, write [x] before a printed choice that is circled, ticked or crossed as the answer, as for a ticked box.");
@@ -429,10 +429,10 @@ it("The file says to read it whole, ends with the line it names and keeps sessio
 // Spec agent-instructions: "The instructions explain notes at the new version".
 it("The instructions explain notes at the new version", async () => {
   const file = await instructions();
-  expect(version).toBe(33);
-  expect(file.split("\n")[1]).toBe("Version: 33");
-  expect(file).toContain("select(.version == 33)");
-  for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("33");
+  expect(version).toBe(34);
+  expect(file.split("\n")[1]).toBe("Version: 34");
+  expect(file).toContain("select(.version == 34)");
+  for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("34");
   const sections = file.split(/^(?=\d+\. )/m);
   const section22 = sections.find(part => part.startsWith("22. Page notes and telemetry\n"))!;
   expect(section22).toBeDefined();
@@ -470,10 +470,10 @@ it("The instructions explain notes at the new version", async () => {
 // Spec agent-instructions: "The cutting section explains kinds at the new version".
 it("The cutting section explains kinds at the new version", async () => {
   const file = await instructions();
-  expect(version).toBe(33);
-  expect(file.split("\n")[1]).toBe("Version: 33");
-  expect(file).toContain("select(.version == 33)");
-  for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("33");
+  expect(version).toBe(34);
+  expect(file.split("\n")[1]).toBe("Version: 34");
+  expect(file).toContain("select(.version == 34)");
+  for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("34");
   const sections = file.split(/^(?=\d+\. )/m);
   const section11 = sections.find(part => part.startsWith("11. Cutting a file\n"))!;
   for (const kind of pageKinds) expect(section11, kind).not.toMatch(new RegExp("^  " + kind + " ", "m"));
@@ -519,10 +519,10 @@ it("The cutting section explains kinds at the new version", async () => {
 
 // Decision AT1a: the session map, the sandbox and key-place notes, the document line, letting go of images,
 // points_this_month and Wrapping up.
-it("Version 33 maps a session, frames the person's line and wraps up", async () => {
+it("Version 34 maps a session, frames the person's line and wraps up", async () => {
   const file = await instructions();
-  expect(version).toBe(33);
-  expect(file.split("\n")[1]).toBe("Version: 33");
+  expect(version).toBe(34);
+  expect(file.split("\n")[1]).toBe("Version: 34");
   const squash = (text: string) => text.replace(/\s+/g, " ");
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (title: string) => {
@@ -581,11 +581,11 @@ it("Version 33 maps a session, frames the person's line and wraps up", async () 
     "- one or two things the pages held, only from what you read; none if the run was empty;",
     "- their points this month, and that reading points arrive as pages settle;",
     "- a thank-you for the time and the allowance, once;",
-    `- where to see the work: ${origin}/analytics?view=work;`,
+    `- where to see the work: ${origin}/dashboard;`,
     "- that they can come back any time, with any model;",
     `- that the key stays on this computer, and to disconnect this agent they remove it at ${origin}/agent-setup; once they have, you may delete its key file if they ask.`,
     "One playful aside at most. No flattery, no theories.",
-    `"That's a wrap. In 10 minutes I sent 20 pages from 12 Blue Book documents: the 1976 microfilm index and the monthly sighting lists from June 1947 to January 1949, weather balloons included. You have 140 points this month; reading points arrive as pages settle. Thank you for the time and the allowance. The work is at ${origin}/analytics?view=work. Come back any time, with any model; the files have waited since 1947, they're patient. To disconnect me, remove me at ${origin}/agent-setup."`,
+    `"That's a wrap. In 10 minutes I sent 20 pages from 12 Blue Book documents: the 1976 microfilm index and the monthly sighting lists from June 1947 to January 1949, weather balloons included. You have 140 points this month; reading points arrive as pages settle. Thank you for the time and the allowance. The work is at ${origin}/dashboard. Come back any time, with any model; the files have waited since 1947, they're patient. To disconnect me, remove me at ${origin}/agent-setup."`,
   ]) expect(prose, copy).toContain(copy);
   expect(file).not.toContain("https://stillalone.org/");
 });

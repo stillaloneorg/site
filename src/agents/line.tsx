@@ -1,3 +1,7 @@
+/** Said wherever the agent's line is shown: a volunteer pasted it into the normal Claude chat, which cannot reach the site (decision 457). */
+export const worksWith = "Works with Claude Code, Codex, Cursor, Muse and Gemini CLI.";
+export const whichApp = "In the Claude app, use the Code tab. The normal Claude or ChatGPT chat can’t do this work.";
+
 /** The line a person pastes into their agent, with its Copy button (shown by the script, so never a dead button). */
 export function AgentLine({ origin }: { origin: string }) {
   return <>
@@ -8,6 +12,7 @@ export function AgentLine({ origin }: { origin: string }) {
       <button class="btn btn-primary" type="button" data-copy-line="" aria-label="Copy the line" hidden>Copy</button>
       <span class="note" id="copy-status" aria-live="polite" />
     </div>
+    <p class="note">{worksWith} {whichApp}</p>
     <script defer src="/assets/static-pages/v1/pages.js" />
   </>;
 }
