@@ -13,7 +13,7 @@ import { documentState, documentWords, type DocumentState } from "./state";
 import { readDescription, type DescriptionRow } from "./descriptions";
 import { parseEnglish, parseOriginal, type OriginalPage, type EnglishPage } from "./text";
 import { readAudit, readingComparisons, RecordDetails, kept, handle, type Audit, type Comparison } from "./record";
-import { languageName, primaryOf, PrivacyNotice } from "./browse";
+import { languageName, onlyEntryOf, PrivacyNotice } from "./browse";
 import { catalogue } from "./catalogue";
 import { copyIcon } from "./art";
 
@@ -300,7 +300,7 @@ export async function archiveDocument(c: Context<AccountEnv>) {
   const language = metadata.language, inEnglish = !needsEnglish(language);
   const requested = c.req.query("view"), mode = inEnglish ? "original" : requested === "original" || requested === "english" || requested === "both" ? requested : description.title ? "english" : "original";
   const repository = archiveFor(c.env.ENVIRONMENT);
-  const primary = primaryOf(project.id);
+  const primary = onlyEntryOf(project.id);
   const size = [primary?.pages.measured, primary?.pages.stated, primary?.pages.claimed].find(Boolean)?.as_written;
   const stampFragment = proof.failed ? "— Bitcoin stamp unavailable." : proof.stamp?.state === "stamped" ? `stamped in Bitcoin block ${count(proof.stamp.height)}`
     : proof.stamp?.state === "pending" ? proof.stamp.reason === "nightly" ? "waiting for the nightly stamp" : "waiting for Bitcoin" : null;

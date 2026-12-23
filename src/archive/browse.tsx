@@ -41,6 +41,8 @@ const query = (values: Record<string, string>) => "/archive?" + new URLSearchPar
 const checkedCases = () => (cases as NamedCase[]).filter(item => item.checked);
 export const countriesOf = (project: string) => catalogueIds(project).flatMap(id => catalogue.collections.find(entry => entry.id === id)?.country ?? []);
 export const primaryOf = (project: string) => catalogue.collections.find(primary => primary.id === catalogueIds(project)[0]);
+// A project made of several catalogue entries has no size, years or second title of its own: the first entry's would pass for the whole.
+export const onlyEntryOf = (project: string) => catalogueIds(project).length === 1 ? primaryOf(project) : undefined;
 // The first tier with a figure: measured, then stated by the holder, then claimed by others (design.md D-7). `value` only ranks and scales.
 export type Tier = "measured" | "stated" | "claimed";
 type Sized = { pages: Partial<Record<Tier, { as_written: string; value: number } | null>> };
@@ -428,7 +430,7 @@ function Collections({ projects, entries, progress, failed, today, totals, more,
       <div class="grid5">{projects.map(p => <a class="ocard" href={path(p.id)}>
         <span class="oc-pic">{hasArt(p.id, "tile") ? <Art id={p.id} placement="tile" external /> : <CountryArt code={countryOf(p.id)} />}{p.state === "open" && <span class="pill-open"><i class="dot" />Open</span>}</span>
         <span class="oc-b"><span class="oc-k mono">{countryName(countryOf(p.id))} · {languageName(p.language)}</span>
-          <b class="oc-n">{p.title}</b><span class="oc-h">{[p.holder, shortYears(primaryOf(p.id)?.years)].filter(Boolean).join(" · ")}</span>
+          <b class="oc-n">{p.title}</b><span class="oc-h">{[p.holder, shortYears(onlyEntryOf(p.id)?.years)].filter(Boolean).join(" · ")}</span>
           <span>{p.state === "paused" && <span class="chip">Paused</span>} <Tags project={p} /></span>
           {progress.get(p.id)?.pages_known === 0 ? <span class="g-t">{linksOnly}</span> : <Gauge totals={progress.get(p.id)} />}</span></a>)}</div></>}
     {entries.length > 0 && <><h3 class="sub-h">{failed ? "Catalogued" : "Catalogued, not yet open"}</h3>

@@ -1908,16 +1908,16 @@ describe("Archive collection, file and document states", () => {
     expect(JSON.parse(structured)).toMatchObject({ "@type": "CollectionPage", about: { "@type": ["Collection", "ArchiveComponent"], identifier: "br-an", materialExtent: "3,566 pages" } });
   });
 
-  it("A collection mapped to several catalogue entries takes the first as its primary", async () => {
+  it("A collection mapped to several catalogue entries shows no single entry's size, years or second title as its own", async () => {
     await db.prepare("UPDATE projects SET id = 'us-bluebook', data = ?").bind(JSON.stringify({
       title: "Invented Blue Book", holder: "Invented office", language: "en", holder_units: "10 pages",
     })).run();
     const html = await (await device(environment).get("/archive/us-bluebook")).text();
     const entry = (id: string) => catalogue.collections.find(row => row.id === id)!;
-    expect(html).toContain(entry("C0586").original);
-    expect(html).not.toContain(entry("C0579").original);
+    for (const id of ["C0586", "C0579"]) expect(html).not.toContain(entry(id).original);
+    expect(html).not.toContain("<dt>Years</dt>"); expect(html).toContain("10 pages · English");
     const { about } = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1]);
-    expect(about.materialExtent).toBe("≈128,700 pages");
+    expect(about.materialExtent).toBe("10 pages");
     expect(about).not.toHaveProperty("holdingArchive"); expect(about).not.toHaveProperty("sameAs");
   });
 
