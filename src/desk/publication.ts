@@ -330,10 +330,10 @@ export async function bundle(env: Environment, document: string): Promise<Bundle
     const a = await describedReading("a"), b = await describedReading("b");
     if (a && b) {
       const pins = Object.fromEntries(original.map(page => [page.page, page.evidence.settled_at]));
-      const checked = await db.prepare(`SELECT c.pins, e.person, e.model, e.detail FROM description_checks c
+      const checked = await db.prepare(`SELECT c.pins, e.person, e.model, e.at, e.detail FROM description_checks c
         JOIN events e ON e.id = c."check" AND e.kind = 'lease' AND e.action = 'submitted'
         WHERE c.document = ? AND c.ready_at IS NOT NULL AND c.a_event = ? AND c.b_event = ?`)
-        .bind(document, a.event, b.event).first<{ pins: string; person: string | null; model: string | null; detail: string }>();
+        .bind(document, a.event, b.event).first<{ pins: string; person: string | null; model: string | null; at: number; detail: string }>();
       let check: ReturnType<typeof validDescription> = null;
       if (checked) {
         let stored: unknown;
@@ -352,7 +352,8 @@ export async function bundle(env: Environment, document: string): Promise<Bundle
         if (check && !checked!.model) evidence();
         description = descriptionFile({ settled, a: a.description, b: b.description,
           check: check ? { reader: await handle(checked!.person), model: checked!.model!, description: check } : null,
-          namedCases: a.namedCases, origin: siteOrigin(env.ENVIRONMENT), document });
+          namedCases: a.namedCases, origin: siteOrigin(env.ENVIRONMENT), document,
+          at: Math.max(...Object.values(pins), englishAudit?.ready_at ?? 0, check ? checked!.at : 0) });
       }
     }
     // A page changed after the evidence read must not produce an apparently consistent snapshot.
