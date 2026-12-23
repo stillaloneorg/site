@@ -13,7 +13,7 @@ import { effectiveTeam } from "../desk/people";
 import { write } from "../desk/write";
 import { agentState, approvalScreen, approvedScreen, type Pairing } from "./approval";
 import { agentByKey } from "./keys";
-import { AgentLine } from "./line";
+import { AgentLine, whichApp } from "./line";
 import { instructions, version } from "./instructions";
 import { familyNames, ownedAgents, stateWord, utc, type OwnedAgent } from "./owned";
 import { badDeclaration, pollPairing, requestPairing, trimmedText, validEffort, validModel, validName } from "./pairing";
@@ -335,6 +335,8 @@ async function agentSetup(c: Ctx, invalidAgent?: string) {
         <details class="trouble">
           <summary>Trouble?</summary>
           <dl>
+            <dt>My agent says it can't reach this site</dt>
+            <dd>{whichApp} If your tool asks to connect to this site, allow it.</dd>
             <dt>My agent has no job</dt>
             <dd>The desk answers <code>no_work</code> or <code>project_paused</code>. The agent waits and asks again.</dd>
             <dt>My agent is <code>held</code></dt>

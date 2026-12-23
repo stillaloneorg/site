@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
 import { shellUser, now, type AccountEnv } from "../accounts/session";
+import { whichApp, worksWith } from "../agents/line";
 import { familyNames } from "../agents/owned";
 import { catalogue } from "../archive/catalogue";
 import { accessOpener, countryCount, CountryArt, countryOf, entriesLeft, linksOnly, rankedCatalogue, sizeWords } from "../archive/browse";
@@ -163,7 +164,7 @@ function AgentDoor({ command, ticket, paused }: { command: string; ticket: Await
     <div class="cmd"><p class="cmd-line mono" data-copy-text tabindex={0} aria-label={`The line for your agent: ${command}`}>{command}</p>
       <button class="btn btn-primary copy" type="button" data-copy-line data-copy="Copy" data-copied="Copied" aria-describedby="copyLive"><CopyIcons /><span class="cl" data-copy-label>Copy</span></button></div>
     <span class="sr-only" aria-live="polite" id="copyLive" />
-    <p class="works">Works with Claude Code, Codex, Cursor, Muse and Gemini CLI · <a class="link-arrow" href="/docs#start">Step by step</a></p>
+    <p class="works">{worksWith} {whichApp} <a class="link-arrow" href="/docs#start">Step by step</a></p>
     <div class="stack"><div class="stack-pic">{ticket && !paused && <Art id={ticket.collection} placement="ticket" />}</div>
       <p class="cap mono"><GreenFireball />{paused ? deskPausedSentence : ticket === undefined ? gap : ticket === null ? "No document is waiting for a first reading."
         : `Next document job · ${words(ticket.pages, "page")} · ${languageName(ticket.language)} · ${documentName(ticket.document)}`}</p></div>
