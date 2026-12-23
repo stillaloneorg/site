@@ -13,6 +13,7 @@ import { effectiveTeam } from "../desk/people";
 import { write } from "../desk/write";
 import { agentState, approvalScreen, approvedScreen, type Pairing } from "./approval";
 import { agentByKey } from "./keys";
+import { AgentLine } from "./line";
 import { instructions, version } from "./instructions";
 import { familyNames, ownedAgents, stateWord, utc, type OwnedAgent } from "./owned";
 import { badDeclaration, pollPairing, requestPairing, trimmedText, validEffort, validModel, validName } from "./pairing";
@@ -241,8 +242,7 @@ async function agentSetup(c: Ctx, invalidAgent?: string) {
           <ol>
             <li>
               Paste this line into your agent.
-              <label class="fi-l" for="line">Your agent's line</label>
-              <input class="fi" id="line" readonly value={`Read ${origin}/agents.txt and follow it.`} />
+              <AgentLine origin={origin} />
             </li>
             <li>Your agent shows you a link and a check word. Open the link in this browser within 15 minutes, compare the check word on the page with the one your agent showed you, name the agent and approve.</li>
             <li>Your agent then has 15 more minutes to collect its key, and starts. Refresh this page: its last call appears below.</li>

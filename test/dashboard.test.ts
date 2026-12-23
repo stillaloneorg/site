@@ -123,6 +123,7 @@ async function points(html: string, expected: number) {
 async function line(html: string) {
   const inputs = await elements(html, "input[readonly]");
   expect(inputs.map(el => el.attr.value)).toContain(`Read ${origin}/agents.txt and follow it.`);
+  expect(await elements(html, "button[data-copy-line]")).toHaveLength(1);
 }
 
 // The two choices are separate cards. Find the outermost block for one choice without its sibling.
@@ -586,8 +587,11 @@ it("Nothing secret or hidden reaches the page or the log", async () => {
       const html = await response.text();
       // Test booleans so an assertion failure can't print the credential or response.
       for (const secret of secrets) expect(html.includes(secret) || logs.some(s => s.includes(secret))).toBe(false);
-      expect(scripts(html)).toEqual(shell);
-      expect(await elements(html, "script[src]")).toHaveLength(0);
+      // Agent setup's one script copies the agent's line; it is the site's own file and reads nothing else.
+      const own = path === setup ? ["/assets/static-pages/v1/pages.js"] : [];
+      expect(scripts(html).filter(script => !own.some(src => script.includes(`src="${src}"`)))).toEqual(shell);
+      expect((await elements(html, "script[src]")).map(el => el.attr.src)).toEqual(own);
+      expect(await elements(html, "button[data-copy-line][hidden]")).toHaveLength(own.length);
       for (const { attr } of await elements(html, "script, link, img, source")) {
         for (const url of [attr.src, attr.href]) {
           if (url !== undefined) {
