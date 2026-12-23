@@ -149,10 +149,11 @@ const scriptPath = "/assets/benchmark/v1/benchmark.js";
 
 function chartMarkup(svg: Child) {
   // Hono has already escaped the values. HTML permits unquoted simple attributes
-  // and SVG permits self-closing empty elements inside the drawing.
+  // and SVG permits self-closing empty elements inside the drawing. Only the tests read a label's box and point (from
+  // draw() itself), so the page leaves them out.
   return raw(String(svg).replace(/<([a-z][\w:-]*)((?: [\w:-]+="[^"]*")*)>(<\/\1>)?/gi,
     (_tag, name: string, attributes: string, empty?: string) => {
-      const compact = attributes.replace(/( [\w:-]+=)"([\w.#%+-]+)"|( [\w:-]+="[^"]*")/g,
+      const compact = attributes.replace(/ data-(?:box|label-for)="[^"]*"/g, "").replace(/( [\w:-]+=)"([\w.#%+-]+)"|( [\w:-]+="[^"]*")/g,
         (_attr, key: string, value: string, quoted: string) => quoted ?? key + value);
       return `<${name}${compact}${empty ? " />" : ">"}`;
     }));

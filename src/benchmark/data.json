@@ -4,16 +4,16 @@
   "sources": [
     {
       "name": "scoreboard.json",
-      "sha256": "db8d429c1a72dd4e3563b7bff4b88da2f914053feff88a53bc6d7438dfbe241d"
+      "sha256": "e62a1e3d114f5710fc20938c1c7afb295b6bab909afeb43aba776a6d3a96b833"
     },
     {
-      "name": "20261222-benchmark-api-cost.json",
-      "sha256": "dc1e862f6cdfbe44466ed4708f368ded16dfd8025c838584e7de8c17f314d355"
+      "name": "20261223-benchmark-api-cost.json",
+      "sha256": "7df60c7f9919679ac6001320b65a96b57c041e062cf0851106f4e29a75d42dba"
     }
   ],
   "pages_scored": 68,
   "documents_scored": 32,
-  "written": "2026-12-21",
+  "written": "2026-12-23",
   "rows": [
     {
       "row": "project/claude-fable-5-2/high",
@@ -2564,6 +2564,58 @@
       "tokens_estimated": false
     },
     {
+      "row": "project/gpt-6.2-sol/max",
+      "model": "gpt-6.2-sol",
+      "effort": "max",
+      "runs": 3,
+      "combined": 80.86,
+      "combined_ci95": [
+        77.31,
+        84.62
+      ],
+      "combined_min": 80.86,
+      "combined_max": 81.33,
+      "kinds": {
+        "form": 81.81,
+        "typed": 80.01,
+        "teletype": 79.66,
+        "handwritten": 60.68,
+        "other": 87.3
+      },
+      "errors": {
+        "words": 8.58,
+        "punctuation": 5.87,
+        "omitted": 2.43,
+        "added": 2.09
+      },
+      "minutes_per_page_median": 4.83,
+      "usd_reported_per_run": null,
+      "per_run": [
+        {
+          "run": 1,
+          "combined": 81.33,
+          "complete": true
+        },
+        {
+          "run": 2,
+          "combined": 80.86,
+          "complete": true
+        },
+        {
+          "run": 3,
+          "combined": 80.86,
+          "complete": true
+        }
+      ],
+      "languages": {
+        "en": 85.07,
+        "es": 73.81,
+        "pt": 74.27
+      },
+      "usd_api_per_page": 0.2267167529761905,
+      "tokens_estimated": true
+    },
+    {
       "row": "project/gpt-6.2-sol/medium",
       "model": "gpt-6.2-sol",
       "effort": "medium",
@@ -3133,6 +3185,58 @@
         "pt": 73.85
       },
       "usd_api_per_page": 1.991077107843137,
+      "tokens_estimated": false
+    },
+    {
+      "row": "project/grok/xhigh",
+      "model": "grok",
+      "effort": "xhigh",
+      "runs": 3,
+      "combined": 75.7,
+      "combined_ci95": [
+        71.51,
+        78.9
+      ],
+      "combined_min": 74.03,
+      "combined_max": 76.13,
+      "kinds": {
+        "form": 76.19,
+        "typed": 77.25,
+        "teletype": 72.46,
+        "handwritten": 47.92,
+        "other": 79.81
+      },
+      "errors": {
+        "words": 14.23,
+        "punctuation": 5.33,
+        "omitted": 2.77,
+        "added": 2.38
+      },
+      "minutes_per_page_median": 12.07,
+      "usd_reported_per_run": 163.43,
+      "per_run": [
+        {
+          "run": 1,
+          "combined": 76.13,
+          "complete": true
+        },
+        {
+          "run": 2,
+          "combined": 75.7,
+          "complete": true
+        },
+        {
+          "run": 3,
+          "combined": 74.03,
+          "complete": true
+        }
+      ],
+      "languages": {
+        "en": 76.24,
+        "es": 72.3,
+        "pt": 74.16
+      },
+      "usd_api_per_page": 2.4033171078431375,
       "tokens_estimated": false
     },
     {
