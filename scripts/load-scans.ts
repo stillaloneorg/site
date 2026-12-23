@@ -191,6 +191,34 @@ function withRow<T>(row: Row, action: () => T): T {
     rowFail(row, "Could not read or inspect input");
   }
 }
+async function withRowAsync(row: Row, action: () => Promise<void>) {
+  try { await action(); } catch (error) { withRow(row, () => { throw error; }); }
+}
+// Wrangler's installed image library; no package is added to the loader or Worker.
+function imageLibrary() {
+  return createRequire(createRequire(import.meta.url).resolve("wrangler"))("sharp");
+}
+// sharp packs the PNG and its bytes can change with its version, so the version stands beside Poppler's wherever that one is named.
+let packerVersion: string | undefined;
+function packer(): string { return packerVersion ??= imageLibrary().versions.sharp; }
+// Draws the whole crop box, as a viewer shows it. Poppler can report syntax problems and still draw the page.
+function drawPage(pdf: string, page: string, dpi: number, output: string, png: boolean) {
+  const result = spawnSync("pdftoppm", ["-f", page, "-l", page, ...png ? ["-png"] : [], "-r", String(dpi), "-cropbox", "-singlefile", pdf, output], { encoding: "utf8" });
+  const error = result.stderr?.split("\n").map(line => line.trim()).find(line => line && !/^Syntax (Warning|Error)\b/.test(line));
+  if (result.status !== 0 || error) fail(`page ${page}: pdftoppm reported an error rendering the page${error ? ": " + error : ""}`);
+  const path = output + (png ? ".png" : ".ppm");
+  if (!existsSync(path) || !lstatSync(path).size) fail(`page ${page}: pdftoppm produced no ${png ? "PNG" : "image"}`);
+  const body = readFileSync(path);
+  rmSync(path);
+  return body;
+}
+// Poppler spends some 95% of a page's time compressing its PNG. It draws the pixels here and sharp writes the same ones, losslessly.
+async function pngOf(ppm: Buffer, page: string): Promise<Buffer> {
+  const header = /^P6\s(\d+)\s(\d+)\s255\s/.exec(ppm.subarray(0, 40).toString("latin1"));
+  const width = Number(header?.[1]), height = Number(header?.[2]), pixels = ppm.subarray(header?.[0].length ?? 0);
+  if (!header || pixels.length !== width * height * 3) fail(`page ${page}: pdftoppm produced an incomplete image`);
+  return imageLibrary()(pixels, { raw: { width, height, channels: 3 }, limitInputPixels: false }).png({ compressionLevel: 6, adaptiveFiltering: true }).toBuffer();
+}
 
 function prepareLists(options: Options, rows: Row[]) {
   const folder = join(options.checkout, "projects", options.project);
@@ -256,7 +284,7 @@ function prepareLists(options: Options, rows: Row[]) {
     const shown = count ? list.pages.some(entry => effectivePage(list, entry).scan === "shown") : list.scan === "shown";
     if (!shown && !row.pages) fail("Link-only files require a pages count");
     if (shown && options.inventory && !row.source) fail("Shown inventory pages require a local source");
-    return { row, path, destination, original, previous, doc, list, checked, linked, applyHolds, shown, images: [] as Image[], copies: [] as Image[], flagged: [] as number[], rendered: new Map<number, { reason: Reason; note: string }>(), commented: false, yaml: "", pdf: undefined as string | undefined, scans: [] as (PageScan | LoaderError)[] };
+    return { row, path, destination, original, previous, doc, list, checked, linked, applyHolds, shown, images: [] as Image[], copies: [] as Image[], flagged: [] as number[], rendered: new Map<number, { reason: Reason; note: string; packed: boolean }>(), commented: false, yaml: "", pdf: undefined as string | undefined, scans: [] as (PageScan | LoaderError)[] };
   }));
 }
 type Plan = ReturnType<typeof prepareLists>[number];
@@ -406,16 +434,16 @@ async function readSource(plan: Plan, options: Options, dir: string) {
   if (plan.previous?.file_sha256 && plan.previous.file_sha256 !== fingerprint) {
     fail(`The holder file changed. Check the new copy before loading it.\n${plan.row.file}: list ${plan.previous.file_sha256}, source ${fingerprint}`);
   }
-  withRow(plan.row, () => {
+  await withRowAsync(plan.row, async () => {
     // Read lazily, so a page that is not shown is never refused or rendered.
-    let bodies: (() => { body: Buffer; contentType: string })[];
+    let bodies: (() => { body: Buffer; contentType: string } | Promise<{ body: Buffer; contentType: string }>)[];
     let pdf: string | undefined;
     if (extension === ".pdf") {
       pdf = join(dir, "source.pdf");
       writeFileSync(pdf, bytes);
       plan.scans = inspectImages(pdf, options.render !== undefined);
       poppler("pdfimages", ["-j", "-png", pdf, join(dir, "p")]);
-      bodies = plan.scans.map((scan, i) => () => {
+      bodies = plan.scans.map((scan, i) => async () => {
         if (scan instanceof LoaderError) throw scan;
         // With --render the check decides which bytes to hash, price and store. Never check a whole-page render twice.
         if (options.render !== undefined && !("reason" in scan)) {
@@ -425,16 +453,15 @@ async function readSource(plan: Plan, options: Options, dir: string) {
         if ("name" in scan) return { body: readFileSync(join(dir, scan.name)), contentType: scan.name.endsWith(".jpg") ? "image/jpeg" : "image/png" };
         const page = String(i + 1);
         if ("reason" in scan) {
-          // The whole crop box, as a viewer shows it, in lossless PNG. Poppler can report syntax problems and still draw the page.
-          const output = join(dir, `rendered-${page}`);
-          const result = spawnSync("pdftoppm", ["-f", page, "-l", page, "-png", "-r", String(options.render), "-cropbox", "-singlefile", pdf!, output], { encoding: "utf8" });
-          const error = result.stderr?.split("\n").map(line => line.trim()).find(line => line && !/^Syntax (Warning|Error)\b/.test(line));
-          if (result.status !== 0 || error) fail(`page ${page}: pdftoppm reported an error rendering the page${error ? ": " + error : ""}`);
-          if (!existsSync(output + ".png") || !lstatSync(output + ".png").size) fail(`page ${page}: pdftoppm produced no PNG`);
-          const body = readFileSync(output + ".png"), recorded = plan.previous?.pages.find(entry => entry.page === i + 1)?.sha256;
+          const output = join(dir, `rendered-${page}`), recorded = plan.previous?.pages.find(entry => entry.page === i + 1)?.sha256;
+          let body = await pngOf(drawPage(pdf!, page, options.render!, output, false), page);
+          const drawn = sha256(body);
           // The digest the first --apply recorded is the check: a later dry run or apply must render the same bytes.
-          if (recorded && recorded !== sha256(body)) fail(`page ${page}: the render differs from the recorded digest. Nothing was replaced.\nlist ${recorded}, render ${sha256(body)}, pdftoppm ${renderer()} at ${options.render} dpi`);
-          plan.rendered.set(i + 1, scan);
+          // A list loaded before sharp packed the PNG recorded the one Poppler wrote, so a digest that differs is compared with that too.
+          const packed = !recorded || recorded === drawn;
+          if (!packed) body = drawPage(pdf!, page, options.render!, output, true);
+          if (!packed && recorded !== sha256(body)) fail(`page ${page}: the render differs from the recorded digest. Nothing was replaced.\nlist ${recorded}, render ${drawn}, pdftoppm ${renderer()} and sharp ${packer()} at ${options.render} dpi`);
+          plan.rendered.set(i + 1, { ...scan, packed });
           return { body, contentType: "image/png" };
         }
         const output = join(dir, `stencil-${page}`);
@@ -454,7 +481,7 @@ async function readSource(plan: Plan, options: Options, dir: string) {
     for (const entry of plan.list.pages) {
       const use = effectivePage(plan.list, entry);
       if (use.scan !== "shown") continue;
-      const { body, contentType } = bodies[entry.page - 1]();
+      const { body, contentType } = await bodies[entry.page - 1]();
       entry.sha256 = sha256(body);
       plan.images.push({ page: entry.page, body, contentType, fingerprint: entry.sha256 });
     }
@@ -489,7 +516,7 @@ function finishList(plan: Plan, options: Options) {
       if (index === -1) fail(`page ${page}: no list entry for the rendered page`);
       if (!isNode(pages.items[index])) pages.items[index] = doc.createNode(pages.items[index]);
       const node = doc.getIn(["pages", index, "page"], true) as Scalar | undefined;
-      const note = `rendered by pdftoppm ${renderer()} at ${options.render} dpi: ${scan.note}`;
+      const note = `rendered by pdftoppm ${renderer()} at ${options.render} dpi${scan.packed ? `, packed by sharp ${packer()}` : ""}: ${scan.note}`;
       if (node && !node.comment?.includes(note)) { node.comment = `${node.comment ? node.comment + ";" : ""} ${note}`; plan.commented = true; }
     }
     // An untouched document is kept byte for byte, even if the operator used unusual YAML formatting; a new note is a change.
@@ -555,10 +582,7 @@ async function displayCopies(plans: Plan[], options: Options, dir: string, clien
           if (!body) throw new Error("missing copy");
           item.copy.body = body;
         } else {
-          // Reuse Wrangler's installed image decoder; no package is added to the loader or Worker.
-          const require = createRequire(import.meta.url);
-          const sharp = createRequire(require.resolve("wrangler"))("sharp");
-          item.copy.body = await sharp(item.copy.body).flatten({ background: "#ffffff" }).resize({ width: item.width }).jpeg({ quality: 80 }).toBuffer();
+          item.copy.body = await imageLibrary()(item.copy.body).flatten({ background: "#ffffff" }).resize({ width: item.width }).jpeg({ quality: 80 }).toBuffer();
         }
       }
     } catch (error) {
@@ -600,7 +624,7 @@ function printPlan(plans: Plan[], options: Options, storedHeads = 0) {
     for (const page of plan.flagged) console.log(`flagged ${plan.row.file} p${page}`);
     if (plan.rendered.size) {
       const counts = reasons.map(reason => `${reason}=${[...plan.rendered.values()].filter(value => value.reason === reason).length}`).join(" ");
-      console.log(`rendered ${plan.row.file} pages=${plan.rendered.size} ${counts} dpi=${options.render} pdftoppm=${renderer()}`);
+      console.log(`rendered ${plan.row.file} pages=${plan.rendered.size} ${counts} dpi=${options.render} pdftoppm=${renderer()}${[...plan.rendered.values()].some(value => value.packed) ? ` sharp=${packer()}` : ""}`);
     }
     for (const image of plan.images) {
       const label = `${plan.row.file} p${image.page}`, first = seen.get(image.fingerprint);
