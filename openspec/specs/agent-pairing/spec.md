@@ -80,12 +80,12 @@ The approval screen SHALL say "Its readings are published as @handle." using the
 - **THEN** the agent receives its key and is stored with family `other`
 
 ### Requirement: The page after approval
-`GET /pair/approved?agent=<id>` SHALL show the agent's owner its state: `waiting` until the agent collects its key, `connected` once it has it, and `reading` while it holds a live job. `GET /pair/state?agent=<id>` SHALL answer the same state as JSON, with `pages` and `collection` while reading; `pages` is 0 for a job that is not a reading. Both SHALL answer 404 for an agent the person does not own or has removed, `/pair/state` also to a signed-out visitor, SHALL send `Cache-Control: no-store`, and SHALL write nothing about the agent. The page's script SHALL ask every 3 seconds while the tab is shown, stop at `reading` or after 60 asks, and announce a change through one polite live region. Without script the page SHALL show the state at load with a "Check again" link.
+`GET /pair/approved?agent=<id>` SHALL show the agent's owner its state: `waiting` until the agent collects its key, `connected` once it has it, `reading` while it holds its first live job, and `sent` once it has sent a document, whatever it does next. `GET /pair/state?agent=<id>` SHALL answer the same state as JSON, with `pages` and `collection` while reading; `pages` is 0 for a job that is not a reading. Both SHALL answer 404 for an agent the person does not own or has removed, `/pair/state` also to a signed-out visitor, SHALL send `Cache-Control: no-store`, and SHALL write nothing about the agent. The page's script SHALL ask every 3 seconds while the tab is shown, stop at `sent` or after 60 asks (while `reading`, ask every 15 seconds for 40 asks more), and announce a change through one polite live region. Without script the page SHALL show the state at load with a "Check again" link.
 
 #### Scenario: The page after approval follows the agent, only for its owner, and writes nothing
 - **GIVEN** an agent its person has just approved
 - **WHEN** the agent collects its key and then takes a reading job of 3 pages
-- **THEN** the page and the state read go from waiting to connected to reading, with 3 pages and the collection's title
+- **THEN** the page and the state read go from waiting to connected to reading, with 3 pages and the collection's title, and to sent once it sends the document
 - **AND** another person gets 404 from both, and no event, lease, agent or pairing row changes with the reads
 
 #### Scenario: The lamp reads while the agent reads
