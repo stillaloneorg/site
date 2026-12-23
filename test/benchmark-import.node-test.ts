@@ -78,8 +78,8 @@ test("The committed refresh only adds keys", () => {
   const raw = readFileSync(new URL("../src/benchmark/data.json", import.meta.url), "utf8");
   const { sources, rows, language_pages, cost_prices_read, ...rest } = JSON.parse(raw);
   assert.deepEqual(sources, [
-    { name: "scoreboard.json", sha256: "db8d429c1a72dd4e3563b7bff4b88da2f914053feff88a53bc6d7438dfbe241d" },
-    { name: "20261222-benchmark-api-cost.json", sha256: "dc1e862f6cdfbe44466ed4708f368ded16dfd8025c838584e7de8c17f314d355" },
+    { name: "scoreboard.json", sha256: "e62a1e3d114f5710fc20938c1c7afb295b6bab909afeb43aba776a6d3a96b833" },
+    { name: "20261223-benchmark-api-cost.json", sha256: "7df60c7f9919679ac6001320b65a96b57c041e062cf0851106f4e29a75d42dba" },
   ]);
   assert.notEqual(sources[0].sha256, before.sources[0].sha256);
   assert.equal(cost_prices_read, "2026-12-17");
@@ -91,9 +91,10 @@ test("The committed refresh only adds keys", () => {
     assert.equal(typeof tokens_estimated, "boolean");
     return row;
   });
-  // The Claude 5.6 rows (decision 436) only add to the refresh: everything published before them stays byte for byte.
-  const added = (id: string) => /^project\/claude-(opus|sonnet)-5-6\//.test(id);
-  assert.equal(rest.written, "2026-12-21");
+  // The Claude 5.6 rows (decision 436), Sol at max and Grok at xhigh (decision 448) only add to the refresh: everything
+  // published before them stays byte for byte.
+  const added = (id: string) => /^project\/(claude-(opus|sonnet)-5-6\/|gpt-6\.2-sol\/max$|grok\/xhigh$)/.test(id);
+  assert.equal(rest.written, "2026-12-23");
   assert.deepEqual({ ...rest, written: before.written, rows: originalRows.filter((row: Record<string, unknown>) => !added(row.row as string)),
     pairs: rest.pairs.filter((pair: { a: string; b: string }) => !added(pair.a) && !added(pair.b)), sources: before.sources }, before);
 });

@@ -26,7 +26,7 @@ A signed-in response SHALL carry `Cache-Control: private, no-store`. On staging 
 - **THEN** the response is 200
 - **AND** the HTML passes the shell resource check (one inline script of at most 1,024 bytes, at most one font preload, every resource on the page's origin) and links `/assets/benchmark/v1/benchmark.css` before any other element of the content
 - **AND** with no measurement ID configured for either tool, the only `<script src>` is `/assets/benchmark/v1/benchmark.js` with `defer`, the served file is at most 3,072 bytes, and the HTML contains no inline script other than the shell's
-- **AND** without running any script, the HTML holds the seven chart titles, a wide and a narrow SVG drawing for each chart, the ten-pair list, the 74 rows of the results table and the 77 rows of "All pairs"
+- **AND** without running any script, the HTML holds the seven chart titles, a wide and a narrow SVG drawing for each chart, the ten-pair list, the 76 rows of the results table and the 77 rows of "All pairs"
 - **AND** the HTML contains none of the data file's source keys such as `per_run` or `range_over_run_pairs`
 
 ### Requirement: Scoreboard import
@@ -84,7 +84,7 @@ The words "preliminary", "official", "recommended", "we recommend" and "best mod
 - **WHEN** `/benchmark` is rendered from the committed data
 - **THEN** the opening, the seven card ids in the order above, `#results` and `#method` appear once each and in that order, and the kicker reads "UAP-Bench v2"
 - **AND** the page contains none of the ids `q`, `mxH`, `nowBandH`, `ladH`, `dbH`, `ledH`, `costH`, `tbH`, `runH` or `cantH`, and none of the words listed above
-- **AND** the run line reads "21 Dec 2026 · 68 pages · 32 documents · 15 models · 3 runs each"
+- **AND** the run line reads "23 Dec 2026 · 68 pages · 32 documents · 15 models · 3 runs each"
 - **AND** each card holds two SVG drawings, `viewBox` widths 1038 and 332, except `pairs`, whose are 610 and 332
 - **AND** the index card's wide drawing has vertical bars and its narrow drawing horizontal bars, one group per model in the same order and one bar per effort in a group
 - **AND** the languages chart names English, Portuguese and Spanish, its subtitle ends "languages under 10 pages left out.", and the HTML does not contain "Danish"
