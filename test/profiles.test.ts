@@ -115,7 +115,7 @@ describe("Accepted pages cross each badge threshold once; held, replayed and pro
     await awards("volunteer", "settling", 900, { prefix: "settling-thousand", start: at + 100 });
     expect(await earned("volunteer", "settler_1000")).toMatchObject({ at: at + 999 });
     expect((await readBadges(db, "volunteer"))!.earned.map(b => b.id)).toEqual([
-      "reader_10000", "settler_1000", "reader_1000", "settler_100", "collection:archive", "first_contribution",
+      "reader_10000", "settler_1000", "founding_volunteer", "reader_1000", "settler_100", "collection:archive", "first_contribution",
     ]);
   }, 30_000);
 
@@ -208,12 +208,12 @@ describe("UTC booking and release preserve the season; no test scores enter eith
   });
 
   it("Founding volunteer waits for launch and uses the first award's UTC month", async () => {
-    expect(launchDate).toBeNull();
+    expect(launchDate).toBe(Date.UTC(2026, 11, 23) / 1000);
     await readers();
     await accepted("december", at);
     const unset = await readBadges(db, "reader-a", { launch: null });
     expect([...unset!.earned, ...unset!.toEarn].some(b => b.id === "founding_volunteer")).toBe(false);
-    expect((await readBadges(db, "reader-a"))!.earned.some(b => b.id === "founding_volunteer")).toBe(false);
+    expect((await readBadges(db, "reader-a"))!.earned.find(b => b.id === "founding_volunteer")).toMatchObject({ at });
     const launch = december + 14 * 86400;
     expect((await readBadges(db, "reader-a", { launch }))!.earned.find(b => b.id === "founding_volunteer"))
       .toMatchObject({ at });
@@ -239,7 +239,7 @@ describe("UTC booking and release preserve the season; no test scores enter eith
     expect((await readBadges(db, "newcomer"))!.earned).toEqual([]);
     expect((await readBadges(db, "newcomer", { launch: december }))!.toEarn)
       .toEqual(expected.map(([id, name, , , rule]) => ({ id, name, rule })));
-    expect((await readBadges(db, "newcomer"))!.toEarn.map(b => b.id))
+    expect((await readBadges(db, "newcomer", { launch: null }))!.toEarn.map(b => b.id))
       .toEqual(expected.map(b => b[0]).filter(id => id !== "founding_volunteer"));
     await readers();
     await accepted("first", at);
@@ -393,6 +393,10 @@ describe("Below-cutoff handles, points and named places agree with Rankings", ()
     expect((await weeks(db, "volunteer", at, monday - 51 * week))!.sinceLaunch).toBe(false);
     expect((await weeks(db, "volunteer", at, monday - 60 * week))!.start).toBe(monday - 51 * week);
     expect(await weeks(failingDb(/FROM ledger/), "volunteer", at)).toBeNull();
+    const day = Date.UTC(2026, 11, 23, 12) / 1000;
+    expect(await weeks(db, "volunteer", day, launchDate)).toEqual({
+      start: Date.UTC(2026, 11, 21) / 1000, sinceLaunch: true, cells: [{ start: Date.UTC(2026, 11, 21) / 1000, points: 0 }],
+    });
   });
 
   it("Documents group source documents and kinds, newest first, with independent titles", async () => {
@@ -452,9 +456,9 @@ function profileEnv(database = db, failedSheet = "") {
 }
 function profileGet(path = "/@alice", environment: Omit<ReturnType<typeof profileEnv>, "GA4_MEASUREMENT_ID" | "CLARITY_PROJECT_ID"> & {
   GA4_MEASUREMENT_ID: string; CLARITY_PROJECT_ID: string;
-} = profileEnv(), cookie = "") {
+} = profileEnv(), cookie = "", now = at + 60) {
   vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date((at + 60) * 1000));
+  vi.setSystemTime(new Date(now * 1000));
   return app.request("https://site.test" + path, { headers: { Cookie: cookie } }, environment);
 }
 async function cardHtml(html: string) {
@@ -568,7 +572,7 @@ describe("Downloaded images open offline and honour privacy; deletion removes th
     expect(html).not.toContain("Private team name");
     for (const secret of ["private@example.test", "reader-a", "agent-a"]) expect(html).not.toContain(secret);
     const stamps = (card.match(/class="stamp(?: |")/g) ?? []).length;
-    expect(stamps).toBe(2);
+    expect(stamps).toBe(3);
     for (const theme of ["light", "dark"]) for (const file of cardFiles) {
       const response = await profileGet("/@alice/" + file, profileEnv(), "theme=" + theme);
       expect(response.headers.get("Content-Type")).toBe("image/svg+xml; charset=utf-8");
@@ -696,14 +700,14 @@ describe("Public profile rendering and download failures", () => {
     const card = await cardHtml(html);
     expect((card.match(/class="stamp(?: |")/g) ?? []).length).toBe(6);
     expect(card).toContain('href="#badges"');
-    expect(card).toContain("+2");
+    expect(card).toContain("+3");
     const css = profileSheets["../public/assets/profiles/v2/profiles.css"];
     expect(css).toMatch(/\.pc-st\{[^}]*flex-wrap:nowrap/);
     expect(css).toMatch(/\.pc-st \.stamp\{[^}]*flex:0 1 64px;min-width:0;height:auto;aspect-ratio:1/);
     for (const file of cardFiles) {
       const svg = await (await profileGet("/@alice/" + file)).text();
       expect((svg.match(/class="stamp(?: |")/g) ?? [])).toHaveLength(6);
-      expect(svg).toContain('class="cd-more" x="446" y="543">+2</text>');
+      expect(svg).toContain('class="cd-more" x="446" y="543">+3</text>');
     }
     const ids = [...html.matchAll(/id="(stamp-[^"]+)"/g)].map(match => match[1]);
     expect(ids.length).toBeGreaterThan(12);
@@ -742,15 +746,16 @@ describe("Public profile rendering and download failures", () => {
 
   it("Renders all visible record sections, zero and failed reads, and bounded earlier work", async () => {
     await readers();
-    await accepted("credited", at);
+    const launched = launchDate! + 3600;
+    await accepted("credited", launched);
     await db.prepare("UPDATE agents SET name = 'Visible agent' WHERE id = 'agent-a'").run();
-    const html = await (await profileGet()).text();
+    const html = await (await profileGet(undefined, undefined, undefined, launched + 60)).text();
     expect(html).toContain("Visible agent");
     expect(html).toContain(">Claude family</td>");
     expect(html).not.toContain("Model family");
-    expect(html).toContain("Activity, last 52 weeks");
+    expect(html).toContain("Activity since launch");
     expect(html).toContain("Week starting");
-    expect((html.match(/class="wk w[0-4]/g) ?? []).length).toBe(52);
+    expect((html.match(/class="wk w[0-4]/g) ?? []).length).toBe(1);
     expect(html).toContain("All time: 10 points");
     const points = html.split("Points by kind of work")[1].split("</section>")[0];
     expect(points).toContain('class="pf-l pf-k-reading"');
@@ -758,7 +763,7 @@ describe("Public profile rendering and download failures", () => {
     expect(points).not.toMatch(/>0 points</);
     expect(points).not.toContain("Not open yet"); // every kind is open since row 18
     expect(html).toContain("Still to earn");
-    expect(html).toContain("Earned 2026-12-01");
+    expect(html).toContain("Earned 2026-12-23");
     for (let i = 0; i < 9; i++) await awards("reader-a", "reading", 1, { prefix: "document-" + i, document: "volume/d" + i, start: at + i });
     expect(await (await profileGet()).text()).toContain('href="?more=1"');
     const expanded = await (await profileGet("/@alice?more=1")).text();
@@ -1180,16 +1185,17 @@ describe("Review fixes: drawn parts, site addresses, safe text and closed downlo
 
   it("Marks the joining week, the weeks before it, the counted months and the legend", async () => {
     await addPerson("volunteer", "alice");
-    await db.prepare("UPDATE people SET joined_at = ? WHERE id = 'volunteer'").bind(at - 3 * week).run();
-    await awards("volunteer", "reading", 1, { start: at - 2 * week });
-    const html = await (await profileGet()).text();
+    const later = at + 60 * week; // past the launch year, so the strip is 52 weeks
+    await db.prepare("UPDATE people SET joined_at = ? WHERE id = 'volunteer'").bind(later - 3 * week).run();
+    await awards("volunteer", "reading", 1, { start: later - 2 * week });
+    const html = await (await profileGet(undefined, undefined, undefined, later)).text();
     expect((html.match(/class="wk w[0-4] pre"/g) ?? [])).toHaveLength(48);
-    expect(html).toMatch(/<p class="pf-join" style="left:calc\(48 \/ 52 \* 100% - 1.5px\)">Joined November 2026<\/p>/);
+    expect(html).toMatch(/<p class="pf-join" style="left:calc\(48 \/ 52 \* 100% - 1.5px\)">Joined January 2028<\/p>/);
     expect(html.match(/class="pf-m c"/g)).toHaveLength(1);
-    expect(html).toMatch(/class="pf-m c"[^>]*>N<span class="pf-long">ov/);
+    expect(html).toMatch(/class="pf-m c"[^>]*>J<span class="pf-long">an/);
     expect(html).toContain("A month with points booked counts toward Three seasons");
     const { browser, person } = await editorOwner();
-    await awards(person, "reading", 1, { start: at - 2 * week });
+    await awards(person, "reading", 1, { start: later - 2 * week });
     const editor = await (await browser.get("/account")).text();
     expect(editor).toContain("<span>fewer</span>");
     expect(editor).toContain("<span>more points</span>");

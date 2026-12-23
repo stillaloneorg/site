@@ -2717,7 +2717,7 @@ describe("Home fills without a deploy", () => {
     expect(row.text).toContain("Later B");
     expect(row.text).not.toContain("97 pages");
     expect(row.text).not.toContain("23 folders");
-    expect(row.text).toContain("Spanish · text only");
+    expect(row.text).toContain("Spanish · links only");
   });
 });
 
@@ -3006,7 +3006,7 @@ describe("Take part", () => {
       expect((await homeOne(card.html, ".cn-open")).text).toMatch(/^Opens .*\.$/);
     }
     const more = await homeOne(coming.html, ".cn-foot a");
-    expect(more.text).toBe(`+ ${formatted(ranked.length - 10)} more in the Archive`);
+    expect(more.text).toBe(`+ ${formatted(catalogue.meta.primaries - new Set(Object.values(mappings).flat()).size - 10)} more in the Archive`);
     expect(more.attrs.href).toBe("/archive");
     expect(coming.text).not.toContain("Not available yet");
     expect((await homeOne(coming.html, ".sec-sub")).text).toBe("Catalogued, not yet open. Each one names what opens it. Each size is marked measured, stated by the holder or claimed by others.");

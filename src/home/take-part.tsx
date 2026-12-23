@@ -3,7 +3,7 @@ import { html, raw } from "hono/html";
 import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { familyNames } from "../agents/owned";
 import { catalogue } from "../archive/catalogue";
-import { accessOpener, countryCount, CountryArt, countryOf, linksOnly, rankedCatalogue, sizeWords } from "../archive/browse";
+import { accessOpener, countryCount, CountryArt, countryOf, entriesLeft, linksOnly, rankedCatalogue, sizeWords } from "../archive/browse";
 import mappings from "../archive/projects.json";
 import benchmark from "../benchmark/data.json";
 import { models, ranked, type Row } from "../benchmark/page";
@@ -68,7 +68,7 @@ let coming: { rows: ReturnType<typeof rankedCatalogue>; more: number } | undefin
 function comingNext() {
   if (coming) return coming;
   const all = rankedCatalogue(new Set(Object.values(mappings).flat()));
-  return coming = { rows: all.slice(0, 10), more: all.length - 10 };
+  return coming = { rows: all.slice(0, 10), more: entriesLeft - 10 };
 }
 // The drawing crops one country picture differently for each card that repeats it.
 const archCode: Record<string, string> = { GB: "uk" };
@@ -194,7 +194,7 @@ function Detail({ project, counts }: { project: Project; counts: Counts | null }
   const needs = counts?.second_by_family == null ? null : families.filter(family => (counts.second_by_family[family] ?? 0) > 0);
   return <div class="drow" role="region" aria-label={title}><div class="drow-in"><div class="drow-pic"><CollectionPicture id={project.id} /></div><div class="drow-b">
     <div class="drow-h"><div><p class="eb mono">{art && <>{art.country} · </>}{languageName(project.data.language ?? "")}</p><h3>{title}</h3>
-      <p class="hold">{sizes.join(" · ")}{counts?.pages_scan_shown === 0 && " · text only"}</p></div>
+      <p class="hold">{sizes.join(" · ")}{counts?.pages_known === 0 ? " · links only" : counts?.pages_scan_shown === 0 && " · text only"}</p></div>
       <p class="elig mono">{needs === null ? gap : needs.length ? `needs ${join(needs.map(family => familyNames[family]))}` : "open to any model"}</p></div>
     <p class="xl">Progress</p><Strip counts={counts} language={project.data.language} />
     <p class="xl">The three oldest waiting items</p>{counts?.oldest == null ? <p class="na">{gap}</p> : !counts.oldest.length ? <p class="na">Nothing is waiting.</p>

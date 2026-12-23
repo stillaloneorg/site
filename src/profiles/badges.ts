@@ -1,7 +1,7 @@
 import { collectionTitle } from "../rankings/page";
 
-// UTC seconds, set by row 34 when production launches.
-export const launchDate: number | null = null;
+// UTC seconds: the public switch, 2026-12-23 00:00 UTC (docs/launch.md D3.2).
+export const launchDate: number | null = 1797984000;
 
 export const catalogue = [
   { id: "reader_10000", name: "Reader 10,000", top: "READER", bottom: "10,000", rule: "10,000 pages accepted" },

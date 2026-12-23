@@ -19,7 +19,7 @@ import { readCollectionTotals, readHours } from "./counts";
 import { Lamp } from "./lamp";
 import { agentLine, documentName, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
 import { descriptions, webSite } from "../discovery/site";
-import { countriesOf, countryCount, HolderBar, WorldMap } from "../archive/browse";
+import { countriesOf, countryCount, entriesLeft, HolderBar, WorldMap } from "../archive/browse";
 import { catalogue } from "../archive/catalogue";
 
 const gap = "Not available right now";
@@ -266,7 +266,7 @@ function sourceLine(project: Project) {
 function Card({ project, counts, at }: { project: Project; counts: Counts | null; at: number }) {
   return <article class="card card-open"><div class="card-pic"><Art sprite={homeSprite} id={project.id} placement="card" />
     <span class="chip"><GreenFireball />Open</span>
-    <span class="chip chip-r">{languageName(project.data.language ?? "")}{counts?.pages_scan_shown === 0 && " · text only"}</span>
+    <span class="chip chip-r">{languageName(project.data.language ?? "")}{counts?.pages_known === 0 ? " · links only" : counts?.pages_scan_shown === 0 && " · text only"}</span>
     {isNew(project.opened, at) && <span class="chip chip-new">new</span>}
   </div><div class="card-body"><h4 class="card-name">{project.data.title ?? project.id}</h4>
     <p class="card-src">{sourceLine(project)}{project.data.holder_units && ` · ${project.data.holder_units}`}</p>
@@ -280,7 +280,7 @@ function SciencePicture({ id }: { id: string }) {
 }
 
 function Documents({ count, children }: { count: number | null; children: Child }) {
-  const more = count === null ? null : catalogue.meta.primaries - count;
+  const more = count === null ? null : entriesLeft;
   return <div class="shelf" id="shelfDocs"><div class="shelf-grid">
     <div class="shelf-label"><span class="shelf-ico" aria-hidden="true"><ShelfIcon kind="documents" /></span>
       <h3 id="docsShelfH">Documents</h3><p class="shelf-fig"><span class="o">{count ? <GreenFireball /> : null}{count === null ? gap : `${n(count)} open`}</span></p>

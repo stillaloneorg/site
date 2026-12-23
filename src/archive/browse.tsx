@@ -28,6 +28,8 @@ type Progress = Record<string, number>;
 // A project maps to one catalogue id or to several, the first being its primary; every id it lists counts as mapped.
 const projectMappings: Record<string, string | string[]> = mappings;
 export const catalogueIds = (project: string) => [projectMappings[project] ?? []].flat();
+/** Catalogue entries that no registry project carries: the one count of "not open yet" for Home and Take part. */
+export const entriesLeft = catalogue.meta.primaries - new Set(Object.values(projectMappings).flat()).size;
 const number = (n: number) => n.toLocaleString("en-US");
 const count = (n: number, noun: string) => `${number(n)} ${noun}${n === 1 ? "" : "s"}`;
 export const countryCount = Object.keys(catalogue.countries).filter(code => code !== "INT").length;
