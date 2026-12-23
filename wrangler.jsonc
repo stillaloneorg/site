@@ -8,6 +8,10 @@
   "assets": { "directory": "./public", "binding": "ASSETS" },
   // end row 02
 
+  // The Worker runs beside D1 (both databases are in ENAM), so a page's queries, one after another, do not each cross an ocean.
+  // Static assets are still served near the visitor.
+  "placement": { "region": "aws:us-east-1" },
+
   // row 03: event log and records
   "triggers": { "crons": ["* * * * *", "0 2 * * *", "30 2 * * *"] },
   // end row 03
