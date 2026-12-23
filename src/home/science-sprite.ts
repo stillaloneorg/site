@@ -22,7 +22,7 @@
 import { scienceArt } from "./coming-art";
 import { planned } from "./coming";
 
-/** The class rules the 17 drawings use, copied verbatim from home/v1/art.css and take-part/v2/take-part.css. */
+/** The class rules the 17 drawings use, copied verbatim from home/v1/art.css and take-part/v3/take-part.css. */
 export const spriteRules = [
   ".pp{fill:var(--paper)}", ".pp2{fill:var(--paper-2)}", ".pp3{fill:var(--paper-3)}",
   ".pedge{fill:none;stroke:var(--paper-edge);stroke-width:.6}",

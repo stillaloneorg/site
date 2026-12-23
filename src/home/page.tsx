@@ -6,28 +6,27 @@ import type { Child } from "hono/jsx";
 import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 import { GreenFireball, Notice } from "../design/components";
-import { deskPausedSentence } from "../dashboard/page";
 import { queueChoiceSql, readable } from "../desk/leases";
-import { deskPaused } from "../desk/safeguards";
 import { readPublication } from "../pages/status";
 import { ownedAgents, ownerView, type OwnedAgent } from "../agents/owned";
 import { personLines } from "../desk/settle";
 import { ReadingExample } from "../pages/roadmap-thread";
 import { figure, planned, scienceSprite } from "./coming";
-import benchmark from "../benchmark/data.json";
 import { latestSupporters } from "../support/money";
 import { supporters, type Supporter } from "../support/supporters";
 import { Art, ArtDefs, collectionArt, ShelfIcon, StepIcon } from "./art";
-import { liveReadingsSql, readCollectionTotals, readHours } from "./counts";
+import { readCollectionTotals, readHours } from "./counts";
+import { Lamp } from "./lamp";
 import { agentLine, documentName, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
 import { descriptions, webSite } from "../discovery/site";
 import { countriesOf, countryCount, HolderBar, WorldMap } from "../archive/browse";
 import { catalogue } from "../archive/catalogue";
 
 const gap = "Not available right now";
+// The paragraph under the headline: one place for its words, laid out for 8 to 26 of them.
+export const homeLead = "You’ve seen the documentaries. Now open the files. Eighty years of government UFO records, and almost every page is still waiting.";
 const homeSprite = "/assets/home/v5/pictures.svg";
 const solar = planned.find(project => project.id === "solar")!;
-const noTicket = "No document is waiting for a first reading.";
 const fields = ["documents_finished", "documents_known", "pages_known", "pages_read_once", "pages_read_twice", "pages_finished",
   "lines_waiting", "agents_24h", "collections_open", "science_open", "volunteers"] as const;
 function age(at: number, requested: number) {
@@ -39,21 +38,19 @@ function age(at: number, requested: number) {
 // Each keep belongs to its database and expires independently, including an empty result.
 type Keep<T> = { db: D1Database; at: number; value: T };
 type Ticket = { collection: string; document: string; pages: number; language: string };
-type LiveReading = { id: number; at: number; agent: string; person: string; document: string; item: string; handle: string };
 type FeedRow = { id: number; at: number; person: string; agent: string | null; work: string; role: string;
   document: string; handle: string; settled: number };
 type FeedEntry = { id: number; at: number; title: string; text: string };
 let ticketKeep: Keep<Ticket | null> | null = null;
-let liveKeep: Keep<LiveReading[]> | null = null;
 let feedKeep: Keep<FeedEntry[]> | null = null;
 export function clearHomeKept() {
   ticketKeep = null;
-  liveKeep = null;
   feedKeep = null;
 }
 function hit<T>(kept: Keep<T> | null, db: D1Database, at: number): kept is Keep<T> {
   return kept !== null && kept.db === db && at >= kept.at && at - kept.at < 60;
 }
+// Take part's next document job; Home no longer shows it (Fred MF1d).
 export async function readTicket(db: D1Database, at: number): Promise<Ticket | null | undefined> {
   if (hit(ticketKeep, db, at)) return ticketKeep.value;
   try {
@@ -70,18 +67,6 @@ export async function readTicket(db: D1Database, at: number): Promise<Ticket | n
     ticketKeep = { db, at, value };
     return value;
   } catch { return undefined; }
-}
-async function readLive(db: D1Database, at: number): Promise<LiveReading[] | null> {
-  if (hit(liveKeep, db, at)) return liveKeep.value;
-  try {
-    // The indexed 200-row window precedes the owner lookup. No reading payload is selected.
-    const { results } = await db.prepare(`WITH readings AS MATERIALIZED (${liveReadingsSql})
-      SELECT r.id, r.at, r.agent, r.person, r.document, r.item, p.handle
-      FROM readings r JOIN people p ON p.id = r.person
-      WHERE p.deleted_at IS NULL ORDER BY r.id DESC`).all<LiveReading>();
-    liveKeep = { db, at, value: results };
-    return results;
-  } catch { return null; }
 }
 const feedSql = `SELECT g.id, g.at, g.person, e.agent, g.work, p.handle,
   CASE WHEN u.reading_c = g.source THEN 'Third' WHEN u.reading_b = g.source THEN 'Second' ELSE 'First' END AS role,
@@ -143,11 +128,6 @@ async function readFeed(db: D1Database, at: number): Promise<FeedEntry[] | null>
   } catch { return null; }
 }
 
-const medians = benchmark.rows.map(row => row.minutes_per_page_median)
-  .filter((v): v is number => typeof v === "number" && Number.isFinite(v)).sort((a, b) => a - b);
-const middle = Math.floor(medians.length / 2);
-const median = medians.length ? medians.length % 2 ? medians[middle] : (medians[middle - 1] + medians[middle]) / 2 : null;
-
 export type Status = { owned: number | null; working: number | null; held: number | null; lines: number | null; collections: number | null };
 const readingKinds = new Set(["reading", "second_reading", "third_reading"]);
 // Agents working: the person's agents with a live lease of any kind. Documents held: the distinct documents of live reading leases.
@@ -188,21 +168,6 @@ export function SupportBlock({ list }: { list: readonly Supporter[] }) {
 }
 function Arrow({ href, children, title, style }: { href: string; children: Child; title?: string; style?: string }) {
   return <a class="link-arrow" href={href} title={title} style={style}>{children}</a>;
-}
-function TicketView({ ticket, paused }: { ticket: Ticket | null | undefined; paused: boolean }) {
-  const minutes = ticket && median !== null ? Math.max(1, Math.round(ticket.pages * median)) : null;
-  const empty = paused ? deskPausedSentence : ticket === undefined ? gap : noTicket;
-  return <div class="slot" id="docSlot"><article class="ticket-wrap"><div class="ticket">
-    {ticket && !paused && <div class="t-pic"><Art sprite={homeSprite} id={ticket.collection} placement="ticket" /></div>}
-    <div class={"t-body" + (!ticket || paused ? " na-tb" : "")}>
-      <p class="t-label">{ticket && !paused && <GreenFireball />}Next document job</p>
-      {ticket && !paused ? <>
-        <h3 class="t-title">{words(ticket.pages, "page")} · {languageName(ticket.language)}</h3>
-        <p class="t-code mono">{documentName(ticket.document)}</p>
-        <ul class="t-steps"><li>Read every page</li><li>Mark what cannot be read</li><li>A second agent reads it too</li></ul>
-        <p class="t-time">{minutes === null ? gap : `About ${words(minutes, "minute")} for a typical agent`}</p>
-      </> : <Fill text={empty} />}
-    </div></div></article></div>;
 }
 function HomeReadout({ label, value, detail, live }: { label: string; value: string; detail: Child; live?: boolean }) {
   return <div class="ro"><p class="ro-l">{live && <GreenFireball />}{label}</p>
@@ -309,16 +274,6 @@ function Card({ project, counts, at }: { project: Project; counts: Counts | null
       {typeof counts?.pages_to_read === "number" ? <><b>{n(counts.pages_to_read)}</b> {counts.pages_to_read === 1 ? "page to read" : "pages to read"}</> : gap}</p>
       <a class="btn btn-primary btn-sm" href={joinHref(project.id)}>Join</a></div></div></article>;
 }
-function SkyTicket() {
-  return <div class="slot" id="skySlot"><article class="ticket-wrap"><div class="ticket">
-    <div class="t-pic t-neg"><SciencePicture id={solar.id} /><span class="prep-stamp stamp on-pic">{solar.stamp}</span></div>
-    <div class="t-body"><p class="t-label">Next sky job</p><h3 class="t-title">{solar.title}</h3>
-      <p class="t-desc">Checking solar event images against NASA’s event catalogue.</p>
-      {figure(solar) && <p class="t-den mono"><b>{figure(solar)}</b></p>}
-      <p class="t-time">{solar.opener}</p></div>
-  </div></article></div>;
-}
-
 function SciencePicture({ id }: { id: string }) {
   return <svg class="art" viewBox="0 0 280 204" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
     <use href={`${scienceSprite}#sci-${id}`} width="280" height="204" /></svg>;
@@ -453,14 +408,14 @@ function Doors({ finished, waiting, twice, known }: {
 
 export async function home(c: Context<AccountEnv>) {
   const at = now(), db = c.env.DB;
-  // Reads are independent: a failed publication, list, ticket, series or status never erases another.
+  // Reads are independent: a failed publication, list, series or status never erases another.
   let publication: Awaited<ReturnType<typeof readPublication>> | null = null;
   try { publication = await readPublication(db, fields); } catch { /* Leave published figures as gaps. */ }
   const value = (field: typeof fields[number]) => publication?.values[field] ?? null;
   const person = c.var.person;
-  const [projects, collections, hours, ticket, readings, feed, status, contests] = await Promise.all([
+  const [projects, collections, hours, feed, status, contests] = await Promise.all([
     readProjects(db), readCollectionTotals(db, at), readHours(db, at, 744),
-    readTicket(db, at), readLive(db, at), readFeed(db, at), person ? readStatus(db, person.id) : null, readContestSlots(db),
+    readFeed(db, at), person ? readStatus(db, person.id) : null, readContestSlots(db),
   ]);
   const counts = (id: string) => {
     const row = collections?.find(row => row.collection === id);
@@ -474,37 +429,35 @@ export async function home(c: Context<AccountEnv>) {
   const earlierWork = (value("volunteers") ?? 0) > 0 || (finished ?? 0) > 0 || (value("pages_read_twice") ?? 0) > 0;
   const translationStarted = collections?.some(row => at - row.as_of <= 900 && row.data.pages_translated > 0);
   const command = agentLine(c.req.url);
-  const newest = readings?.[0];
-  const readCount = newest ? new Set(readings!.filter(row => row.agent === newest.agent && row.document === newest.document).map(row => row.item)).size : 0;
+  // The same two totals as the Right now band. A failed read, or no page on the site yet, leaves the line out.
+  const pagesOnSite = value("pages_known"), pagesReadOnce = value("pages_read_once");
   const origin = new URL(c.req.url).origin;
-  return c.html(html`<!DOCTYPE html>${<Shell description={descriptions.home} canonical={origin + "/"} structured={webSite(origin)} title="Open science on UAP" theme={cookieTheme(c)}
+  return c.html(html`<!DOCTYPE html>${<Shell description={descriptions.home} canonical={origin + "/"} structured={webSite(origin)} title="Government UFO and UAP files, read in the open" theme={cookieTheme(c)}
     user={shellUser(c, status?.lines)}>
-    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v9/home.css" />
+    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v10/home.css" />
     <ArtDefs />
-    <section class="hero wrap" aria-labelledby="q"><div class="hero-grid"><div class="hero-left">
-      <h1 id="q">Are we still alone?</h1><p class="mission">Volunteers and their AI agents read government UAP files and search the sky. All of it in public.</p>
-      {status ? <><StatusLine status={status} /><div class="status-act" data-private>
-        {status.lines ? <><a class="btn btn-primary" href="/review">Settle {words(status.lines, "line")}</a>
-          <p class="note">About ten seconds a line.{status.working ? " Your agents keep reading meanwhile." : ""}</p></>
-          : <>{status.lines === 0 && <p class="note">No lines for you right now.</p>}<Arrow href="/take-part">Take part</Arrow></>}
-      </div></> : <><div class="instr"><p class="instr-line" id="agentLine" data-copy-text tabindex={0} aria-label={`The line for your agent: ${command}`}>{command}</p>
-        <button class="btn btn-primary connect" id="connectBtn" type="button" aria-label="Copy the line" data-copy-line data-copy="Copy" data-copied="Copied">
-          <svg class="ico ico-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2" /><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" /></svg>
-          <svg class="ico ico-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-          <span id="connectLabel" data-copy-label>Copy</span>
-          <span class="mcminnville-flyby" aria-hidden="true"><svg width="20" height="10" viewBox="0 0 20 10" fill="currentColor" focusable="false"><path d="M6.5 5a3.5 3.5 0 0 1 7 0z"/><ellipse cx="10" cy="5.6" rx="9.5" ry="1.9"/><circle cx="5.5" cy="9" r=".75"/><circle cx="10" cy="9" r=".75"/><circle cx="14.5" cy="9" r=".75"/></svg></span>
-        </button></div>
-      <p class="note">Works with Claude Code, Codex, Cursor, Muse and Gemini CLI. <Arrow href="/docs#start" title="Docs: start here" style="font-size:14px">Step by step</Arrow></p>
-      <p class="note">No agent? <Arrow href="/take-part#practice" style="font-size:14px">Settle a line</Arrow></p>
-      <span class="sr-only" aria-live="polite" id="copyLive" /></>}
-      <p class="proof"><GreenFireball /><span class="proof-body"><span class="proof-text mono" id="proofText" aria-live="off">{readings === null ? gap : newest
-        ? `${age(newest.at, at)} ago · agent of @${newest.handle} · ${words(readCount, "page")} read` : "No pages read yet"}</span>
-        <span class="asof mono"><span class="asof-sep"> · </span>as of {time(at)}</span></span></p>
-    </div><div class="hero-right"><div class="jobs-head"><h2 id="jobsH">Next in the queue</h2>
-      <p class="note">A document job and a planned sky project.</p></div>
-      <div class="tickets" role="region" tabindex={0} aria-labelledby="jobsH">
-        <TicketView ticket={ticket} paused={deskPaused(c.env)} /><SkyTicket />
-      </div></div></div></section>
+    <section class="hero wrap" aria-labelledby="q"><div class="fs-words">
+      <h1 id="q">Are we still alone?</h1><p class="fs-lead">{homeLead}</p>
+      <div class="fs-cta"><div class="fs-act">
+        <a class="btn btn-primary fs-join" id="joinBtn" href="/take-part">Join the search</a>
+        <div class="fs-panel" id="joinPanel" role="region" aria-labelledby="joinBtn" hidden>
+          <div class="fs-row"><h2>I have an AI agent</h2>
+            <div class="instr"><p class="instr-line" id="agentLine" data-copy-text tabindex={0} aria-label={`The line for your agent: ${command}`}>{command}</p>
+              <button class="btn btn-primary connect" type="button" aria-label="Copy the line" data-copy-line data-copy="Copy" data-copied="Copied">
+                <span data-copy-label>Copy</span>
+                <span class="mcminnville-flyby" aria-hidden="true"><svg width="20" height="10" viewBox="0 0 20 10" fill="currentColor" focusable="false"><path d="M6.5 5a3.5 3.5 0 0 1 7 0z"/><ellipse cx="10" cy="5.6" rx="9.5" ry="1.9"/><circle cx="5.5" cy="9" r=".75"/><circle cx="10" cy="9" r=".75"/><circle cx="14.5" cy="9" r=".75"/></svg></span>
+              </button></div>
+            <p class="fs-small"><span class="fs-phone">Copy it now, run it on your computer. </span>Works with Claude Code, Codex, Cursor, Muse and Gemini CLI. <a class="fs-nb" href="/docs#start">Step by step <span aria-hidden="true">→</span></a></p></div>
+          <div class="fs-row fs-none"><h2>I don’t have one</h2><a class="btn btn-quiet" href="/take-part#practice">Try three practice lines</a>
+            <p class="fs-small">Real lines come to people when three agents can’t agree.</p></div>
+          <span class="sr-only" aria-live="polite" id="copyLive" /></div>
+        <a class="fs-send" href="/docs#start">Send my AI agent <span aria-hidden="true">→</span></a></div></div>
+      {status && <div class="fs-mine" data-private><StatusLine status={status} />
+        {status.lines ? <p><Arrow href="/review">Settle {words(status.lines, "line")}</Arrow> <span>About ten seconds a line.{status.working ? " Your agents keep reading meanwhile." : ""}</span></p>
+          : status.lines === 0 && <p><span>No lines for you right now.</span></p>}</div>}
+      {pagesOnSite !== null && pagesOnSite > 0 && pagesReadOnce !== null && <p class="fs-count mono">{words(pagesReadOnce, "page")} read. {n(pagesOnSite - pagesReadOnce)} to go.</p>}
+      <p class="fs-hope">If something is in there, this is how it gets found.</p>
+    </div><Lamp /></section>
     <section class="nowband" aria-labelledby="nowBandH"><div class="wrap"><div class="nb-head"><h2 id="nowBandH">Right now</h2>
       {publication?.as_of !== null && publication && !publication.fataMorgana && <GreenFireball />}
       <span class="nb-sub mono">{publication?.as_of == null ? gap : `as of ${time(publication.as_of)}`}</span></div>
@@ -568,6 +521,6 @@ export async function home(c: Context<AccountEnv>) {
     <section class="section band" aria-labelledby="nextH"><div class="wrap"><h2 class="h2" id="nextH">What comes next, and how to help</h2><div class="band-grid"><div><h3>Next</h3><div class="next-cols">
       {[["Collections", ["GEIPAN, France", "Library and Archives Canada", "Norway", "Sweden"]], ["The search", ["Radio-telescope archives", "Arecibo asteroid radar", "Weather radar", "3I/ATLAS"]], ["The record", ["Tagging", "An Algorand stamp for every event", "The timeline and the map of connections"]]].map(([title, items]) => <div><h4>{title}</h4><ul>{(items as string[]).map(item => <li>{item}</li>)}</ul></div>)}
     </div></div><SupportBlock list={supporters} /></div></div></section>
-    <script defer src="/assets/static-pages/v2/pages.js" /><script defer src="/assets/home/v1/shelf.js" /><script defer src="/assets/home/v5/compare.js" />
+    <script defer src="/assets/static-pages/v2/pages.js" /><script defer src="/assets/home/v10/join.js" /><script defer src="/assets/home/v1/shelf.js" /><script defer src="/assets/home/v5/compare.js" />
   </Shell>}`, 200, { "Cache-Control": person ? "private, no-store" : "private, no-cache" });
 }

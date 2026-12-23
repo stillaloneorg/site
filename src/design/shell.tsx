@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import type { Child } from "hono/jsx";
+import { FooterSky } from "./drawings";
 import { Logo } from "./logo";
 
 export type Theme = "light" | "dark";
@@ -113,6 +114,7 @@ function Footer() {
         </div>
         <p class="small-print">Scans as released by their holders. Text and translations are open.</p>
       </div>
+      <FooterSky />
     </footer>
   );
 }
@@ -159,10 +161,23 @@ export function Shell({ title, theme, current, user, children, description, cano
         <title>{title} · Still Alone</title>
         {description !== undefined && <meta name="description" content={description} />}
         {canonical !== undefined && <link rel="canonical" href={canonical} />}
+        {description !== undefined && canonical !== undefined && <>
+          <meta property="og:type" content="website" />
+          <meta property="og:site_name" content="Still Alone" />
+          <meta property="og:title" content={title} />
+          <meta property="og:description" content={description} />
+          <meta property="og:url" content={canonical} />
+          <meta property="og:image" content={new URL("/social.png", canonical).href} />
+          <meta property="og:image:width" content="1200" />
+          <meta property="og:image:height" content="630" />
+          <meta property="og:image:alt" content="Are we still alone? Open science on UAP." />
+          <meta name="twitter:card" content="summary_large_image" />
+          <meta name="twitter:site" content="@stillaloneorg" />
+        </>}
         {structured !== undefined && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(structured) }} />}
         <link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
         <link rel="stylesheet" href="/assets/v6/tokens.css" />
-        <link rel="stylesheet" href="/assets/v7/site.css" />
+        <link rel="stylesheet" href="/assets/v8/site.css" />
       </head>
       <body>
         <a class="saucer-skip" href="#main">Skip to content</a>

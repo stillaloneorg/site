@@ -1,9 +1,5 @@
 import { firstReadLimit, live, readable } from "../desk/leases";
 
-export const liveReadingsSql = `SELECT id, at, agent, person, document, item
-  FROM events INDEXED BY events_page_readings
-  WHERE kind = 'work' AND action = 'reading' ORDER BY id DESC LIMIT 200`;
-
 const families = ["claude", "gpt", "gemini", "grok", "muse", "other"] as const;
 type Family = typeof families[number];
 type Waiting = { document: string; pages: number; read: "first" | "second"; barred: Family[] };

@@ -168,7 +168,7 @@ app.get("/progress", jsxRenderer(), progressPage);
 
 // add-discoverability
 import { robots } from "./discovery/robots";
-import { sitemap, llms, collectionCsv, indexNowKey } from "./discovery/serve";
+import { sitemap, llms, catalogueDownload, collectionCsv, indexNowKey } from "./discovery/serve";
 import { browsePage } from "./discovery/pages";
 import { scoreboardCsv } from "./benchmark/page";
 
@@ -182,6 +182,7 @@ app.get("/robots.txt", robots);
 app.get("/sitemap.xml", sitemap);
 app.get("/:name{sitemap-(?:pages|documents-[1-9][0-9]*)\\.xml}", sitemap);
 app.get("/llms.txt", llms);
+app.get("/data/catalogue.csv", catalogueDownload);
 app.get("/data/:file{[a-z0-9-]+\\.csv}", collectionCsv);
 app.get("/:key{[0-9a-f]{32}\\.txt}", indexNowKey);
 app.get("/logo.svg", async (c) => {
@@ -189,6 +190,13 @@ app.get("/logo.svg", async (c) => {
   return new Response(response.body, {
     status: response.status,
     headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" },
+  });
+});
+app.get("/social.png", async (c) => {
+  const response = await c.env.ASSETS.fetch(new Request(new URL("/assets/social/v1/card.png", c.req.url)));
+  return new Response(response.body, {
+    status: response.status,
+    headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" },
   });
 });
 app.get("/benchmark/scoreboard.csv", scoreboardCsv);

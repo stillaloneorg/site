@@ -7,9 +7,11 @@ import cases from "./cases.json";
 import { archiveProject } from "./guard";
 import { documentState, documentWords, fileDocuments, publishedSql } from "./state";
 import { parseOriginal } from "./text";
-import { Band, languageName, primaryOf } from "./browse";
+import { Band, catalogueIds, languageName, onlyEntryOf, primaryOf } from "./browse";
 import { archiveFor, needsEnglish } from "../desk/publication";
+import { currentPublicCopy } from "../discovery/fields";
 import { exportIsFresh } from "../discovery/serve";
+import { projectRef } from "../discovery/site";
 
 type Project = NonNullable<Awaited<ReturnType<typeof archiveProject>>>;
 type Totals = Record<string, number | undefined>;
@@ -43,10 +45,13 @@ function percentage(count: number, total: number) {
   return total === 0 ? 0 : count === total ? 100 : Math.min(99, Math.round(100 * count / total));
 }
 
-function Progress({ project, totals, language }: { project: Project; totals: Totals; language: string }) {
+function Progress({ project, totals, language, landing }: { project: Project; totals: Totals; language: string; landing?: string | null }) {
   const share = (field: string) => totals[field] === undefined || totals.pages_known === undefined ? null
     : percentage(totals[field]!, totals.pages_known);
   const settled = share("pages_settled");
+  if (project.state === "open" && totals.pages_known === 0) return <aside class="cp-prog" aria-labelledby="pgrH">
+    <h2 id="pgrH">Links only</h2><p class="cp-foot-note">Read these files at the holder.</p>
+    {landing && <div class="cp-wait"><a class="btn btn-outline btn-sm" href={landing}>Open the holder's page</a></div>}</aside>;
   return <aside class="cp-prog" aria-labelledby="pgrH">
     <h2 id="pgrH">{project.state === "paused" ? documentWords.paused : settled === null ? gap : <><i class="dot" aria-hidden="true" />{`Open: ${settled}% settled`}</>}</h2>
     {[["Read once", "pages_read_once"], ["Read twice", "pages_read_twice"], ["Settled", "pages_settled"], ["Translated", "pages_translated"]].map(([label, field]) => {
@@ -149,10 +154,11 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   if (documents === undefined) return archiveNotFound(c);
   const data = JSON.parse(project.data) as { title: string; holder: string; language: string; holder_units?: string };
   const primary = primaryOf(project.id);
+  const only = onlyEntryOf(project.id);
   const country = project.id.split("-")[0];
   const countryName = catalogue.countries[country.toUpperCase()]?.name ?? country;
-  const otherName = primary && (/^en(?:-|$)/i.test(data.language) ? primary.original : primary.english);
-  const tiers = [["measured", primary?.pages.measured], ["stated by the holder", primary?.pages.stated], ["claimed by others", primary?.pages.claimed]] as const;
+  const otherName = only && (/^en(?:-|$)/i.test(data.language) ? only.original : only.english);
+  const tiers = [["measured", only?.pages.measured], ["stated by the holder", only?.pages.stated], ["claimed by others", only?.pages.claimed]] as const;
   const tier = tiers.find(([, pages]) => pages);
   const size = tier?.[1]?.as_written || data.holder_units;
   const totals = await readProgress(c.env.DB, project.id);
@@ -179,7 +185,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   })) };
   const published = totals.documents_finished;
   const paragraph = !file && published !== undefined && published > 0
-    ? `Still Alone's transcriptions of the ${published === 1 ? "one published document" : number(published) + " published documents"} from this collection${needsEnglish(data.language) ? ", with checked English translations" : ""}. Each page was read by two independent agents of different owners; people settled the lines they disagreed on. Our transcriptions and descriptions are free to reuse under CC BY 4.0.` : null;
+    ? `Still Alone's transcriptions of the ${published === 1 ? "one published document" : number(published) + " published documents"} from this collection${needsEnglish(data.language) ? ", with checked English translations" : ""}. Each page was read by two independent agents of different owners; a third agent or a person settled the lines they disagreed on. Our transcriptions and descriptions are free to reuse under CC BY 4.0.` : null;
   let csv = false, coverage: string | undefined;
   if (paragraph) {
     try {
@@ -192,17 +198,26 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   const shownDocuments = documents?.documents.filter(row => row.found) ?? [];
   // A file page is named by its file, with the collection beneath (Fred's UI sweep, 20 Dec).
   const heading = file ? file.slice(project.id.length + 1) : data.title;
+  // One catalogue entry is one holder and one page of theirs; a project made of several entries names its holders in text only.
+  const single = catalogueIds(project.id).length === 1;
+  const years = shortYears(only?.years);
+  const description = file ? `File ${heading} of ${data.title}, held by ${data.holder}.`
+    : `${data.title}: government files held by ${data.holder}${years ? ", " + years : ""}. Two AI agents read each page on their own; the checked text is published here as each document is finished.`;
+  // A file with nothing published yet is a list of waiting documents: reachable, and left out of search results until it has text (as in the sitemap).
+  if (file && !await c.env.DB.prepare(`SELECT 1 FROM copies c WHERE ${currentPublicCopy} AND c.document >= ? AND c.document < ? LIMIT 1`)
+    .bind(now(), file + "/", file + "0").first()) c.header("X-Robots-Tag", "noindex");
   const structured = { "@context": "https://schema.org", "@type": "CollectionPage", name: heading,
     url: canonical, inLanguage: "en", breadcrumb, ...(file ? {
-      mainEntity: { "@type": "ArchiveComponent", name: heading, identifier: file,
+      about: { "@type": "ArchiveComponent", name: heading, identifier: file,
         holdingArchive: { "@type": "ArchiveOrganization", name: data.holder }, isPartOf: origin + path(project.id) },
-      hasPart: { "@type": "ItemList", numberOfItems: shownDocuments.length,
+      mainEntity: { "@type": "ItemList", numberOfItems: shownDocuments.length,
         itemListElement: shownDocuments.map((row, i) => ({ "@type": "ListItem", position: i + 1, url: origin + path(row.document) })) },
     } : {
-      about: { "@type": "Collection", name: data.title, holdingArchive: data.holder,
-        identifier: project.id, inLanguage: data.language, numberOfPages: tier?.[1]?.value ?? data.holder_units },
+      about: { "@type": ["Collection", "ArchiveComponent"], name: data.title, ...(single ? { holdingArchive: { "@type": "ArchiveOrganization", name: data.holder } } : {}),
+        identifier: project.id, inLanguage: data.language, ...(size ? { materialExtent: size + (/[\d+]$/.test(size) ? " pages" : "") } : {}),
+        ...(single && primary?.landing ? { sameAs: primary.landing } : {}) },
       ...(paragraph ? { mainEntity: { "@type": "Dataset", "@id": origin + path(project.id) + "#dataset", name: data.title,
-        description: paragraph, license: "https://creativecommons.org/licenses/by/4.0/", creator: { "@id": origin + "/#project" },
+        description: paragraph, license: "https://creativecommons.org/licenses/by/4.0/", creator: projectRef(origin), isAccessibleForFree: true,
         url: `https://github.com/${archiveFor(c.env.ENVIRONMENT)}/tree/main/${encodeURIComponent(country)}/${encodeURIComponent(project.id)}`,
         ...(primary?.landing ? { isBasedOn: primary.landing } : {}),
         ...(coverage ? { temporalCoverage: coverage } : {}),
@@ -211,21 +226,21 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
     }) };
   return c.html(html`<!DOCTYPE html>${<Shell title={file ? file.slice(project.id.length + 1) : data.title} current="Archive" theme={cookieTheme(c)}
     user={shellUser(c)}
-    description={data.title} canonical={canonical} structured={structured}>
+    description={description} canonical={canonical} structured={structured}>
     <link rel="stylesheet" href="/assets/archive/v6/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
     <div class="archive-page"><div class="collection-page wrap"><nav class="crumbs" aria-label="Breadcrumb">{crumbs.map((crumb, i) => <>
       {i > 0 && <span class="sep" aria-hidden="true">›</span>}{"path" in crumb
         ? <a href={crumb.path}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</>)}</nav>
       <header class="cp-head"><div><h1>{heading}</h1>{file ? <p class="en">{data.title}</p> : otherName && otherName !== data.title && <p class="en">{otherName}</p>}
         <dl class="cp-facts"><dt>Holder</dt><dd>{data.holder}</dd><dt>Reference</dt><dd class="mono">{project.id}</dd>
-          {shortYears(primary?.years) && <><dt>Years</dt><dd class="mono">{shortYears(primary?.years)}</dd></>}
+          {shortYears(only?.years) && <><dt>Years</dt><dd class="mono">{shortYears(only?.years)}</dd></>}
           {size && <><dt>Size</dt><dd class="mono">{size} · {languageName(data.language)}</dd></>}
           <dt>Finished</dt><dd class="mono">{finished(totals)}</dd></dl>
         {paragraph && <><p class="cp-data">{paragraph}</p>{csv && <p class="cp-csv"><a href={`/data/${project.id}.csv`}>Download the document list (CSV)</a></p>}</>}
         {named.length > 0 && <div class="cp-cases"><h2>Named cases inside</h2><ul>{named.map(item => <li><a class="case" href={"/archive?" + new URLSearchParams({ q: item.query, collection: project.id })}>{item.name} <span class="mono">{item.year}</span></a></li>)}</ul></div>}
-      </div><Progress project={project} totals={totals} language={data.language} /></header>
+      </div><Progress project={project} totals={totals} language={data.language} landing={primary?.landing} /></header>
       <div class="cp-body"><div>{file ? <Documents result={documents} file={file} project={project} /> : <Files project={project} result={files} page={page} dir={dir} />}
-        {primary && tier?.[1] && <p class="cp-foot-note">Pages here are the holder's count for this fonds: {number(tier[1].value)} {tier[0]}.</p>}</div>
+        {tier?.[1] && <p class="cp-foot-note">Pages here are the holder's count for this fonds: {number(tier[1].value)} {tier[0]}.</p>}</div>
         <aside class="cp-side"><h2>Recently finished</h2>{recent === null ? <p>— Finished documents unavailable.</p> : recent.length === 0 ? <p>No documents finished yet.</p>
           : <><p class="sub">{recent.length === 1 ? "One document, read line by line by two agents; where they differed, a third agent or a person settled it."
             : ["", "", "Two", "Three", "Four", "Five"][recent.length] + " documents, newest first."}</p><ul class="recent">{recent.map(row => <li><a href={path(row.document)} lang={row.title ? "en" : row.language}>{row.title || row.document}</a>{row.printed_title && <span class="en" lang={row.language}>{row.printed_title}</span>}

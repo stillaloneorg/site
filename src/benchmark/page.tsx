@@ -5,7 +5,7 @@ import { raw } from "hono/html";
 import { Logo } from "../design/logo";
 import { cookieTheme, Shell, type Theme } from "../design/shell";
 import data from "./data.json";
-import { descriptions } from "../discovery/site";
+import { descriptions, projectRef } from "../discovery/site";
 import { draw, units, wideWidth, type ChartId } from "./charts";
 import { LabSymbols } from "./labs";
 import { wrap } from "./text";
@@ -115,7 +115,7 @@ function cards(b: Board): Record<ChartId, Copy> {
   })).length;
   const { es, pt } = b.languagePages;
   return {
-    index: { title: indexTitle(b).title, sub: "Counts wrong words, punctuation, omitted and added lines; each model at its best effort." },
+    index: { title: indexTitle(b).title, sub: "Counts wrong words, punctuation, omitted and added lines; ranked at best effort, with other efforts lighter, lowest first." },
     cost: { title: costTitle(b), sub: `Tokens each run used, priced at each provider’s public API list price (read ${date(b.data.cost_prices_read)})`,
       caption: cap([...new Set(b.cost.frontier.map(p => p.row.name))]),
       note: costNotes },
@@ -265,7 +265,7 @@ export function BenchmarkContent({ data, params }: { data: Data; params: URLSear
       <section class="hero" id="opening">
         <p class="kicker mono">{data.bench}</p>
         <h1>{indexTitle(board).headline}</h1>
-        <p class="lede">AI models transcribe scanned government UAP files, scored line by line against a checked answer key. Index: 100 minus wrong lines per 100.</p>
+        <p class="lede">AI models transcribe scanned government UAP files, scored line by line against an answer key. Index: 100 minus wrong lines per 100.</p>
         <p class="runline mono">{date(data.written)} · {count(data.pages_scored)} pages · {count(data.documents_scored)} documents · {board.modelCount} models · {board.runLabel}</p>
       </section>
       <div class="cards">
@@ -274,13 +274,14 @@ export function BenchmarkContent({ data, params }: { data: Data; params: URLSear
         <section class="method" id="method">
           <h2>How it is measured</h2>
           <ul>
-            <li><b>Pages.</b> {count(data.pages_scored)} scans, {count(data.documents_scored)} government UAP documents, checked answer keys.</li>
+            <li><b>Pages.</b> {count(data.pages_scored)} scans, {count(data.documents_scored)} government UAP documents.</li>
+            <li><b>Keys.</b> Where key lines were in doubt, a person settled some and models ranked here settled the rest, so the keys may lean their way.</li>
             <li><b>Runs.</b> {board.runCount} per model and effort; median reported.</li>
             <li><b>Index.</b> 100 minus wrong lines per 100 key lines.</li>
             <li><b>Pairs.</b> Two blind readers; a third model, then a person, settles disagreements.</li>
             <li><b>Cost and time.</b> Tokens at API list price; median minutes per page.</li>
           </ul>
-          <p><a href="/about#method">Full method</a></p>
+          <p><a href="/benchmark/scoreboard.csv">Download the scores (CSV)</a> · <a href="/about#method">How a page becomes text</a></p>
         </section>
       </div>
     </div>
@@ -292,8 +293,9 @@ export function benchmarkHead(origin: string) {
   const canonical = origin + "/benchmark";
   const description = descriptions.benchmark;
   const structured = {
-    "@context": "https://schema.org", "@type": "Dataset", name: indexTitle(prepare(data)).headline,
-    description, url: canonical, inLanguage: "en", creator: { "@id": origin + "/#project" },
+    "@context": "https://schema.org", "@type": "Dataset", name: data.bench,
+    description, url: canonical, inLanguage: "en", creator: projectRef(origin),
+    isAccessibleForFree: true, dateModified: data.written,
     measurementTechnique: data.bench + ": " + data.basis,
     variableMeasured: ["combined", ...Object.keys(kindNames), ...Object.keys(errorNames)],
     distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: origin + "/benchmark/scoreboard.csv" }],
@@ -302,7 +304,7 @@ export function benchmarkHead(origin: string) {
 }
 
 export function benchmarkPage(c: Context) {
-  return c.render(<Shell {...benchmarkHead(new URL(c.req.url).origin)} title="Benchmark" theme={cookieTheme(c)}
+  return c.render(<Shell {...benchmarkHead(new URL(c.req.url).origin)} title="UAP-Bench: AI models reading UFO files" theme={cookieTheme(c)}
     user={shellUser(c)}>
     <BenchmarkContent data={data} params={new URL(c.req.url).searchParams} />
   </Shell>);

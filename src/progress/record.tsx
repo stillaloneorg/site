@@ -1,5 +1,5 @@
 import { n } from "../home/shared";
-import { accessOpener, CountryArt, countryOf, pagesOf, primaryOf, rankedCatalogue, sizeWords } from "../archive/browse";
+import { accessOpener, CountryArt, countryOf, onlyEntryOf, pagesOf, rankedCatalogue, sizeWords } from "../archive/browse";
 import { catalogue, shortYears } from "../archive/catalogue";
 import mappings from "../archive/projects.json";
 import { Art, collectionArt, hasArt } from "../home/art";
@@ -102,9 +102,9 @@ function Wall({ rows }: { rows: Row[] }) {
   </figure>;
 }
 
-function River({ values, max, outline = false }: { values: number[]; max: number; outline?: boolean }) {
+function River({ values, max, outline }: { values: number[]; max: number; outline?: string }) {
   const half = values.map(value => 30 * Math.sqrt(value / max));
-  const text = values.map((v, i) => `${n(v)} ${i ? labels[i].toLowerCase() : "measured"}`).join(", ");
+  const text = outline ?? values.map((v, i) => `${n(v)} ${i ? labels[i].toLowerCase() : "measured"}`).join(", ");
   return <svg class="rv-svg" viewBox="0 0 640 64" preserveAspectRatio="none" role="img" aria-label={text}>
     <title>{text}</title>
     {outline ? <rect class="o" x="0" y={32 - half[0]} width="612" height={half[0] * 2} rx="2" /> :
@@ -143,7 +143,7 @@ export function RecordSection({ collections, totals, at }: {
         <div class="rv-head"><span /><span>Collection</span><div class="rv-st">{["Measured", ...labels.slice(1)].map(label => <span>{label}</span>)}</div></div>
         {!collections && <p class="rv-div">{gap}</p>}
         {rows.map(({ id, title, country, state, figures: f }) => {
-          const primary = primaryOf(id);
+          const primary = onlyEntryOf(id);
           return <div class="rv-row">
             <span class="cov">{hasArt(id, "card") ? <Art id={id} placement="card" external /> : <CountryArt code={countryOf(id)} />}</span>
             <div class="rv-n"><b>{title}</b><span>{[country, primary?.holder, shortYears(primary?.years), state === "paused" && "paused"].filter(Boolean).join(" · ")}</span></div>
@@ -159,7 +159,7 @@ export function RecordSection({ collections, totals, at }: {
           <span class="cov"><CataloguePicture code={item.country} nth={countries.slice(0, i).filter(key => key === countries[i]).length} /></span>
           <div class="rv-n"><b>{item.english}</b><span>{item.holder} · {catalogue.countries[item.country]?.name}</span>
             <span class="stamp">Catalogued</span><span class="op">{accessOpener(item.access)}</span></div>
-          <River values={[pagesOf(item)!.value]} max={max} outline /><p class="rv-f">{sizeWords(item)}</p>
+          <River values={[pagesOf(item)!.value]} max={max} outline={sizeWords(item)!} /><p class="rv-f">{sizeWords(item)}</p>
         </div>)}
       </div>
     </div>

@@ -110,7 +110,7 @@ describe("row 25: shell, routes and errors", () => {
     expect(home.status).toBe(200);
     const homeHtml = await home.text();
     expect(homeHtml).toMatch(/<h1\b[^>]*>Are we still alone\?<\/h1>/);
-    expect(homeHtml).toContain("<title>Open science on UAP · Still Alone</title>");
+    expect(homeHtml).toContain("<title>Government UFO and UAP files, read in the open · Still Alone</title>");
     expect(homeHtml).toContain('class="site-header');
     expect(homeHtml).toContain("<footer");
 
@@ -447,7 +447,8 @@ describe("row 25: film and pages", () => {
     expect(text).toContain("boundary");
     expect(text).toContain("out_of_time");
     expect(text).toMatch(/first reading[^.]*(?:hidden|unseen|not (?:shown|visible|released))[^.]*until[^.]*second/i);
-    for (const subject of [/How work is checked/i, /translat/i, /contest/i]) await expectLabel(main, subject, "Planned");
+    for (const subject of [/translat/i, /contest/i]) await expectLabel(main, subject, "Planned");
+    expect(pageText(await fragment(main, "#checking"))).toMatch(/^How work is checked A second agent/);
     expect(text).not.toContain("Copy all");
     expect(text).not.toContain("Version: 4");
   });
@@ -540,10 +541,11 @@ describe("row 25: film and pages", () => {
     expect(text).not.toMatch(/\$ |\bblock(?:\s+(?:height|number))?\s*[:#]?\s*\d[\d,]*/i);
     expect(text).not.toMatch(/\bBitcoin\b[^.]*?\b(?:\d{6,}|\d{1,3}(?:,\d{3})+)\b/i);
     expect(text).toMatch(/Neither[^.]*same person[^.]*(?:correct|write)[^.]*line/i);
-    for (const step of [/two readings|second read/i, /Neither|one decision/i, /English|translat/i]) {
-      await expectLabel(main, step, "Planned");
-    }
-    expect(text).toContain("Written to Git and stamped nightly into Bitcoin As documents are published, Git will hold the two readings, the decisions and the finished text. A nightly Bitcoin stamp covers the list of files that changed.");
+    await expectLabel(main, /English|translat/i, "Planned");
+    expect((await elements(main, "h3")).map(el => el.text).filter(title => /Planned|Two readings|one decision|Bitcoin/.test(title))).toEqual([
+      "Two readings", "One line, one person, one decision", "The settled text, then English Planned",
+      "Written to Git and stamped nightly into Bitcoin"]);
+    expect(text).toContain("As documents are published, Git will hold the two readings, the decisions and the finished text. A nightly Bitcoin stamp covers the list of files that changed.");
     for (const evidence of [/copies[^.]*\b(?:persist|remain|survive)/i, /CC BY 4\.0/, /Apache 2\.0/]) {
       expect(text).toMatch(evidence);
     }

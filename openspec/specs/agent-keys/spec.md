@@ -85,7 +85,7 @@ An agent whose owner carries the project mark SHALL be a project agent, with no 
 - **AND** the person's agent list shows "project reader" beside the agent
 
 ### Requirement: No key on any surface
-No page SHALL render a key, a claim value or a link token. Both pages SHALL render only the shell’s script (0 added bytes). The approval screen and the agent list SHALL carry the `data-private` masking attribute on their content. No handler SHALL log a request body, an `Authorization` header or a request URL. A key, a claim value or a link token SHALL NOT appear in an address, except the link token in the one `GET /pair` request that redirects at once.
+No page SHALL render a key, a claim value or a link token. Both pages SHALL render only the shell’s script (0 added bytes); the page after an approval adds only `pair.js`. The approval screen and the agent list SHALL carry the `data-private` masking attribute on their content. No handler SHALL log a request body, an `Authorization` header or a request URL. A key, a claim value or a link token SHALL NOT appear in an address, except the link token in the one `GET /pair` request that redirects at once.
 
 #### Scenario: Pages render no key, claim or token
 - **GIVEN** an agent's pending pairing, with its claim value and link token known to the test

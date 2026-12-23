@@ -154,7 +154,7 @@ it("The served agent link opens /benchmark as HTML with status 200", async () =>
   const html = await page.text();
   expect((await oneText(html, "h1")).replaceAll("&#39;", "'")).toBe(headline);
   const structured = await elements(html, 'script[type="application/ld+json"]');
-  expect(structured.map(el => JSON.parse(el.text))).toContainEqual(expect.objectContaining({ "@type": "Dataset", name: headline }));
+  expect(structured.map(el => JSON.parse(el.text))).toContainEqual(expect.objectContaining({ "@type": "Dataset", name: "UAP-Bench v2" }));
 });
 
 it("Both themes link Benchmark in the footer and staging sends noindex", async () => {
@@ -208,7 +208,7 @@ it("Anonymous rendering needs no D1, loads one deferred script and is complete w
   expect((await elements(html, 'link[rel~="preload"][as="font"]')).length).toBeLessThanOrEqual(1);
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v6/tokens.css", "/assets/v7/site.css", "/assets/benchmark/v2/benchmark.css",
+    "/assets/v6/tokens.css", "/assets/v8/site.css", "/assets/benchmark/v2/benchmark.css",
   ]));
   for (const { attrs } of resources) {
     const urls = [attrs.src, attrs.href];
@@ -436,6 +436,13 @@ it("Sections follow the approved order", async () => {
   expect(bars.slice(0, 15).map(b => b.attrs["aria-label"])).toEqual(bars.slice(15).map(b => b.attrs["aria-label"]));
   expect(await elements(html, "#index .wide .bar path.bar-fill")).toHaveLength(15);
   expect(await elements(html, "#index .wide .bar rect.glyph")).toHaveLength(0);
+  for (const size of ["wide", "narrow"]) {
+    const rest = await elements(html, `#index .${size} .bar path.bar-rest`);
+    expect(rest).toHaveLength(15);
+    expect(rest.reduce((sum, el) => sum + el.attrs.d.split("M").length - 1, 0)).toBe(74 - 15);
+  }
+  const opus = bars.find(b => b.attrs["data-m"] === "claude-opus-5-6")!.attrs["aria-label"];
+  expect(opus).toContain("Opus 5.6 (max) · Anthropic · index 84.6 · run range 84.1–85.3\nlow 83.2 · medium 83.0 · high 83.3 · xhigh 83.3 · max 84.6");
   for (const el of await elements(html, "#index .narrow .bar rect.bar-fill")) expect(+el.attrs.width).toBeGreaterThan(+el.attrs.height);
   for (const size of ["wide", "narrow"]) {
     const effortRows = await elements(html, `#effort .${size} g[data-m]`);
@@ -492,8 +499,8 @@ it("Index bars and legends reference shared lab logos on the page and in the SVG
 
 it("Axes and word budget", async () => {
   const html = await served();
-  // 74 rows: 334,275 bytes raw and 48,280 with gzip -9, under the 50,000 the page is held to in transfer (D-10, decision 436).
-  expect(encoder.encode(html).length).toBeLessThanOrEqual(340_000);
+  // 74 rows and every effort in the first chart: 342,904 bytes raw and 49,763 with gzip -9, under the 50,000 the page is held to in transfer (D-10, decision 439).
+  expect(encoder.encode(html).length).toBeLessThanOrEqual(345_000);
   for (const axis of await elements(html, "#index .chart > svg")) {
     expect(axis.attrs["aria-label"]).toBe("UAP-Bench index, 0 to 100");
   }

@@ -1128,7 +1128,6 @@ describe("3.10 Home Take part Docs gallery and page safeguards", () => {
     for (const words of [title, "Detector contest", "Open for entries", "1 entry"]) expect(shelf.text).toContain(words);
     expect((await pieces(shelf.html, "a")).some(a => a.attrs.href?.startsWith(url))).toBe(true);
     expect(shelf.text.indexOf(title)).toBeLessThan(shelf.text.indexOf("Solar images"));
-    const sky = (await pieces(html, ".ticket")).find(t => t.text.includes("Next sky job")); expect(sky!.text).toContain("Solar images");
   });
   // mutation: keep an open mirrored contest out of Take part's Science section and expanded row.
   it("Take part's open contest shows the count rules close and page-first entry action", async () => {
@@ -1137,19 +1136,19 @@ describe("3.10 Home Take part Docs gallery and page safeguards", () => {
       "Programs are scored on a fresh hidden set made after entries close.", "Standings · top three detectors", "No official scores yet."]) expect(block.text).toContain(words);
     expect(block.text).toMatch(/Closes .*6 December 2026,? 23:59 UTC/); expect(await link(block.html, "Enter the contest")).toBe(url);
   });
-  // mutation: pass a null Home document ticket whenever a contest strip read fails.
+  // mutation: empty Home's document shelf whenever a contest strip read fails.
   it("A partial Home round failure leaves the document and checking frames unchanged", async () => {
     await seed(); await project("open", "collection", "archive");
     await fileRow("archive/file", "archive", { opened: 1, cut: 2 });
     await db.prepare(`INSERT INTO units (id, collection, document, file, state, opened_at, changed_at, text_use, scan_use)
       VALUES ('invented-page', 'archive', 'archive/file/d001', 'archive/file', 'not_started', 1, 1, 'publish', 'shown')`).run();
     const healthy = await page("/"), fail = failedDb(/\b(?:FROM|JOIN)\s+contest_rounds\b/i);
-    const ticket = (await pieces(healthy, "#docSlot .ticket"))[0];
-    expect(ticket.text).toContain("1 page · English"); expect(ticket.text).toContain("archive/file · d001");
+    const shelf = (await pieces(healthy, "#shelfDocs"))[0];
+    expect(await pieces(shelf.html, ".card-open")).toHaveLength(1);
     const html = await page("/", { ...testEnv(), DB: fail.db }); expect(fail.count()).toBeGreaterThan(0);
     const block = await science(html, "/"); expect(block.text).toContain("Round information is unavailable."); expect(block.text).toContain("—");
     expect(block.text).not.toMatch(/\b0 entries\b/);
-    expect((await pieces(html, ".ticket")).map(t => t.text)).toEqual((await pieces(healthy, ".ticket")).map(t => t.text));
+    expect((await pieces(html, "#shelfDocs"))[0].text).toBe(shelf.text);
   });
   // mutation: substitute zero entries when Take part cannot read the round.
   it("A partial Take part round failure leaves documents usable and a local Science gap", async () => {

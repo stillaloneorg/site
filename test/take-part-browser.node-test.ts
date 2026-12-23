@@ -549,10 +549,10 @@ test("Home keeps the drawing boxes of v5 in both themes at 1440, 1024 and 390 px
       await browser(width, false, [{ name: "theme", value: theme }], async page => {
         assert.equal(await page.evaluate("document.documentElement.dataset.theme"), theme);
         const targets = ".ap-map,.card-pic svg,.cat-stack,.sh-pic,.ba-sci,.door-pic";
-        // Keep the sky ticket and card frames in the comparison as well as the SVGs inside the cards.
-        const boxes = `#skySlot .t-pic,.card-pic,${targets}`;
+        // Keep the card frames in the comparison as well as the SVGs inside the cards.
+        const boxes = `.card-pic,${targets}`;
         const counts = await page.evaluate(`"${boxes}".split(",").map(selector => document.querySelectorAll(selector).length)`);
-        assert.deepEqual(counts, [1, 5, 1, 5, 1, 17, 1, 3], boxes);
+        assert.deepEqual(counts, [5, 1, 5, 1, 17, 1, 3], boxes);
         const layout = `[document.body.scrollHeight, ...[...document.querySelectorAll("${boxes}")].map(box => {
           const r = box.getBoundingClientRect();
           return [r.x, r.y + scrollY, r.width, r.height].map(Math.round);
@@ -570,7 +570,7 @@ test("Home keeps the drawing boxes of v5 in both themes at 1440, 1024 and 390 px
         // The page loaded without scripts. Allow the link callbacks and their timeout to run.
         await page.devtools("Emulation.setScriptExecutionDisabled", { value: false });
         await page.evaluate(`new Promise((resolve, reject) => {
-          const link = document.querySelector('link[href="/assets/home/v9/home.css"]');
+          const link = document.querySelector('link[href="/assets/home/v10/home.css"]');
           const timeout = setTimeout(() => reject(new Error("Timed out loading Home v5")), 5000);
           link.onload = () => { clearTimeout(timeout); resolve(true); };
           link.onerror = () => { clearTimeout(timeout); reject(new Error("Failed to load Home v5")); };
@@ -585,17 +585,12 @@ test("Home keeps the drawing boxes of v5 in both themes at 1440, 1024 and 390 px
   } finally { rows = () => []; }
 });
 
-test("Home signed out keeps the queue in the first screen", async () => {
-  // Take part may still be keeping its empty ticket for this D1 binding.
+test("Home's first screen fits and its panel opens in place", async () => {
   clearHomeKept();
-  const document = "us-bluebook/file/d001";
   rows = sql => {
     if (sql.includes("FROM sessions s JOIN people p")) return [{ id: "reader", handle: "reader", last_seen: Date.now() / 1000, points: 34 }];
-    if (sql.includes("FROM agents a JOIN people")) return ["reading", "translation"].map(job_kind => ({ job_kind, job_target: document }));
+    if (sql.includes("FROM agents a JOIN people")) return ["reading", "translation"].map(job_kind => ({ job_kind, job_target: "us-bluebook/file/d001" }));
     if (sql.includes("WITH pending AS MATERIALIZED")) return [{ id: "us-bluebook", n: 14, own: 0 }];
-    if (sql.startsWith("SELECT u.collection, u.document")) return [{ collection: "us-bluebook", document }];
-    if (sql.startsWith("SELECT count(*) AS pages")) return [{ pages: 1 }];
-    if (sql.startsWith("SELECT data FROM projects")) return [{ data: '{"language":"en"}' }];
     return [];
   };
   try {
@@ -603,19 +598,30 @@ test("Home signed out keeps the queue in the first screen", async () => {
       await browser(width, true, signedIn ? [{ name: "__Host-sa_session", value: "returning" }] : [], async page => {
         const layout = await page.evaluate(`(() => {
           const box = selector => {
-            const el = document.querySelector(selector);
-            if (!el) throw new Error("Missing " + selector);
-            const { top, bottom, height } = el.getBoundingClientRect();
-            return { selector, top, bottom, height, visible: el.checkVisibility({ visibilityProperty: true }) };
+            const { top, bottom, height } = document.querySelector(selector).getBoundingClientRect();
+            return { selector, top, bottom, height };
           };
           return { width: document.documentElement.scrollWidth, height: innerHeight,
-            boxes: ["h1", "${signedIn ? ".hero .status" : ".hero .connect"}", "#jobsH", "#docSlot", "#skySlot", "#docSlot .t-title", "#skySlot .t-time"].map(box) };
+            boxes: ["h1", ".fs-lead", "#joinBtn", ".fs-send", ".fs-hope", ".fs-crop"${signedIn ? ', ".fs-mine"' : ""}].map(box) };
         })()`);
         assert.equal(layout.width, width);
-        for (const box of layout.boxes) assert.ok(box.visible && box.height > 0 && box.top >= 0 && box.bottom <= layout.height,
+        for (const box of layout.boxes) assert.ok(box.height > 0 && box.top >= 0 && box.bottom <= layout.height,
           JSON.stringify({ width, signedIn, box }));
-        await page.devtools("Runtime.evaluate", { expression: 'document.querySelector("#skySlot").scrollIntoView({block:"nearest",inline:"end",behavior:"instant"})' });
-        assert.ok(await page.evaluate('document.querySelector("#skySlot").getBoundingClientRect().right <= innerWidth'));
+        const state = `(() => { const join = document.getElementById("joinBtn"), panel = document.getElementById("joinPanel");
+          return [panel.hidden, join.getAttribute("aria-expanded"), document.activeElement === join, location.pathname]; })()`;
+        const height = await page.evaluate("document.body.scrollHeight");
+        await page.evaluate('document.getElementById("joinBtn").focus()');
+        assert.deepEqual(await page.evaluate(state), [true, "false", true, "/"]);
+        await press(page, "Enter");
+        assert.deepEqual(await page.evaluate(state), [false, "true", true, "/"]);
+        assert.equal(await page.evaluate("document.body.scrollHeight"), height, "the panel moves nothing");
+        assert.equal(await page.evaluate("document.documentElement.scrollWidth"), width);
+        await press(page, "Enter");
+        assert.deepEqual(await page.evaluate(state), [true, "false", true, "/"]);
+        await press(page, "Enter");
+        await page.evaluate(`document.querySelector('#joinPanel a[href="/take-part#practice"]').focus()`);
+        await press(page, "Escape");
+        assert.deepEqual(await page.evaluate(state), [true, "false", true, "/"]);
         assert.equal(await page.evaluate(`(() => {
           const range = document.querySelector(".ba input");
           range.value = "75";
@@ -624,6 +630,11 @@ test("Home signed out keeps the queue in the first screen", async () => {
         })()`), "75%");
       }, "/");
     }
+    // Without the script the button is a plain link to Take part.
+    await browser(390, false, [], async page => {
+      assert.deepEqual(await page.evaluate(`(() => { const join = document.getElementById("joinBtn");
+        return [join.getAttribute("href"), join.getAttribute("role"), document.getElementById("joinPanel").hidden]; })()`), ["/take-part", null, true]);
+    }, "/");
   } finally { rows = () => []; }
 });
 

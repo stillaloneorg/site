@@ -169,9 +169,9 @@ async function notice(c: Ctx, model: TeamModel): Promise<TeamModel["notice"]> {
     return sentence ? { role: "status", text: sentence } : undefined;
   } catch { return { role: why ? "alert" : "status", text: gap }; }
 }
-function render(c: Ctx, title: string, child: Child, account = false, error = false) {
+function render(c: Ctx, title: string, child: Child, account = false, error = false, head: { description?: string; canonical?: string; structured?: object } = {}) {
   return c.html(html`<!DOCTYPE html>${<Shell title={(error ? "Error: " : "") + title} theme={cookieTheme(c)}
-    current={account ? "Profile and team" : undefined} user={shellUser(c)}>
+    current={account ? "Profile and team" : undefined} user={shellUser(c)} {...head}>
     <link rel="stylesheet" href="/assets/teams/v1/teams.css" />{child}
   </Shell>}`);
 }
@@ -192,7 +192,12 @@ teams.get("/team/:id", async c => {
   const team = await teamRow(c.env.DB, id);
   if (!team) return notFoundHandler(c);
   const model = await load(c, team);
-  return render(c, team.name, <PublicTeam model={model} period={c.req.query("period") === "all" ? "all" : "month"} />);
+  const canonical = new URL(c.req.url).origin + "/team/" + team.id;
+  const description = `${team.name}, a team on Still Alone: its members and the points of their accepted work.`;
+  return render(c, team.name, <PublicTeam model={model} period={c.req.query("period") === "all" ? "all" : "month"} />, false, false, {
+    description, canonical,
+    structured: { "@context": "https://schema.org", "@type": "WebPage", name: team.name, url: canonical, description, inLanguage: "en" },
+  });
 });
 teams.get("/join/:token", c => {
   c.header("Cache-Control", "no-store");

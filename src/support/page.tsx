@@ -3,6 +3,7 @@ import type { AccountEnv } from "../accounts/session";
 import { Film, planFilm } from "../design/film";
 import { readTotals } from "../desk/totals";
 import { n } from "../home/shared";
+import { descriptions } from "../discovery/site";
 import { staticPage } from "../pages/page";
 import { utc } from "../pages/status";
 import { GiveMoney, giftReturned, RecordsDraft, ReturnNotice, SupportersList, Underwrite } from "./money";
@@ -17,7 +18,13 @@ export async function support(c: Context<AccountEnv>) {
     if (value === null || as_of === null) return "Not available right now";
     return <>{n(value)} {word}{value === 1 ? "" : "s"} {suffix}<span class="mono"> · as of {utc(as_of)}</span></>;
   }
-  return staticPage(c, { title: "Support", current: "Support", script: "pages.js" }, <>
+  const canonical = new URL(c.req.url).origin + "/support";
+  return staticPage(c, { title: "Support", current: "Support", script: "pages.js", description: descriptions.support, canonical,
+    structured: {
+      "@context": "https://schema.org", "@type": "WebPage", name: "Help build the three tools this subject has never had: one timeline, one map, one search.",
+      url: canonical, description: descriptions.support, inLanguage: "en",
+    },
+  }, <>
     <link rel="stylesheet" href="/assets/support/v2/support.css" />
     <div class="support-page">
       {giftReturned(gift) && <div class="wrap sb-ret"><ReturnNotice /></div>}

@@ -98,6 +98,11 @@ Take part SHALL link to `/take-part`, Progress to `/progress`, YouTube to `https
 - **THEN** the footer links Take part to `/take-part`, Progress to `/progress`, Benchmark to `/benchmark`, YouTube to `https://www.youtube.com/@stillaloneorg` right after X, Roadmap to `/roadmap`, Docs to `/docs`, Support to `/support`, Terms to `/terms`, Privacy to `/terms#privacy`, Cookie choices to `/terms#cookie-choices`, Method to `/about#method` and How to verify a document to `/about#verify`
 - **AND** `/about` contains elements with `id="method"` and `id="verify"`, and `/terms` contains elements with `id="privacy"` and `id="cookie-choices"`
 
+#### Scenario: The sky behind the top of the footer
+- **WHEN** a page with the shared footer is rendered
+- **THEN** a drawn band about 160 px high stands above the footer's links, dusk in light and night in dark, hidden from assistive technology and with no text over it
+- **AND** one light crosses it in about 5 seconds of every 45, by transform and opacity only, and none moves for a person who asks for reduced motion
+
 ### Requirement: Final link targets
 Every link in the header, the avatar menu and the footer SHALL point to its final path or address, as listed in the requirements above and in `redesign-site-navigation`'s `design.md` (D-1, D-2). No link SHALL be `#` or point to an address that answers 301.
 

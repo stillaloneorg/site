@@ -46,6 +46,10 @@ The Worker SHALL serve `GET /roadmap`, `/docs`, `/about`, `/terms` and `/status`
 - **AND** the page contains no `$ `-prefixed command and no Bitcoin block number
 - **AND** it says "Neither" lets the same person correct the line, labels the second reading, settling, translation and stamping steps "Planned", names the comparison of released readings, the rebuilt settled text, the fingerprints matched to the nightly list and the OpenTimestamps proof, says copies may persist after a removal, names CC BY 4.0 and Apache 2.0, and gives the subjects "Verification failed" and "Removal request"
 
+#### Scenario: About draws how a sighting becomes a file
+- **WHEN** `/about` is requested
+- **THEN** right after "What this is" it shows six same-origin drawings captioned Seen, Checked, Typed, Stamped, Boxed and Read, hidden from assistive technology with their captions as text
+
 ### Requirement: Terms page and launch check
 `/terms` SHALL render the same `Terms` component that sign-up renders, unchanged and with its version, and SHALL place any draft label outside it. A GET SHALL record no acceptance and add no query of its own. A draft is Terms whose visible text, inside the section headed "Terms, version", contains a bracketed placeholder; while the Terms are a draft, the page SHALL show "Draft for staging. These Terms are not in force; a lawyer reviews them before launch." A launch check SHALL report every bracketed placeholder in the visible Terms text of `/terms` and of the sign-up form, and a missing Terms section as a failure, and production promotion SHALL wait until it reports none on both. The Terms version SHALL change only in the commit that changes the accepted wording.
 
