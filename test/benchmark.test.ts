@@ -3,6 +3,8 @@
 import type { Context } from "hono";
 import { expect, expectTypeOf, it, vi } from "vitest";
 import { chartSvg, models, name, type Data, type Row } from "../src/benchmark/page";
+import { prepare } from "../src/benchmark/board";
+import { draw, wideWidth } from "../src/benchmark/charts";
 import committed from "../src/benchmark/data.json";
 import { hasAdvance, textWidth } from "../src/benchmark/text";
 import { Shell } from "../src/design/shell";
@@ -225,7 +227,7 @@ it("Anonymous rendering needs no D1, loads one deferred script and is complete w
   expect(await titles(html)).toEqual(approved);
   expect(await elements(html, ".chart > svg")).toHaveLength(14);
   expect(await elements(html, ".pair-list li")).toHaveLength(10);
-  expect(await elements(html, "#results tbody tr[data-row]")).toHaveLength(74);
+  expect(await elements(html, "#results tbody tr[data-row]")).toHaveLength(76);
   expect(await elements(html, "#results tbody tr[data-pair]")).toHaveLength(77);
   expect(html).not.toMatch(/per_run|range_over_run_pairs/);
 });
@@ -427,7 +429,7 @@ it("Sections follow the approved order", async () => {
   const html = await served();
   expect((await elements(html, ".hero, figure.card, #results, #method")).map(el => el.attrs.id)).toEqual(["opening", ...ids, "results", "method"]);
   expect(await oneText(html, ".kicker")).toBe(bench);
-  expect(await oneText(html, ".runline")).toBe("21 Dec 2026 · 68 pages · 32 documents · 15 models · 3 runs each");
+  expect(await oneText(html, ".runline")).toBe("23 Dec 2026 · 68 pages · 32 documents · 15 models · 3 runs each");
   expect(html).not.toMatch(/id="(?:q|mxH|nowBandH|ladH|dbH|ledH|costH|tbH|runH|cantH)"|\b(?:preliminary|official|recommended|we recommend|best model|Danish)\b/i);
   for (const id of ids) expect((await elements(html, `#${id} .chart > svg`)).map(el => (el.attrs.viewBox ?? el.attrs.viewbox).split(" ")[2]))
     .toEqual([id === "pairs" ? "610" : "1038", "332"]);
@@ -439,7 +441,7 @@ it("Sections follow the approved order", async () => {
   for (const size of ["wide", "narrow"]) {
     const rest = await elements(html, `#index .${size} .bar path.bar-rest`);
     expect(rest).toHaveLength(15);
-    expect(rest.reduce((sum, el) => sum + el.attrs.d.split("M").length - 1, 0)).toBe(74 - 15);
+    expect(rest.reduce((sum, el) => sum + el.attrs.d.split("M").length - 1, 0)).toBe(76 - 15);
   }
   const opus = bars.find(b => b.attrs["data-m"] === "claude-opus-5-6")!.attrs["aria-label"];
   expect(opus).toContain("Opus 5.6 (max) · Anthropic · index 84.6 · run range 84.1–85.3\nlow 83.2 · medium 83.0 · high 83.3 · xhigh 83.3 · max 84.6");
@@ -499,7 +501,7 @@ it("Index bars and legends reference shared lab logos on the page and in the SVG
 
 it("Axes and word budget", async () => {
   const html = await served();
-  // 74 rows and every effort in the first chart: 342,904 bytes raw and 49,763 with gzip -9, under the 50,000 the page is held to in transfer (D-10, decision 439).
+  // 76 rows and every effort in the first chart: 341,196 bytes raw and 48,721 with gzip -9, under the 50,000 the page is held to in transfer (D-10, decision 439).
   expect(encoder.encode(html).length).toBeLessThanOrEqual(345_000);
   for (const axis of await elements(html, "#index .chart > svg")) {
     expect(axis.attrs["aria-label"]).toBe("UAP-Bench index, 0 to 100");
@@ -619,10 +621,12 @@ it("Each download link returns its own labelled SVG", async () => {
 });
 
 it("Kept labels do not overlap and required labels are kept at both widths", async () => {
-  const html = await served();
-  for (const id of ["cost", "time", "pairs"]) {
+  expect(await served()).not.toMatch(/data-(?:box|label-for)=/);
+  const board = prepare(committed as unknown as Data);
+  for (const id of ["cost", "time", "pairs"] as const) {
     for (const size of ["wide", "narrow"]) {
       const scope = `#${id} .${size}`;
+      const html = `<div id="${id}"><svg class="${size}">${draw(id, board, size === "wide" ? wideWidth(id) : 332).svg}</svg></div>`;
       const drawings = await elements(html, `${scope} .placed-label[data-box]`);
       const labels = drawings.map(el => el.attrs["data-box"].split(" ").map(Number));
       expect(labels.length).toBeGreaterThan(0);
