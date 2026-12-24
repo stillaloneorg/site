@@ -311,7 +311,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Teams stylesheet | `public/assets/teams/v1/teams.css` |
 | Teams tests | `test/teams.test.ts`, `test/team-pages.test.ts` |
 | Public profile (`/@handle`), its card and share buttons | `src/profiles/routes.tsx`, `page.tsx`, `card.tsx`, the `// row 21` block of `src/index.tsx` |
-| Card pictures (`/@handle/card.png`, `/@handle/card-tall.png`; raise `drawing` in `routes.tsx` with any change to the drawing) | `src/profiles/share.ts` (which document and page, words, post text), `images.tsx` (the SVG), `render.ts` (WebP in, PNG out, WebAssembly loaded on first use), `src/design/logo-name.ts` |
+| Card pictures (`/@handle/card.png`, `/@handle/card-tall.png`; raise `drawing` in `routes.tsx` with any change to the drawing) | `src/profiles/share.ts` (which document and page, words, post text), `images.tsx` (the SVG), `render.ts` (JPEG page copy in, PNG out, WebAssembly loaded on first use), `src/design/logo-name.ts` |
 | Card picture stylesheet and static ASCII fonts with their licences | `public/assets/profiles/card/v1/` (a change takes a new `v` directory) |
 | Profile editor (`/account`) and its two POSTs | `src/profiles/editor.tsx` |
 | Badges (catalogue, rules, `launchDate`) | `src/profiles/badges.ts` |

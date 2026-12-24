@@ -1,28 +1,26 @@
-// The picture renderer: WebP in, PNG out. Both WebAssembly modules load on the first picture an isolate makes, never at startup.
+import { encodeBase64 } from "hono/utils/encode";
+
+// The picture renderer: a JPEG page copy in, PNG out. Its WebAssembly loads on the first picture an isolate makes, never at startup.
 type Pixels = { width: number; height: number; data: Uint8Array | Uint8ClampedArray };
 const fontFiles = ["inter-500", "inter-600", "inter-700", "courier-prime-700"];
 
 async function start() {
-  const [resvg, resvgWasm, webp, webpWasm] = await Promise.all([
-    import("@resvg/resvg-wasm"), import("@resvg/resvg-wasm/index_bg.wasm"),
-    import("@jsquash/webp/decode.js"), import("@jsquash/webp/codec/dec/webp_dec.wasm"),
-  ]);
-  await resvg.initWasm(resvgWasm.default);
-  await webp.init(webpWasm.default);
-  return { Resvg: resvg.Resvg, decode: webp.default };
+  const [resvg, wasm] = await Promise.all([import("@resvg/resvg-wasm"), import("@resvg/resvg-wasm/index_bg.wasm")]);
+  await resvg.initWasm(wasm.default);
+  return resvg.Resvg;
 }
 let started: ReturnType<typeof start> | undefined;
 let fonts: Uint8Array[] | undefined;
-// Requests share the modules' start, which may run only once and needs no network. The fonts are kept only once they are here:
+// Requests share the module's start, which may run only once and needs no network. The fonts are kept only once they are here:
 // a shared fetch would leave every later picture waiting if the request that began it were cancelled.
 export async function renderer(assets: Fetcher, origin: string) {
-  const [modules, loaded] = await Promise.all([started ??= start(), fonts ?? Promise.all(fontFiles.map(async name => {
+  const [Resvg, loaded] = await Promise.all([started ??= start(), fonts ?? Promise.all(fontFiles.map(async name => {
     const response = await assets.fetch(new Request(origin + "/assets/profiles/card/v1/" + name + ".ttf"));
     if (!response.ok) throw new Error("Picture font unavailable");
     return new Uint8Array(await response.arrayBuffer());
   }))]);
   fonts = loaded;
-  return { ...modules, fonts };
+  return { Resvg, fonts };
 }
 export type Renderer = Awaited<ReturnType<typeof renderer>>;
 
@@ -89,6 +87,20 @@ export function indexed({ width, height, data }: Pixels) {
   const result = new Uint8Array(width * height);
   for (let i = 0; i < result.length; i++) result[i] = bins[bin(i * 4)];
   return { image: { width, height, data: result }, palette };
+}
+
+// The page copies are JPEG files, which the renderer reads itself: the page drawn at its own size gives its pixels.
+export function pixels({ Resvg }: Renderer, page: Uint8Array<ArrayBuffer>): Pixels {
+  const view = new DataView(page.buffer, page.byteOffset, page.byteLength);
+  let at = 2;
+  // Segment after segment to the frame header, which holds the height and the width.
+  while (![0xffc0, 0xffc1, 0xffc2].includes(view.getUint16(at))) at += 2 + view.getUint16(at + 2);
+  const height = view.getUint16(at + 5), width = view.getUint16(at + 7);
+  const picture = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><image width="${width}" height="${height}" href="data:image/jpeg;base64,${encodeBase64(page.buffer)}"/></svg>`);
+  try {
+    const drawn = picture.render();
+    try { return { width: drawn.width, height: drawn.height, data: drawn.pixels }; } finally { drawn.free(); }
+  } finally { picture.free(); }
 }
 
 // Warm paper: sepia .35, then saturate 1.25, then brightness 1.04, as one matrix of the three filters.

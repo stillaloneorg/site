@@ -13,7 +13,6 @@
     "cf-typegen": "wrangler types"
   },
   "dependencies": {
-    "@jsquash/webp": "1.5.0",
     "@resvg/resvg-wasm": "2.6.2",
     "hono": "4.13.23",
     "yaml": "2.9.1"
