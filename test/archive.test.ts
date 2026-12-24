@@ -1732,6 +1732,12 @@ describe("Archive collection, file and document states", () => {
     expect(words).toContain("This collection is paused."); expect(words).toContain("30%"); expect(words).not.toContain("Join");
   });
 
+  it("S04 a collection with no document shows no finished count", async () => {
+    await progress({ ...totals, documents_known: 0, documents_finished: 0 });
+    const words = plain(await (await get()).text());
+    expect(words).not.toContain("Finished 0"); expect(words).not.toContain("of 0 documents");
+  });
+
   it("S04 an open collection whose every page is held links to the holder instead of counting", async () => {
     await progress({ ...totals, documents_known: 0, documents_finished: 0, pages_known: 0, pages_read_once: 0, pages_read_twice: 0, pages_settled: 0, pages_to_read: 0 });
     const words = plain(await (await get()).text());

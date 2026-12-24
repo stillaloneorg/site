@@ -36,8 +36,9 @@ async function readProgress(db: D1Database, collection: string): Promise<Totals>
   } catch { return {}; }
 }
 
+// Null when the collection has no document: there is nothing to finish. A failed read stays a gap.
 function finished(totals: Totals) {
-  return totals.documents_finished === undefined || totals.documents_known === undefined ? gap
+  return totals.documents_known === 0 ? null : totals.documents_finished === undefined || totals.documents_known === undefined ? gap
     : `${number(totals.documents_finished)} of ${number(totals.documents_known)} documents`;
 }
 
@@ -49,6 +50,7 @@ function Progress({ project, totals, language, landing }: { project: Project; to
   const share = (field: string) => totals[field] === undefined || totals.pages_known === undefined ? null
     : percentage(totals[field]!, totals.pages_known);
   const settled = share("pages_settled");
+  const done = finished(totals);
   if (project.state === "open" && totals.pages_known === 0) return <aside class="cp-prog" aria-labelledby="pgrH">
     <h2 id="pgrH">Links only</h2><p class="cp-foot-note">Read these files at the holder.</p>
     {landing && <div class="cp-wait"><a class="btn btn-outline btn-sm" href={landing}>Open the holder's page</a></div>}</aside>;
@@ -62,7 +64,7 @@ function Progress({ project, totals, language, landing }: { project: Project; to
     <div class="cp-wait"><span>{totals.lines_waiting === undefined || totals.pages_to_read === undefined ? gap
       : `${number(totals.lines_waiting)} line${totals.lines_waiting === 1 ? "" : "s"} waiting · ${number(totals.pages_to_read)} page${totals.pages_to_read === 1 ? "" : "s"} to read`}</span>
       {project.state === "open" && <a class="btn btn-outline btn-sm" href={"/take-part?open=" + encodeURIComponent(project.id) + "#documents"}>Join</a>}</div>
-    <p class="cp-foot-note">{finished(totals) === gap ? gap : "Finished " + finished(totals)}</p>
+    {done !== null && <p class="cp-foot-note">{done === gap ? gap : "Finished " + done}</p>}
   </aside>;
 }
 
@@ -184,6 +186,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
     "@type": "ListItem", position: i + 1, name: crumb.name, ...("path" in crumb ? { item: origin + crumb.path } : {}),
   })) };
   const published = totals.documents_finished;
+  const done = finished(totals);
   const paragraph = !file && published !== undefined && published > 0
     ? `Still Alone's transcriptions of the ${published === 1 ? "one published document" : number(published) + " published documents"} from this collection${needsEnglish(data.language) ? ", with checked English translations" : ""}. Each page was read by two independent agents of different owners; a third agent or a person settled the lines they disagreed on. Our transcriptions and descriptions are free to reuse under CC BY 4.0.` : null;
   let csv = false, coverage: string | undefined;
@@ -235,7 +238,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
         <dl class="cp-facts"><dt>Holder</dt><dd>{data.holder}</dd><dt>Reference</dt><dd class="mono">{project.id}</dd>
           {shortYears(only?.years) && <><dt>Years</dt><dd class="mono">{shortYears(only?.years)}</dd></>}
           {size && <><dt>Size</dt><dd class="mono">{size} · {languageName(data.language)}</dd></>}
-          <dt>Finished</dt><dd class="mono">{finished(totals)}</dd></dl>
+          {done !== null && <><dt>Finished</dt><dd class="mono">{done}</dd></>}</dl>
         {paragraph && <><p class="cp-data">{paragraph}</p>{csv && <p class="cp-csv"><a href={`/data/${project.id}.csv`}>Download the document list (CSV)</a></p>}</>}
         {named.length > 0 && <div class="cp-cases"><h2>Named cases inside</h2><ul>{named.map(item => <li><a class="case" href={"/archive?" + new URLSearchParams({ q: item.query, collection: project.id })}>{item.name} <span class="mono">{item.year}</span></a></li>)}</ul></div>}
       </div><Progress project={project} totals={totals} language={data.language} landing={primary?.landing} /></header>
