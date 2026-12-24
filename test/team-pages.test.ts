@@ -595,6 +595,21 @@ it("The Team stylesheet stays within its byte budget", () => {
   expect(new TextEncoder().encode(teamsCss).length).toBeLessThanOrEqual(6400);
 });
 
+it("A team page stays out of search until the team has accepted work", async () => {
+  const founder = await team();
+  const robots = async () => {
+    clearKept();
+    const response = await app.request("https://stillalone.org/team/" + founder.id, undefined, { ...env, ENVIRONMENT: "production" });
+    expect(response.status).toBe(200);
+    return response.headers.get("X-Robots-Tag");
+  };
+  expect(await robots()).toBe("noindex");
+  const event = await env.DB.prepare(`INSERT INTO events (at, kind, action, idem_key, person)
+    VALUES (?, 'account', 'fixture', 'team-work', ?) RETURNING id`).bind(at, founder.person).first<number>("id");
+  await env.DB.prepare(`INSERT INTO ledger (event, source, person, team, work, unit, collection, points, status, month, at)
+    VALUES (?, ?, ?, ?, 'reading', 'one', 'archive', 10, 'counted', '2026-11', ?)`).bind(event, event, founder.person, founder.id, at).run();
+  expect(await robots()).toBeNull();
+});
 it("A team page links back to its board", async () => {
   const path = "/team/" + (await team()).id;
   for (const query of ["", "?period=all"]) {
