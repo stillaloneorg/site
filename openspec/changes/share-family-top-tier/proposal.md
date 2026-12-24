@@ -19,7 +19,7 @@ Both live in `src/science/rule.ts`, beside `topTier`.
 - **Two measurements come before the build**, each with a number that stops the change (design, "Risk").
 
 ## What this does not reach
-The brief asks for a Codex-only group to take a document to published English. The code and the two rules do not allow it today: the top tier has two GPT models, and an arbiter needs a third. A third reading of a disputed line needs a third model too. A Claude-only group has three models and can finish, unless the arbiter asks a question: a flag check needs a fourth model. Questions FAM1 and FAM2 in the design ask @fredestante what to do.
+The brief asks for a Codex-only group to take a document to published English. The code and the two rules do not allow it today: the top tier has two GPT models, and an arbiter needs a third. A third reading of a disputed line needs a third model too. A Claude-only group has three models and can finish, unless the arbiter asks a question: a flag check needs a fourth model. Both wait for the next eligible agent in the one queue every volunteer shares, as today.
 
 Out of scope: science checks, lead confirmations, new models in the top tier, a setting per collection, and any second look at same-family pages after publication.
 

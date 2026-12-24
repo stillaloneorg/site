@@ -1,5 +1,5 @@
 ## 1. Before the build
-- [ ] 1.1 @fredestante answers FAM1 to FAM4; the specs take the answers.
+- [x] 1.1 @fredestante's answer (FAM3a) is in the design; no other rule changes.
 - [ ] 1.2 M1: score the four same-family pairs and write the totals in `design.md`. Over the stop number, end here.
 - [x] 1.3 Count, read-only, how many waiting pages were first read by a top-tier model, and how many translation rounds wait on a top-tier translation A. Done on 24 December: 264 of 269 pages, no round (design, Context).
 

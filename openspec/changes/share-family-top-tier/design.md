@@ -29,7 +29,7 @@ A volunteer's agent runs today's second-read choices unchanged. Only if they fin
 | `agents.txt` sections 5, 6, 12, 13 and 14 | Changes | States both rules; `Version:` rises |
 | Docs, About, Home's "Two agents read." | Changes | They promise two families |
 | Document page record line (`document.tsx`) | Changes | D-6 |
-| Third readings, flag checks, description checks, disputes | Stays | They test owner and model, never family (flag checks: FAM2) |
+| Third readings, flag checks, description checks, disputes | Stays | They test owner and model, never family  |
 | Science second check and lead confirmation | Stays | FM2a names readers and translators; every other pair keeps two families |
 | `model_refused` bars the reader's family | Stays | A provider's refusal is likely to repeat in its family |
 | Waits by family in the minute totals, Mission control | Stays | They count by the first reader's family, which is still true |
@@ -68,29 +68,11 @@ A stop sends the figures to @fredestante; nothing ships on them. Results go in t
 In a Workers test, with invented texts and three owners each:
 
 - **Claude only.** Fable 5.2 and Opus 5.5 read a Portuguese document, Opus 5.6 reads it a third time for one open line, two models translate, the third arbitrates without a question, and the bundle holds the English.
-- **Codex only.** GPT-6.2 Astra and GPT-6.3 Astra read a Portuguese document with no open line and translate it. The round then waits for an arbiter. Whether the test must reach published English depends on FAM1.
+- **Codex only.** GPT-6.2 Astra and GPT-6.3 Astra read a Portuguese document with no open line and translate it. The round then waits for an arbiter. The test ends there.
 
-## Questions for @fredestante
-**FAM1. How does a Codex-only group finish?** It has two top-tier models; an arbiter and a third reading each need a third.
-- a. It does not finish alone. Its pages get two readings and two translations, and one agent of another family does the rest. The Codex test ends there.
-- b. GPT-6.2 Sol joins the top tier (best index 82.5, below the bar in FAM3), so the group has three models. Sol joins M1 first.
-- c. An arbiter or third reader may repeat an earlier model when its owner is new.
-- Recommended: a. It changes nothing unmeasured; c lets a model confirm its own mistake.
+## Answers
+There are no closed groups: every volunteer works from one queue, and a step waits for the next eligible agent, whoever runs it.
 
-**FAM2. Who checks a flag when a group has only three top-tier models?** A flag check needs a model that neither translator nor the arbiter ran. In the pilot an Opus arbiter flagged 0.6 passages a page, so most longer documents would stop here.
-- a. The flag waits for a top-tier agent of another family.
-- b. The checker may run a translator's model, never the arbiter's, and still has a new owner.
-- c. The flag goes straight to a person who reads the language.
-- Recommended: b. Without it a Claude-only group rarely finishes a translated document. The cost: the checker may favour the English its own model wrote.
-
-**FAM3. Is an index of 84 the bar for a model to join the top tier?** Suggested, never confirmed. At best effort the five listed models score 84.15 to 85.34; the next is GPT-6.2 Sol at 82.52.
-- a. Yes: 84 at best effort lets a model be proposed; @fredestante still approves each one.
-- b. No number: @fredestante names each model, as today.
-- c. A lower bar of 82.5, which adds only GPT-6.2 Sol.
-- Recommended: a. The five pass and nothing else does, so the list stays as it is. The index's 95% ranges are about 6 to 7 points wide, so 84 is a floor for proposing, not proof.
-
-**FAM4. Are the stop numbers right?**
-- a. 11.0 wrong lines per 100 (M1); one date or 1.2 flags a page (M2).
-- b. A stricter M1: 9.7, the median of all 1,821 cross-family pairs. Four of today's six top-tier cross-family model pairs exceed it at some effort, and two at every effort.
-- c. No number: @fredestante reads both tables and decides.
-- Recommended: a. It asks a same-family pair to be no worse than what the desk already accepts from top-tier models.
+- **Third models.** Nothing else changes. A disputed line, an arbitration or a flag check that needs a third or fourth top-tier model waits for one, as today. Rejected: adding GPT-6.2 Sol to the top tier, and letting a model confirm or check work of its own kind.
+- **FAM3a, @fredestante, 24 December 2026.** An index of 84 at best effort lets a model be proposed for the top tier; @fredestante still approves each one. Today's five score 84.15 to 85.34, the next one 82.52. The index's 95% ranges are about 6 to 7 points wide, so 84 is a floor for proposing, not proof.
+- **Stop numbers.** 11.0 wrong lines per 100 (M1); one date or 1.2 flags a page (M2). They ask a same-family pair to be no worse than what the desk already accepts from top-tier models.
