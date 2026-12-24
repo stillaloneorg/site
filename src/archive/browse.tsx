@@ -104,8 +104,8 @@ export function largest(code: string, collections: Primary[] = catalogue.collect
 }
 
 // Home passes open collections. Archive passes open and paused collections and the current filters.
-// A failed registry read passes null on either page.
-export function WorldMap({ open, selected = "", filters }: { open: string[] | null; selected?: string; filters?: URLSearchParams }) {
+// A failed registry read passes null on either page. The list of countries passes its own addresses for the circles.
+export function WorldMap({ open, selected = "", filters, link }: { open: string[] | null; selected?: string; filters?: URLSearchParams; link?: (code: string) => string }) {
   const compact = !!filters;
   const round = (n: number) => Math.round(n * 10) / 10;
   return <svg id="worldMap" class={filters && "atlas-svg"} viewBox="0 0 630 300" role="group" aria-label={`World map of the ${number(catalogue.meta.primaries)} catalogued collections, one circle per country`}>
@@ -115,7 +115,7 @@ export function WorldMap({ open, selected = "", filters }: { open: string[] | nu
         const r = round(Math.max(2.3, 30 * Math.sqrt(country.collections / 203)));
         const opened = open?.filter(id => countryOf(id) === code.toLowerCase()).length ?? 0;
         const phone = ({ US: [["United", "States"], x - r - 4, y - 3, "end"], GB: [["United", "Kingdom"], x - r - 4, y - 14, "end"], BR: [["Brazil"], x + r + 4, y + 5, "start"], FR: [["France"], x - 36, y + 14, "end"], ES: [["Spain"], x - 24, y + 20, "end"], INT: [["International", "bodies"], 2, y + r + 14, "start"] } as Record<string, [string[], number, number, string]>)[code];
-        return <a rel="nofollow" href={change(filters, "country", code.toLowerCase())} class={"ctry" + (selected === code.toLowerCase() ? " on" : "")} data-country={code.toLowerCase()}>
+        return <a rel={link ? undefined : "nofollow"} href={link ? link(code) : change(filters, "country", code.toLowerCase())} class={"ctry" + (selected === code.toLowerCase() ? " on" : "")} data-country={code.toLowerCase()}>
           <title>{country.name}, {count(country.collections, "collection")} catalogued.{!compact && ` Largest: ${largest(code)}.`}{open === null ? " — Collection status unavailable." : compact ? opened > 0 && ` ${opened} open now.` : ` Open now · ${opened} of ${country.collections}`}</title>
           <circle class="hit" cx={x} cy={y} r={Math.max(r, 7)} /><circle class="ring" cx={x} cy={y} r={round(r + 3.5)} />
           <circle class={"c " + (opened ? "c-open" : "c-cat")} cx={x} cy={y} r={r} />

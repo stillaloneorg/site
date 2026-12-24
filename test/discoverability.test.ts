@@ -629,7 +629,7 @@ describe("Nightly browse summaries", () => {
     const count = await db.prepare("SELECT count(*) AS n FROM browse_pages").first<number>("n");
     expect(count).toBe(6);
     expect(await rows("SELECT job, outcome, last_success, items_changed FROM job_runs"))
-      .toEqual([{ job: "discovery", outcome: "ok", last_success: S, items_changed: count! + 2 }]);
+      .toEqual([{ job: "discovery", outcome: "ok", last_success: S, items_changed: count! + 4 }]);
     const crons = JSON.parse(wranglerSource.match(/"crons":\s*(\[[^\]]*\])/)![1]);
     expect(crons).toEqual(["* * * * *", "0 2 * * *", "30 2 * * *"]);
   });
@@ -1488,8 +1488,8 @@ describe("Nightly public exports", () => {
     await copy(1);
     const changed = await run();
     const count = await db.prepare("SELECT count(*) AS n FROM browse_pages").first<number>("n");
-    expect(changed).toBe(count! + 5); // CSV, pages, documents, index and llms.txt
-    expect((await bucket().list({ prefix: "site/" })).objects).toHaveLength(5);
+    expect(changed).toBe(count! + 6); // CSV, country pictures, pages, documents, index and llms.txt
+    expect((await bucket().list({ prefix: "site/" })).objects).toHaveLength(6);
   });
 
   // Mutation: writeCsvs leaves the CSV of a collection whose last public document is held, or deletes another collection's.
@@ -2006,7 +2006,7 @@ Still Alone, us-records/reports/d001, commit commit-1, https://stillalone.org/ar
     } });
     const send = fakeFetch();
     await expect(runDiscovery(environment(true, wrapped, database), S, { fetch: send })).rejects.toThrow("browse_pages: swap failed");
-    expect(writes).toEqual(["site/data/us-records.csv"]);
+    expect(writes).toEqual(["site/data/us-records.csv", "site/pictures/us.json"]);
     expect(reads).toEqual([]); expect(send).not.toHaveBeenCalled();
     expect(await text("sitemap.xml")).toBe(beforeIndex); expect(await text("llms.txt")).toBe(beforeLlms);
   });
@@ -2023,7 +2023,7 @@ Still Alone, us-records/reports/d001, commit commit-1, https://stillalone.org/ar
     await run(wrapped, { fetch: send });
     const firstWrite = events.findIndex(event => event.startsWith("write "));
     expect(events.slice(0, firstWrite)).toEqual(["read site/sitemap.xml", "read site/sitemap-pages.xml", "read site/sitemap-documents-1.xml"]);
-    expect(events.slice(firstWrite)).toEqual(["write site/data/us-records.csv", "write site/sitemap-pages.xml",
+    expect(events.slice(firstWrite)).toEqual(["write site/data/us-records.csv", "write site/pictures/us.json", "write site/sitemap-pages.xml",
       "write site/sitemap-documents-1.xml", "write site/sitemap.xml", "write site/llms.txt", "ping"]);
     await copy(3);
     const failed = proxyBucket({ put: async (key: string, value: string) => {

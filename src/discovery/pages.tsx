@@ -85,11 +85,12 @@ export function Pager({ page, last, link }: { page: number; last: number; link: 
     {page === last ? <span class="sg-off" aria-disabled="true">Next</span> : <a href={link(page + 1)} rel="next">Next</a>}
   </span></nav>;
 }
-export function render(c: Context<AccountEnv>, title: string, description: string, canonical: string, structured: object | undefined, content: Child) {
+export function render(c: Context<AccountEnv>, title: string, description: string, canonical: string, structured: object | undefined, content: Child,
+  styles = ["/assets/archive/v6/archive.css", "/assets/sightings/v2/sightings.css"]) {
   return c.html(html`<!DOCTYPE html>${<Shell title={title} current="Archive" theme={cookieTheme(c)}
     user={shellUser(c)}
     description={description} canonical={canonical} structured={structured}>
-    <link rel="stylesheet" href="/assets/archive/v6/archive.css" /><link rel="stylesheet" href="/assets/sightings/v2/sightings.css" />
+    {styles.map(href => <link rel="stylesheet" href={href} />)}
     <div class="archive-page">{content}</div></Shell>}`);
 }
 

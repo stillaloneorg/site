@@ -24,6 +24,9 @@ import { seedCollections } from "./fixtures/collections";
 import { translationFixtures } from "./translation-fixtures";
 import { device, signedInPerson, testEnv } from "./helpers/sign-in";
 import * as stamps from "../src/desk/stamps";
+import { forgetKept } from "../src/home/counts";
+import picks from "../src/discovery/picks.json";
+import { picturesKey, writePictures, type Pictures } from "../src/discovery/pictures";
 import { countRoundTrips } from "./helpers/round-trips";
 
 describe("Document page", () => {
@@ -1074,78 +1077,177 @@ describe("Archive Browse and results", () => {
   describe("Country pages", () => {
     const decode = (html: string) => html.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
     const block = (html: string) => JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]);
-    const names = (html: string) => [...html.matchAll(/<td class="cn">(?:<a[^>]*>)?<b>(.*?)<\/b>/g)].map(match => decode(match[1]));
+    const site = "https://site.test/archive/country", bucket = () => testEnv().EXPORTS;
+    const digest = (n: number, size: string) => (size[0] + n).padEnd(64, "0");
+    // Staging shows scans to signed-in people only, so the pictures are asked for as production does.
+    const visit = (path: string) => app.request(site + path, undefined, { ...testEnv(), ENVIRONMENT: "production" });
+    const open = async (path: string) => { const response = await visit(path); expect(response.status, path).toBe(200); return response.text(); };
+    async function here(id: string, pages: number, read = 0) {
+      await project(id);
+      await db.prepare("INSERT OR REPLACE INTO collection_totals (collection, as_of, data) VALUES (?, 1, ?)")
+        .bind(id, JSON.stringify({ pages_known: pages, pages_read_once: read })).run();
+      forgetKept();
+    }
+    async function unit(id: string, n: number, over: Record<string, string | null> = {}) {
+      const file = id.slice(0, id.lastIndexOf("/")), collection = id.split("/")[0];
+      const row = { id, collection, file, document: `${file}/d${String(n).padStart(3, "0")}`, text_use: "publish", scan_use: "shown", page_kind: "photograph",
+        scan_page_sha256: digest(n, "page"), scan_small_sha256: digest(n, "small"), ...over };
+      await db.prepare("INSERT OR IGNORE INTO files (id, collection, opened_at, cut_at) VALUES (?, ?, 1, 2)").bind(file, collection).run();
+      await db.prepare(`INSERT INTO units (${Object.keys(row)}, holder_page, state, opened_at, changed_at) VALUES (${Object.keys(row).map(() => "?")}, ?, 'not_started', 0, 0)`)
+        .bind(...Object.values(row), n).run();
+    }
+    const nightly = async () => { const notes: string[] = []; await writePictures(db, bucket(), at, notes, 7); expect(notes).toEqual([]); };
+    const file = async (code: string) => (await bucket().get(picturesKey(code)))!.json<Pictures>();
+    const scans = (html: string, size: string) => [...decode(html).matchAll(/src="\/archive\/_scan\?([^"]+)"/g)].map(match => new URLSearchParams(match[1]))
+      .filter(query => query.get("size") === size).map(query => query.get("page"));
+    beforeEach(() => forgetKept());
 
-    it("The pages together list the whole catalogue once, and the country list adds up to Archive's figures", async () => {
-      const listed: string[] = [], tiers = { measured: 0, "stated by holders": 0, "claimed by others": 0 };
-      for (const [code, country] of Object.entries(catalogue.countries)) {
-        const pages = [];
-        for (let page = 1; page === 1 || pages.at(-1)!.includes('rel="next"'); page++)
-          pages.push(await request(`/archive/country/${code.toLowerCase()}${page > 1 ? "?page=" + page : ""}`));
-        const found = pages.flatMap(names);
-        expect(found, code).toHaveLength(country.collections);
-        for (const html of pages) expect(text(html)).toContain(`${country.collections} collection${country.collections === 1 ? "" : "s"}`);
-        listed.push(...found);
-        for (const tier of Object.keys(tiers) as (keyof typeof tiers)[])
-          tiers[tier] += Number(text(pages[0]).match(new RegExp(`(?:Pages:|,) ([\\d,]+) ${tier}`))?.[1].replaceAll(",", "") ?? 0);
+    it("The drawers of a country hold every catalogue entry that no readable collection carries, by kind of holder", async () => {
+      await here("br-an-ovni", 2622); await here("uy-cridovni", 21); await here("it-ansv", 0);
+      const drawer = (html: string) => html.split('class="cx-later"')[1]?.split("</section>")[0] ?? "";
+      const listed = (html: string) => [...drawer(html).matchAll(/<li><(?:a|span)[^>]*>(.*?)<\/(?:a|span)>/g)].map(match => decode(match[1])).sort();
+      const entries = (code: string, without: string[] = []) => catalogue.collections.filter(entry => entry.country === code && !without.includes(entry.id));
+      for (const [code, without] of [["br", ["C0047"]], ["it", []], ["us", []], ["int", []]] as const) {
+        const html = await open("/" + code), rest = entries(code.toUpperCase(), [...without]);
+        expect(listed(html), code).toEqual(rest.map(entry => entry.english).sort());
+        const shown = [...drawer(html).matchAll(/<b>([\d,]+)<\/b>/g)].reduce((sum, match) => sum + Number(match[1]), 0);
+        expect(shown, code).toBe(rest.length);
       }
-      expect(listed.sort()).toEqual(catalogue.collections.map(entry => entry.english).sort());
-      const html = await request("/archive/country"), archive = text(await request());
-      const rows = [...html.matchAll(/<tr class="row">([\s\S]*?)<\/tr>/g)].map(([, row]) =>
-        [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(([, cell]) => text(cell).trim()));
-      expect(rows).toHaveLength(65);
-      const all = rows.pop()!, sum = (column: number) => rows.reduce((n, row) => n + (Number(row[column].replaceAll(",", "")) || 0), 0).toLocaleString("en-US");
-      expect(all.slice(1)).toEqual([1, 2].map(sum));
-      expect(archive).toContain(`${all[1]} collections in 63 countries and international bodies.`);
-      expect(archive).toContain(Object.entries(tiers).map(([tier, n]) => `${n.toLocaleString("en-US")} ${tier}`).join(" · ") + ".");
-      expect(archive).toContain(`${all[2]} open now`);
+      const html = await open("/br");
+      expect(text(html)).toContain(`${entries("BR", ["C0047"]).length} more collections we know of in Brazil. Open a drawer to see them.`);
+      expect(html).not.toContain("<details open");
+      expect(await open("/uy")).not.toContain("Still out there");
+      expect(text(await open("/int"))).toContain("collections we know of held by international bodies.");
     });
 
-    it("A country page gives each collection its holder, years, stamped size, state and links", async () => {
-      await project("uy-cridovni"); await project("br-an-ovni", "paused");
-      const html = await request("/archive/country/uy"), page = text(html);
-      const entry = catalogue.collections.find(entry => entry.id === "C0706")!;
-      const row = html.split(`<b>${entry.english}</b>`)[1].split("</tr>")[0];
-      expect(html).toContain(`<a href="/archive/uy-cridovni"><b>${entry.english}</b></a>`);
-      expect(text(html.split(`<b>${entry.english}</b>`)[0].split('scope="rowgroup">').at(-1)!)).toContain(entry.holder);
-      expect(text(row)).toMatch(/2026 .* pages?, measured .*Open/);
-      expect(row).toContain(`href="${entry.landing}"`);
-      expect(page).toContain("10 collections · Pages: 13 measured, 8 stated by holders");
-      const brazil = await request("/archive/country/br");
-      expect(text(brazil)).toContain("Not yet");
-      // One entry in two of our collections: the open one leads, the paused one is named beneath.
-      const shared = brazil.split('<a href="/archive/br-an"><b>')[1].split("</tr>")[0];
-      expect(shared).toContain('Also in <a href="/archive/br-an-ovni">');
-      expect(shared).toContain(">Open</td>");
-      expect(brazil).not.toMatch(/>unknown</);
-      expect(text(await request("/archive/country/int"))).toContain("International bodies: UFO and UAP files");
+    it("The list leads to the countries with pages here first, and keeps the others and the catalogue's licence", async () => {
+      await here("br-an-ovni", 1); await here("un-uruguay", 5); await here("it-ansv", 0);
+      const html = await open(""), page = text(html);
+      expect(page).toContain("Governments in 1 country has files here that you can read today.");
+      expect(page).toContain("We know of more in 62 others. Pick a place.");
+      expect([...html.matchAll(/class="cx-card" href="([^"]+)"/g)].map(match => match[1])).toEqual(["/archive/country/br", "/archive/country/int"]);
+      expect(page).toContain("1 page here");
+      const names = html.split('class="cx-names"')[1].split("</ul>")[0];
+      expect(names.match(/<li>/g)).toHaveLength(62);
+      expect(names).toContain('href="/archive/country/it"');
+      expect(html).toMatch(/<a href="\/archive\/country\/br" class="ctry" data-country="br">/);
+      expect(html).toContain('<a href="/data/catalogue.csv">Download the catalogue (CSV)</a>, free to reuse under CC BY 4.0.');
+      vi.spyOn(db, "prepare").mockImplementation(() => { throw new Error("Invented database failure"); });
+      forgetKept();
+      const failed = text(await open(""));
+      expect(failed).toContain("— Collection status unavailable. Pick a place.");
+      expect(failed).not.toMatch(/Known, not here yet \w|Governments in/);
     });
 
-    it("The country head, crumbs and structured data match the page", async () => {
-      await project("us-bluebook");
-      for (const [path, name, items] of [["/archive/country", "Government UFO and UAP files by country", 64],
-        ["/archive/country/us", "United States: government UFO and UAP files", 150], ["/archive/country/us?page=2", "United States: government UFO and UAP files", 140]] as const) {
-        const html = await request(path), data = block(html);
-        expect(html).toContain(`rel="canonical" href="https://site.test${path}"`);
-        expect(html).toContain(`>${name}</h1>`);
-        expect(data).toMatchObject({ "@type": "CollectionPage", name, url: "https://site.test" + path });
+    it("The country head, breadcrumbs data and item list match the page", async () => {
+      await here("us-bluebook", 136122, 3);
+      for (const [path, name, crumbs] of [["", "UFO files, country by country", ["Archive", "Countries"]],
+        ["/us", "UFO files held in the United States", ["Archive", "Countries", "United States"]],
+        ["/int", "UFO files held by international bodies", ["Archive", "Countries", "International bodies"]]] as const) {
+        const html = await open(path), data = block(html);
+        expect(html).toContain(`rel="canonical" href="${site + path}"`);
+        expect(html).toMatch(new RegExp(`<title>${name}`));
+        expect(data).toMatchObject({ "@type": "CollectionPage", name, url: site + path });
         expect(decode(html)).toContain(`<meta name="description" content="${data.description}"`);
-        expect(data.mainEntity.itemListElement).toHaveLength(items);
-        if (path !== "/archive/country") expect(data.mainEntity.itemListElement.map((item: { name: string }) => item.name)).toEqual(names(html));
-        const crumbs = html.split('class="crumbs"')[1].split("</nav>")[0];
-        expect(data.breadcrumb.itemListElement.map((crumb: { name: string }) => crumb.name))
-          .toEqual([...crumbs.matchAll(/(?:<a[^>]*>|aria-current="page">)([^<]+)</g)].map(match => match[1]));
+        expect(data.breadcrumb.itemListElement.map((crumb: { name: string }) => crumb.name)).toEqual(crumbs);
+        for (const item of data.mainEntity.itemListElement) expect(decode(html)).toContain(item.name);
       }
-      expect(await request("/archive/country/us")).toContain("290 collections of UFO and UAP files held in the United States:");
-      for (const path of ["/archive/country/xx", "/archive/country/US", "/archive/country/uy?page=2", "/archive/country/us?page=0", "/archive/country/us?page=1&page=2"])
-        expect((await device(environment).get(path)).status, path).toBe(404);
+      const html = await open("/us");
+      expect(html).toContain('United States<span class="sr-only"> UFO files</span></h1>');
+      expect(text(html)).toMatch(/136,122 pages of UFO files\.\s*3 read so far\./);
+      expect(block(html).mainEntity.itemListElement[0].url).toBe("https://site.test/archive/us-bluebook");
+      expect(html).toMatch(/<form action="\/archive"[\s\S]*name="q"[\s\S]*name="country" value="us"/);
+    });
+
+    it("A page held since last night leaves the picks and the tiles, and a dropped hero gives way to two real pages", async () => {
+      const [hero, first] = [picks.br.hero.page, picks.br.wall[0][0].page], other = "br-an-ovni/box/p001";
+      await here("br-an-ovni", 900); await here("br-fab-sioani", 1311);
+      await unit(hero, 1); await unit(first, 2); await unit(other, 3); await unit("br-an-ovni/box/p002", 4);
+      await nightly();
+      const before = await open("/br");
+      expect(before).toContain('class="cx-art"');
+      expect(before).toContain("From Air Force case 68, 1968–69");
+      expect(scans(before, "page")).toEqual([hero, first, hero]); // The hero leads, then the wall, then its collection's cover.
+      expect(scans(before, "small")).toEqual([other, "br-an-ovni/box/p002", other]);
+      expect(before).toContain(`href="/archive/br-an-ovni/box/d003" title="br-an-ovni/box/d003"`);
+      await db.prepare("UPDATE units SET text_use = 'held' WHERE id IN (?, ?)").bind(hero, other).run();
+      const after = await open("/br");
+      expect(after).not.toContain('class="cx-art"');
+      expect(after).toContain('class="cx-papers"');
+      expect(scans(after, "page")).toEqual(["br-an-ovni/box/p002", first, first]);
+      expect(after).not.toMatch(/sioani-case-068|box%2Fp001/);
+      // Every address the page writes is one the scan route serves.
+      for (const page of scans(after, "small")) expect(page).toBe("br-an-ovni/box/p002");
+      expect(await request("/archive/country/br")).not.toContain("/archive/_scan"); // Signed out on staging, the route refuses all.
+    });
+
+    it("A kind of page has its own pages of 48, and nothing else answers", async () => {
+      await here("uy-cridovni", 60);
+      for (let n = 1; n <= 50; n++) await unit(`uy-cridovni/box/p${String(n).padStart(3, "0")}`, n);
+      await unit("uy-cridovni/box/p051", 51, { page_kind: "typed_text" });
+      await nightly();
+      const html = await open("/uy?kind=photograph"), second = await open("/uy?kind=photograph&page=2");
+      expect(scans(html, "small")).toHaveLength(48);
+      expect(scans(second, "small")).toEqual(["uy-cridovni/box/p049", "uy-cridovni/box/p050"]);
+      for (const page of [html, second]) expect(page).toContain(`rel="canonical" href="${site}/uy"`);
+      expect(html).toContain('<a rel="nofollow" href="/archive/country/uy?kind=photograph" aria-current="page">Photographs <small>50</small></a>');
+      expect(html).toContain('href="/archive/country/uy">Everything <small>60</small></a>');
+      expect(html).not.toMatch(/kind=map|cx-papers|Nobody has read|kind=typed_text/);
+      expect(scans(await open("/uy"), "small").slice(0, 2)).toEqual(["uy-cridovni/box/p001", "uy-cridovni/box/p051"]);
+      for (const path of ["/uy?kind=map", "/uy?kind=typed_text", "/uy?kind=constructor", "/uy?kind=photograph&page=3", "/uy?kind=photograph&page=0",
+        "/uy?kind=photograph&kind=photograph", "/uy?page=2", "/uy?page=1&page=1", "/xx", "/UY", "/no?kind=photograph"])
+        expect((await visit(path)).status, path).toBe(404);
+    });
+
+    it("A country with nothing to read says so, and a missing nightly file or a failed read is a gap", async () => {
+      await here("it-ansv", 0); await here("br-an-ovni", 900); await unit(picks.br.wall[0][1].page, 1);
+      const italy = await open("/it");
+      expect(text(italy)).toContain("13 known collections. None is here yet.");
+      expect(italy).toContain('href="/support#missing">Help us get them</a>');
+      expect(italy).not.toMatch(/cx-bar"|Read one with|pages of UFO files|to open<\/h2>/);
+      expect(italy.split("Where next?")[1]).toContain('href="/archive/country/br"');
+      const brazil = await open("/br");
+      expect(brazil).not.toContain("Everything");
+      expect(scans(brazil, "page")).toContain(picks.br.wall[0][1].page);
+      expect(text(await open("/br?kind=photograph"))).toContain("— Pages unavailable.");
+      await bucket().put(picturesKey("br"), "{");
+      expect(await open("/br")).not.toContain("Everything");
+      vi.spyOn(db, "prepare").mockImplementation(() => { throw new Error("Invented database failure"); });
+      forgetKept();
+      const failed = text(await open("/br"));
+      expect(failed).toContain("— Collection status unavailable.");
+      expect(failed).not.toMatch(/None is here|\b0 pages|more collections/);
+    });
+
+    it("The nightly file counts and lists only the pages the scan route serves, one of each document first", async () => {
+      await project("uy-cridovni"); await project("br-an-ovni", "paused"); await project("fr-assembly", "approved");
+      const id = (n: number) => `uy-cridovni/box/p${String(n).padStart(3, "0")}`, shared = { document: "uy-cridovni/box/d001" };
+      await unit(id(1), 1, shared); await unit(id(2), 2, shared); await unit(id(3), 3); await unit(id(4), 4, { page_kind: null });
+      await unit(id(5), 5, { document: "uy-cridovni/box/d000" }); await unit(id(6), 6, { scan_use: "none" });
+      await unit(id(7), 7, { scan_small_sha256: null }); await unit(id(8), 8, { text_use: "held" });
+      await unit(id(9), 9, { document: "uy-cridovni/box/d008" }); // Its document has a held page.
+      for (let n = 10; n < 260; n++) await unit(id(n), n, { page_kind: "map" });
+      await unit("br-an-ovni/box/p001", 1); await unit("fr-assembly/box/p001", 1);
+      await nightly();
+      const uruguay = await file("uy");
+      expect(uruguay).toMatchObject({ as_of: at, counts: { photograph: 3, unmarked: 1, map: 250 } });
+      expect(uruguay.pages.photograph).toEqual([1, 3, 2].map(n => [id(n), digest(n, "small")]));
+      expect(uruguay.pages.map).toHaveLength(240);
+      expect((await file("br")).counts).toEqual({ photograph: 1 });
+      expect(await bucket().get(picturesKey("fr"))).toBeNull();
+      const notes: string[] = [], put = vi.fn(async (key: string) => { if (key.endsWith("/br.json")) throw new Error("Invented R2 failure"); });
+      expect(await writePictures(db, { put } as unknown as R2Bucket, at, notes)).toBe(put.mock.calls.length - 1);
+      expect(notes).toEqual(["pictures br failed"]);
     });
 
     it("The largest country pages stay under 120 KB with 70 open collections", async () => {
       await db.prepare("DELETE FROM projects WHERE id='br-an'").run();
-      await seedCollections(db, 70, at);
-      for (const path of ["", "/us", "/us?page=2", "/gb"]) {
-        const size = new TextEncoder().encode(await request("/archive/country" + path)).byteLength;
+      await seedCollections(db, 70, at); forgetKept();
+      for (const row of [picks.us.hero, ...picks.us.wall.flat()].entries()) await unit(row[1].page, row[0] + 1);
+      for (let n = 1; n <= 48; n++) await unit(`us-bluebook/box/p${String(n).padStart(3, "0")}`, n);
+      await nightly();
+      for (const path of ["", "/us", "/us?kind=photograph", "/gb"]) {
+        const size = new TextEncoder().encode(await open(path)).byteLength;
         expect(size, path).toBeLessThan(120_000);
       }
     });

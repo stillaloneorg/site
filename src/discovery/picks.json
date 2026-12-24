@@ -1,0 +1,874 @@
+{
+ "br": {
+  "hero": {
+   "page": "br-fab-sioani/sioani-case-068.pdf/p023",
+   "crop": [
+    0.055,
+    0.235,
+    0.965,
+    0.665
+   ],
+   "ratio": 3.041,
+   "caption": "From Air Force case 68, 1968–69"
+  },
+  "wall": [
+   [
+    {
+     "page": "br-fab-sioani/sioani-case-004.pdf/p009",
+     "crop": [
+      0,
+      0.05,
+      0.985,
+      0.97
+     ],
+     "ratio": 1.622,
+     "caption": "SIOANI case 4"
+    },
+    {
+     "page": "br-an-ovni/BR_DFANBSB_ARX_0_0_0184_d0001de0001/p045",
+     "crop": [
+      0.18,
+      0.08,
+      0.68,
+      0.95
+     ],
+     "ratio": 0.405,
+     "caption": "Baía do Sol, 1977"
+    },
+    {
+     "page": "br-fab-sioani/sioani-unnumbered-008.pdf/p022",
+     "crop": [
+      0.03,
+      0.02,
+      0.985,
+      0.985
+     ],
+     "ratio": 1.466,
+     "caption": "SIOANI files"
+    },
+    {
+     "page": "br-an-ovni/BR_DFANBSB_ARX_0_0_0224_d0001de0001/p008",
+     "crop": [
+      0.08,
+      0.05,
+      0.97,
+      0.98
+     ],
+     "ratio": 0.675,
+     "caption": "Radar echoes, May 1982"
+    }
+   ],
+   [
+    {
+     "page": "br-fab-sioani/sioani-unnumbered-004.pdf/p031",
+     "crop": [
+      0.075,
+      0.25,
+      0.955,
+      0.68
+     ],
+     "ratio": 2.919,
+     "caption": "SIOANI files, 1968–69"
+    },
+    {
+     "page": "br-fab-sioani/sioani-case-037.pdf/p025",
+     "crop": [
+      0.075,
+      0.245,
+      0.965,
+      0.675
+     ],
+     "ratio": 2.965,
+     "caption": "SIOANI case 37"
+    }
+   ],
+   [
+    {
+     "page": "br-an-ovni/BR_DFANBSB_ARX_0_0_0184_d0001de0001/p027",
+     "crop": [
+      0.05,
+      0.04,
+      0.97,
+      0.97
+     ],
+     "ratio": 0.697,
+     "caption": "Track of a blue light, 1977"
+    },
+    {
+     "page": "br-stm-varginha-inquiry/ipm-18-1997-vol-1/p039",
+     "crop": [
+      0,
+      0,
+      1,
+      0.306
+     ],
+     "ratio": 1.613,
+     "caption": "Varginha military inquiry"
+    },
+    {
+     "page": "br-fab-sioani/sioani-case-050.pdf/p044",
+     "crop": [
+      0.02,
+      0.02,
+      0.97,
+      0.97
+     ],
+     "ratio": 0.727,
+     "caption": "SIOANI case 50"
+    },
+    {
+     "page": "br-an-ovni/BR_DFANBSB_ARX_0_0_0184_d0001de0001/p079",
+     "crop": [
+      0.17,
+      0.1,
+      0.75,
+      0.9
+     ],
+     "ratio": 0.51,
+     "caption": "Baía do Sol, 1977"
+    }
+   ],
+   [
+    {
+     "page": "br-fab-sioani/sioani-unnumbered-008.pdf/p020",
+     "crop": [
+      0.045,
+      0.265,
+      0.93,
+      0.71
+     ],
+     "ratio": 2.882,
+     "caption": "SIOANI files, 1968–69"
+    },
+    {
+     "page": "br-an-ovni/BR_DFANBSB_ARX_0_0_0184_d0001de0001/p005",
+     "crop": [
+      0.12,
+      0.13,
+      0.9,
+      0.66
+     ],
+     "ratio": 1.035,
+     "caption": "Sighting of 2 September 1977"
+    },
+    {
+     "page": "br-fab-sioani/sioani-case-057.pdf/p026",
+     "crop": [
+      0.075,
+      0.275,
+      0.99,
+      0.715
+     ],
+     "ratio": 2.967,
+     "caption": "SIOANI case 57"
+    }
+   ],
+   [
+    {
+     "page": "br-an-ovni/BR_DFANBSB_ARX_0_0_0273_d0001de0001/p006",
+     "crop": [
+      0.0,
+      0.02,
+      0.98,
+      0.9
+     ],
+     "ratio": 0.783,
+     "caption": "Air navigation chart"
+    },
+    {
+     "page": "br-fab-sioani/sioani-case-050.pdf/p034",
+     "crop": [
+      0.13,
+      0.1,
+      0.89,
+      0.9
+     ],
+     "ratio": 1.442,
+     "caption": "SIOANI case 50"
+    },
+    {
+     "page": "br-an-ovni/BR_DFANBSB_ARX_0_0_0184_d0001de0001/p092",
+     "crop": [
+      0.17,
+      0.23,
+      0.99,
+      0.8
+     ],
+     "ratio": 1.01,
+     "caption": "Pará, 16 December 1977"
+    },
+    {
+     "page": "br-fab-sioani/sioani-case-061.pdf/p021",
+     "crop": [
+      0.2,
+      0.03,
+      0.85,
+      0.95
+     ],
+     "ratio": 0.494,
+     "caption": "SIOANI case 61"
+    },
+    {
+     "page": "br-an-ovni/BR_DFANBSB_ARX_0_0_0184_d0001de0001/p008",
+     "crop": [
+      0.03,
+      0.08,
+      0.98,
+      0.93
+     ],
+     "ratio": 0.784,
+     "caption": ""
+    }
+   ]
+  ]
+ },
+ "us": {
+  "hero": {
+   "page": "us-bluebook/446391567/p017",
+   "crop": [
+    0.0385,
+    0.1208,
+    0.9692,
+    0.8875
+   ],
+   "ratio": 1.33,
+   "caption": "Phoenix, Arizona, 7 July 1947"
+  },
+  "wall": [
+   [
+    {
+     "page": "us-bluebook/302547792/p076",
+     "crop": [
+      0.0385,
+      0.0569,
+      0.9872,
+      0.958
+     ],
+     "ratio": 1.298,
+     "caption": "Quilted type surface, brown color"
+    },
+    {
+     "page": "us-pursue/DOW-UAP-D265-Project_Blue_Book_July_1952_File_Folder_1_ Washington_DC-1952.pdf/p104",
+     "crop": [
+      0.0872,
+      0.1894,
+      0.8547,
+      0.6061
+     ],
+     "ratio": 2.4,
+     "caption": "Newspaper clipping, Washington, 1952"
+    },
+    {
+     "page": "us-bluebook/28931059/p027",
+     "crop": [
+      0.0735,
+      0.0605,
+      0.8384,
+      0.8907
+     ],
+     "ratio": 0.728,
+     "caption": "Drawing on hotel stationery"
+    },
+    {
+     "page": "us-bluebook/28936006/p007",
+     "crop": [
+      0.0692,
+      0.0905,
+      0.9436,
+      0.9312
+     ],
+     "ratio": 1.312,
+     "caption": "Top view"
+    }
+   ],
+   [
+    {
+     "page": "us-bluebook/302532386/p042",
+     "crop": [
+      0.0513,
+      0.049,
+      0.9872,
+      0.9589
+     ],
+     "ratio": 1.229,
+     "caption": ""
+    },
+    {
+     "page": "us-nara-osi-ufo/45484701-009-001.pdf/p037",
+     "crop": [
+      0.23,
+      0.2907,
+      0.8035,
+      0.614
+     ],
+     "ratio": 1.309,
+     "caption": "Lights over Lubbock, Texas"
+    },
+    {
+     "page": "us-bluebook/446385011/p062",
+     "crop": [
+      0.0897,
+      0.1581,
+      0.9869,
+      0.7442
+     ],
+     "ratio": 1.19,
+     "caption": "Drawing with direction of flight"
+    },
+    {
+     "page": "us-bluebook/446393146/p668",
+     "crop": [
+      0.0513,
+      0.0775,
+      0.9487,
+      0.9302
+     ],
+     "ratio": 1.224,
+     "caption": ""
+    }
+   ],
+   [
+    {
+     "page": "us-bluebook/446391567/p256",
+     "crop": [
+      0.2436,
+      0.1107,
+      0.8974,
+      0.915
+     ],
+     "ratio": 1.17,
+     "caption": "Radar scope, 29 July"
+    },
+    {
+     "page": "us-nara-osi-ufo/45484701-009-003.pdf/p002",
+     "crop": [
+      0.0641,
+      0.1229,
+      0.9487,
+      0.8233
+     ],
+     "ratio": 1.408,
+     "caption": ""
+    },
+    {
+     "page": "us-faa-jal1628/733667-001-013/p002",
+     "crop": [
+      0.0914,
+      0.0837,
+      0.903,
+      0.4953
+     ],
+     "ratio": 1.254,
+     "caption": "Japan Airlines flight path chart"
+    },
+    {
+     "page": "us-bluebook/28976678/p006",
+     "crop": [
+      0.1685,
+      0.3209,
+      0.8069,
+      0.6837
+     ],
+     "ratio": 1.384,
+     "caption": "Object observed 12 January 1958"
+    }
+   ],
+   [
+    {
+     "page": "us-bluebook/28965003/p007",
+     "crop": [
+      0.059,
+      0.048,
+      0.9256,
+      0.9144
+     ],
+     "ratio": 1.247,
+     "caption": ""
+    },
+    {
+     "page": "us-nara-uap-items/38_143685_box6Incident_Summarries_101-172.pdf/p151",
+     "crop": [
+      0.1667,
+      0.2842,
+      0.8205,
+      0.6642
+     ],
+     "ratio": 2.217,
+     "caption": "Sketch, 6 to 8 feet"
+    },
+    {
+     "page": "us-nara-osi-ufo/45484701-001-002.pdf/p097",
+     "crop": [
+      0.0471,
+      0.0605,
+      0.9583,
+      0.9163
+     ],
+     "ratio": 0.788,
+     "caption": "Tucson map with flight path"
+    },
+    {
+     "page": "us-nara-osi-ufo/45484701-003-005.pdf/p029",
+     "crop": [
+      0.0889,
+      0.0767,
+      0.9096,
+      0.5256
+     ],
+     "ratio": 1.435,
+     "caption": "Nome, Alaska, 14 February"
+    }
+   ]
+  ]
+ },
+ "gb": {
+  "hero": {
+   "page": "gb-mod-condign/Condign_Vol_3_1-48/p003",
+   "crop": [
+    0.2139,
+    0.2558,
+    0.8556,
+    0.7302
+   ],
+   "ratio": 0.956,
+   "caption": "UAP formation, triangular type"
+  },
+  "wall": [
+   [
+    {
+     "page": "gb-mod-condign/Condign_Vol_2_1-258/p004",
+     "crop": [
+      0.1481,
+      0.2698,
+      0.872,
+      0.6698
+     ],
+     "ratio": 1.279,
+     "caption": "Lowestoft 1997"
+    },
+    {
+     "page": "gb-mod-condign/Condign_Vol_2_1-258/p141",
+     "crop": [
+      0.0888,
+      0.2186,
+      0.9214,
+      0.5488
+     ],
+     "ratio": 1.782,
+     "caption": "Spheres"
+    },
+    {
+     "page": "gb-mod-condign/Condign_Vol_2_1-258/p243",
+     "crop": [
+      0.1942,
+      0.2628,
+      0.8062,
+      0.693
+     ],
+     "ratio": 1.005,
+     "caption": "Rotating object, Challenger spacecraft"
+    }
+   ],
+   [
+    {
+     "page": "gb-mod-condign/Condign_Vol_2_1-258/p046",
+     "crop": [
+      0.0987,
+      0.3093,
+      0.9609,
+      0.7279
+     ],
+     "ratio": 1.456,
+     "caption": "High incidence UAP locations"
+    },
+    {
+     "page": "gb-mod-condign/uap_vol1_pgs56to71_ch3b/p014",
+     "crop": [
+      0.1152,
+      0.1,
+      0.9214,
+      0.5419
+     ],
+     "ratio": 1.289,
+     "caption": "UAP assessed track, 18 June 1988"
+    },
+    {
+     "page": "gb-mod-condign/Condign_Vol_2_1-258/p241",
+     "crop": [
+      0.2139,
+      0.1349,
+      0.7898,
+      0.786
+     ],
+     "ratio": 0.625,
+     "caption": "Linked vortex rings"
+    },
+    {
+     "page": "gb-mod-condign/Condign_Vol_2_1-258/p090",
+     "crop": [
+      0.1974,
+      0.1698,
+      0.7898,
+      0.7512
+     ],
+     "ratio": 0.72,
+     "caption": "Thermoplane, Russia"
+    }
+   ],
+   [
+    {
+     "page": "gb-mod-condign/Condign_Vol_2_1-258/p211",
+     "crop": [
+      0.2205,
+      0.5209,
+      0.8227,
+      0.7814
+     ],
+     "ratio": 1.634,
+     "caption": "Skylab descent over Australia, 1979"
+    },
+    {
+     "page": "gb-mod-condign/uap_vol1_1a3/p001",
+     "crop": [
+      0.0888,
+      0.0419,
+      0.9378,
+      0.9488
+     ],
+     "ratio": 0.662,
+     "caption": "UAP scatter plot"
+    },
+    {
+     "page": "gb-mod-condign/Condign_Vol_2_1-258/p129",
+     "crop": [
+      0.181,
+      0.1581,
+      0.8457,
+      0.6977
+     ],
+     "ratio": 0.871,
+     "caption": "UK earthlights locations"
+    }
+   ]
+  ]
+ },
+ "au": {
+  "hero": {
+   "page": "au-naa-ufo/A703_580-1-1_Part 22_646580/p103",
+   "crop": [
+    0.0128,
+    0.2154,
+    0.9744,
+    0.9402
+   ],
+   "ratio": 1.769,
+   "caption": "Side elevation, approx full size"
+  },
+  "wall": [
+   [
+    {
+     "page": "au-naa-ufo/B5758_21-1-387_Part 2_3083715/p152",
+     "crop": [
+      0.0077,
+      0.1966,
+      0.9487,
+      0.6554
+     ],
+     "ratio": 3.276,
+     "caption": "Drawing with blue lights"
+    },
+    {
+     "page": "au-naa-ufo/A705_114-1-197_1948052/p016",
+     "crop": [
+      0.0593,
+      0.0651,
+      0.9593,
+      0.4488
+     ],
+     "ratio": 1.564,
+     "caption": "Confidential sketch"
+    }
+   ],
+   [
+    {
+     "page": "au-naa-ufo/A9755_11_3533465/p006",
+     "crop": [
+      0.0495,
+      0.2744,
+      0.9529,
+      0.8093
+     ],
+     "ratio": 1.348,
+     "caption": ""
+    },
+    {
+     "page": "au-naa-ufo/A703_580-1-1_Part 7_646548/p038",
+     "crop": [
+      0.0128,
+      0.0342,
+      0.9872,
+      0.6906
+     ],
+     "ratio": 1.979,
+     "caption": "First stage, second stage"
+    },
+    {
+     "page": "au-naa-ufo/A9755_11_3533465/p075",
+     "crop": [
+      0.0256,
+      0.0576,
+      0.9615,
+      0.8739
+     ],
+     "ratio": 1.431,
+     "caption": ""
+    }
+   ],
+   [
+    {
+     "page": "au-naa-ufo/A703_580-1-1_Part 4_645645/p380",
+     "crop": [
+      0.1667,
+      0.32,
+      0.8718,
+      0.8779
+     ],
+     "ratio": 2.022,
+     "caption": ""
+    },
+    {
+     "page": "au-naa-ufo/A703_580-1-1_Part 8_646552/p158",
+     "crop": [
+      0.1767,
+      0.0302,
+      0.9145,
+      0.693
+     ],
+     "ratio": 0.835,
+     "caption": ""
+    },
+    {
+     "page": "au-naa-ufo/B5758_21-1-387_Part 2_3083715/p087",
+     "crop": [
+      0.0897,
+      0.137,
+      0.9615,
+      0.8855
+     ],
+     "ratio": 1.447,
+     "caption": "Sketch with hangar and hills"
+    }
+   ],
+   [
+    {
+     "page": "au-naa-ufo/MP1469-1_R13-2-29_3359071/p020",
+     "crop": [
+      0.0077,
+      0.0329,
+      0.9949,
+      0.9862
+     ],
+     "ratio": 1.66,
+     "caption": "Aircraft with annular aerofoil, schematic"
+    },
+    {
+     "page": "au-naa-ufo/D250_56-483_975473/p097",
+     "crop": [
+      0.0692,
+      0.1665,
+      0.9487,
+      0.9238
+     ],
+     "ratio": 1.423,
+     "caption": "Description of objects sighted"
+    },
+    {
+     "page": "au-naa-ufo/A703_580-1-1_Part 2_645647/p024",
+     "crop": [
+      0.0155,
+      0.0419,
+      0.729,
+      0.8442
+     ],
+     "ratio": 0.667,
+     "caption": "Elevation and plan view"
+    },
+    {
+     "page": "au-naa-ufo/A705_153-1-1637_3324110/p033",
+     "crop": [
+      0.0776,
+      0.0279,
+      0.9834,
+      0.9302
+     ],
+     "ratio": 0.753,
+     "caption": "Position of contact, June 1953"
+    }
+   ],
+   [
+    {
+     "page": "au-naa-ufo/A703_580-1-1_Part 5_645646/p032",
+     "crop": [
+      0.0155,
+      0.0372,
+      0.7911,
+      0.6047
+     ],
+     "ratio": 1.025,
+     "caption": "Plot on a radar chart"
+    },
+    {
+     "page": "au-naa-ufo/A703_580-1-1_Part 20_646578/p126",
+     "crop": [
+      0.0128,
+      0.0103,
+      0.9103,
+      0.9846
+     ],
+     "ratio": 1.228,
+     "caption": ""
+    },
+    {
+     "page": "au-naa-ufo/A703_580-1-1_Part 6_646545/p140",
+     "crop": [
+      0.062,
+      0.0186,
+      0.698,
+      0.5884
+     ],
+     "ratio": 0.837,
+     "caption": ""
+    },
+    {
+     "page": "au-naa-ufo/A703_580-1-1_Part 1_645649/p024",
+     "crop": [
+      0.0078,
+      0.0302,
+      0.9947,
+      0.9837
+     ],
+     "ratio": 0.932,
+     "caption": "Three sightings, plotted"
+    }
+   ]
+  ]
+ },
+ "nz": {
+  "hero": {
+   "page": "nz-nzdf-ufo/AIR-244-10-1-Volume-1-1959-1983.pdf/p198",
+   "crop": [
+    0.2665,
+    0.2767,
+    0.9675,
+    0.5837
+   ],
+   "ratio": 1.614,
+   "caption": "Sketch from a confidential file"
+  },
+  "wall": [
+   [
+    {
+     "page": "nz-nzdf-ufo/AIR-244-10-1-Volume-1-1959-1983.pdf/p152",
+     "crop": [
+      0.0099,
+      0.0372,
+      0.9708,
+      0.9256
+     ],
+     "ratio": 0.764,
+     "caption": "Figure drawing marked Top Secret"
+    },
+    {
+     "page": "nz-nzdf-ufo/AIR-39-3-3-Volume-1-Parts-1-and-2-1952-1955.pdf/p428",
+     "crop": [
+      0.1744,
+      0.2093,
+      0.6614,
+      0.4721
+     ],
+     "ratio": 1.31,
+     "caption": "Report caused stir in 1909"
+    },
+    {
+     "page": "nz-nzdf-ufo/AIR-1080-6-897-Volume-1-1978-1981.pdf/p144",
+     "crop": [
+      0.1645,
+      0.0767,
+      0.9708,
+      0.8791
+     ],
+     "ratio": 0.71,
+     "caption": "Radar echoes over Kaikoura"
+    },
+    {
+     "page": "nz-nzdf-ufo/AIR-1080-6-897-Volume-1-1978-1981.pdf/p186",
+     "crop": [
+      0.023,
+      0.0186,
+      0.9872,
+      0.6884
+     ],
+     "ratio": 1.017,
+     "caption": "Chart of 20/21 December 1978"
+    }
+   ],
+   [
+    {
+     "page": "nz-nzdf-ufo/AIR-39-3-3-Volume-1-Parts-1-and-2-1952-1955.pdf/p375",
+     "crop": [
+      0.0823,
+      0.007,
+      0.9115,
+      0.6558
+     ],
+     "ratio": 0.903,
+     "caption": "New Zealand sightings map"
+    },
+    {
+     "page": "nz-nzdf-ufo/AIR-39-3-3-Volume-1-Parts-1-and-2-1952-1955.pdf/p435",
+     "crop": [
+      0.0428,
+      0.2581,
+      0.5759,
+      0.5023
+     ],
+     "ratio": 1.543,
+     "caption": "Dunedin astronomer, 1952"
+    },
+    {
+     "page": "nz-nzdf-ufo/AIR-1080-6-897-Volume-1-1978-1981.pdf/p174",
+     "crop": [
+      0.0329,
+      0.0419,
+      0.9708,
+      0.8093
+     ],
+     "ratio": 0.864,
+     "caption": ""
+    },
+    {
+     "page": "nz-nzdf-ufo/AIR-244-10-1-Volume-1-1959-1983.pdf/p089",
+     "crop": [
+      0.0987,
+      0.0093,
+      0.7338,
+      0.6512
+     ],
+     "ratio": 0.699,
+     "caption": ""
+    },
+    {
+     "page": "nz-nzdf-ufo/AIR-1080-6-897-Volume-1-1978-1981.pdf/p095",
+     "crop": [
+      0.2303,
+      0.0651,
+      0.9543,
+      0.8442
+     ],
+     "ratio": 0.657,
+     "caption": ""
+    }
+   ]
+  ]
+ }
+}

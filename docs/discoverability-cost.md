@@ -11,6 +11,8 @@ Measured with `sqlite3 .scanstats` on a 200,000-document copy of the schema (400
 | Browse or case page | 4: the `browse_pages` row, the stored list page (`browse_lists`, at most 50 ids), one card query over those ids only, one query for collection titles [measured in `test/discoverability.test.ts`, "A browse view reads one summary row and one stored list then only its documents in the stored order"] | about 312 at any size: 1 + 1 + 300 (50 ids, 50 copies, 50 revision checks, 0 held checks, 50 project checks, 100 page rows for the page counts) + 10 [measured on page 1,001 of the 140,172-document United States list]. The built code before decision 338 visited 822,000 on that page [measured] |
 | Former hub `/sightings` | 0, answers 301 to `/archive#filters` before session reads | 0 |
 | Archive | One read of the place, year, case, conclusion and hub rows in `browse_pages`. The hub row supplies the undetermined count and still gates the Archive link in `llms.txt`. The sitemap excludes it. | About 400 [estimated]. For live results see `docs/archive-pages-cost.md`. |
+| List of countries `/archive/country` | 2: the open and paused collections and `collection_totals`, kept 60 seconds | about 140 with 68 collections [estimated] |
+| Country page `/archive/country/<code>` | 3 and one R2 read: the two above, the nightly `site/pictures/<code>.json`, and the live check of the ids about to be shown | about 140, plus 4 a checked id: 440 for 110 ids [measured, `rows_read` of local D1]. At most 21 picks, 96 candidates and 2 per collection for the covers; 48 on a page of one kind. Never a scan of `units` |
 | Document page | +1: up to three `browse_pages` paths | up to 3 |
 | Collection page | +1 R2 `head` for the CSV link and the coverage stored on it; no D1 read for coverage [measured in "Collection coverage is the nightly year range of current public document dates stored on the CSV"] | 0 for coverage. Before decision 338, 280,000 a view on a 40,000-document collection [measured] |
 
@@ -22,6 +24,7 @@ The browse step reads the current public copies once, in keyset pages of 5,000 i
 | --- | --- |
 | Rows read, browse step | 800,000 a keyset page at 200,000 documents: with no index on the event date, each page sorts every ready copy again [measured]. 40 pages: about 32 million a night [estimated from the measured page]. At 540,000 documents about 233 million a night, about 7 billion a month, inside the 25 billion a month the plan includes [estimated] |
 | Rows read, other steps | CSVs, sitemap and IndexNow difference: about 3 passes over the current public copies by id, about 600,000 a night at 200,000 documents [estimated] |
+| Rows read, picture files | one row a page of each open or paused collection, plus one a page whose document has a held page: 86 pages read 87 rows [measured, `rows_read` of local D1]. About 230,000 a night, 170,000 of them for the United States, 7 million a month [estimated], in keyset reads of at most 5,000 pages by primary key: about 110 queries and one R2 write a country (24) [estimated] |
 | D1 queries | browse: 1 + 40 keyset pages + about 86 list statements + 1 batch of about 400 statements; CSVs, sitemap and difference: about 40 keyset pages each; plus a few small reads. About 260 at 200,000 documents if a batch counts as one query, about 660 if each of its statements counts as decision 336 counts them; at 540,000 documents about 670 or 1,070 [estimated], against 1,000 per invocation |
 | Rows written | 53,685 `browse_lists` rows at 200,000 documents [measured: the job's list rule run over the copy], plus as many deleted from the night before, and about 400 `browse_pages` rows: about 108,000 a night, 3.2 million a month, inside the 50 million a month the plan includes [estimated] |
 | R2 writes | design D-12's figure stands: about 40 Class A operations a night at 200,000 documents [estimated] |
@@ -37,6 +40,9 @@ Risks, one line each:
 | --- | --- |
 | `public/assets/sightings/v2/sightings.css` | 1908 bytes raw [measured]: v1 plus the full-width header line and the chosen filter's filled box |
 | `public/assets/archive/v4/archive.css` (browse and case pages, Collection, File and Document) | 56,492 bytes raw, 10,757 gzip [measured with `wc -c` and `gzip -9` on standard input]. For `/archive` itself see `docs/archive-pages-cost.md`. |
+| `public/assets/archive/countries/v1/countries.css` (the only sheet of the country pages beside the shell's; the pager's `sightings.css` on a page of one kind) | 13,401 bytes raw, 3,727 gzip [measured] |
+| `/archive/country/br` at 1440 px, with copies of production's pages | 3.0 MB before scrolling, 3.2 MB whole [measured locally]; the hero and the first row, all that is above the fold, are 0.58 MB of it, and the browser fetches the lazy rows near the screen early |
+| `/archive/country/br` at 390 px | 1.9 MB before scrolling, 3.2 MB whole [measured locally] |
 | JSON-LD, full browse page (50 cards, `/sightings/place/us/nm`) | 6,084 bytes raw, 869 gzip [measured locally] |
 | JSON-LD, former hub (`/sightings`, 23 categories) | 4,880 bytes raw, 812 gzip [measured locally] |
 | JSON-LD, Document page | 1,291 bytes raw, 506 gzip [measured locally] |
