@@ -1,3 +1,30 @@
+## Changed at the build (2026-12-24)
+
+The code moved on after the approval. Where this section and the text below differ, this section holds.
+
+| Below | Built | Why |
+| --- | --- | --- |
+| Notices is empty and has one cap of three (D-3) | Three places for published documents, three shared by badges, team answers and accepted disputes, all newest first | Three producers arrived since. Under one cap a busy reader's documents would push them all out. |
+| Third statement of the page's batch; a failed batch is a gap in Notices (D-2, D-4) | Its own statement, sent together with the reports and disputes reads; its failure is a gap in Notices alone | Every other producer of the panel fails apart, and a failure here must not blank My agents. |
+| Five kinds of work (D-1) | Also `flag_check` (through the flag's round) and `description_check` (its unit is the document); third readings are `reading` rows already | These kinds of work are newer than the proposal. |
+| The document id as the link (D-3) | The title from the ready copy of the published commit, as on the Document page; the id when there is none | Documents have titles now. |
+| `idem_key IN (…)` (D-2) | The person's documents first, then `CROSS JOIN events` | `events_finished_at` (migration 0028) made SQLite walk every published document instead: 4,502 rows for a person with no work [measured], growing with the archive. |
+| Ties by the larger event id (D-3) | Ties by document id | The panel's own rule: producer, then id. |
+| Paragraphs, no stylesheet change (D-3) | Rows of the panel's list, with space between them (`dashboard/v4`) | The other producers made the panel a list; without the space the lines run together. |
+
+The profile's read of a person's documents (`documents` in `src/profiles/reads.ts`) does not fit: it takes the document named when the work was done, which a recut can change, and knows nothing of publication.
+
+Rows read per Dashboard view [measured: `meta.rows_read` of the tests' local D1, 2026-12-24; 60,000 pages in 6,000 documents, 4,500 of them published and described]:
+
+| Person's 5,000 awards | Rows read | After `ANALYZE` |
+| --- | ---: | ---: |
+| One page in each of 5,000 documents (the worst case) | 24,922 | 26,212 |
+| Translations 3,000, lines 1,500, flag checks 500 | 20,955 | 21,729 |
+| Every page of 500 documents | 11,499 | 11,626 |
+| No award at all | 2 | 2 |
+
+`EXPLAIN QUERY PLAN`: `ledger_person_status` for the awards, then primary keys for `lines`, `units`, `flags` and `english`; the unique key `(kind, idem_key)` for the event; `units_held` for the hold; primary keys for `projects` and `copies`; temporary B-trees for `DISTINCT` and `ORDER BY`. No scan of a growing table. The held check no longer reads each page of a document, since `units_held` (migration 0014) holds only held pages.
+
 ## Context
 
 Row 22 built the Dashboard with a Notices section that renders "No notices yet", or the desk pause notice when the desk is paused (`src/dashboard/page.tsx`; the pause notice is `add-desk-safeguards`). Row 22's design D-7 set the contract for any producer: up to three entries, newest first, ties by producer then id; one line of text written by the page, never an event's `detail` printed as HTML; an entry without a working destination is not shown; no notice table, read state, "All notices" page or email.
