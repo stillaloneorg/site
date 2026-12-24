@@ -42,7 +42,9 @@ const path = (document: string) => "/archive/" + document.split("/").map(encodeU
 const query = (values: Record<string, string>) => "/archive?" + new URLSearchParams(values);
 const checkedCases = () => (cases as NamedCase[]).filter(item => item.checked);
 export const countriesOf = (project: string) => catalogueIds(project).flatMap(id => catalogue.collections.find(entry => entry.id === id)?.country ?? []);
-export const primaryOf = (project: string) => catalogue.collections.find(primary => primary.id === catalogueIds(project)[0]);
+// Looked up by id: the world map asks for every open collection once per country.
+const primaries = new Map(catalogue.collections.map(primary => [primary.id, primary]));
+export const primaryOf = (project: string) => primaries.get(catalogueIds(project)[0]);
 // A project made of several catalogue entries has no size, years or second title of its own: the first entry's would pass for the whole.
 export const onlyEntryOf = (project: string) => catalogueIds(project).length === 1 ? primaryOf(project) : undefined;
 // The first tier with a figure: measured, then stated by the holder, then claimed by others (design.md D-7). `value` only ranks and scales.
