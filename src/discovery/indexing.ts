@@ -1,4 +1,5 @@
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
+import type { Placing } from "../rankings/board";
 import { siteOrigin } from "./site";
 
 type IndexingRule = { path: string; below?: boolean; indexing: "index" | "noindex" };
@@ -26,13 +27,18 @@ export const indexingRules: readonly IndexingRule[] = [
   { path: "*", indexing: "index" },
 ];
 
+/** The rule for `/@handle` and `/team/<id>`, which a path cannot tell: noindex until the all-time boards hold accepted work. */
+export function indexWithWork(c: Context, allTime: Placing["status"] | undefined) {
+  if (allTime === "no_place") c.header("X-Robots-Tag", "noindex");
+}
+
 export function robotsFor(pathname: string, search: string): "noindex" | null {
   const rule = indexingRules.find(rule => rule.path === "*" || pathname === rule.path
     || (rule.below && pathname.startsWith(rule.path + "/")));
   if (rule?.indexing === "noindex") return "noindex";
   if (search === "" || search === "?") return null;
   const parameters = [...new URLSearchParams(search)];
-  if ((pathname.startsWith("/sightings") || pathname.startsWith("/cases/"))
+  if ((pathname.startsWith("/sightings") || pathname.startsWith("/cases/") || pathname.startsWith("/archive/country/"))
     && parameters.length === 1 && parameters[0][0] === "page") return null;
   return "noindex";
 }

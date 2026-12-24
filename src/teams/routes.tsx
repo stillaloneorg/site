@@ -6,6 +6,7 @@ import { shellUser, now, readCookie, requirePerson, writeCookie, type AccountEnv
 import { cookieTheme, Shell } from "../design/shell";
 import { effectiveTeam } from "../desk/people";
 import { notFoundHandler } from "../pages/routes";
+import { indexWithWork } from "../discovery/indexing";
 import { buildBoards, placing, readBoards } from "../rankings/board";
 import {
   acceptAsk, askToJoin, cancelAsk, cancelMove, closeTeam, createTeam, currentTeam, declineAsk, editTeam,
@@ -192,6 +193,7 @@ teams.get("/team/:id", async c => {
   const team = await teamRow(c.env.DB, id);
   if (!team) return notFoundHandler(c);
   const model = await load(c, team);
+  indexWithWork(c, model.places?.all.status);
   const canonical = new URL(c.req.url).origin + "/team/" + team.id;
   const description = `${team.name}, a team on Still Alone: its members and the points of their accepted work.`;
   return render(c, team.name, <PublicTeam model={model} period={c.req.query("period") === "all" ? "all" : "month"} />, false, false, {

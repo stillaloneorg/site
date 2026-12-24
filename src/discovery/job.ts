@@ -2,6 +2,7 @@ import { rebuildBrowsePages } from "./browse";
 import { writeCsvs } from "./csv";
 import { indexNowDifference, postIndexNow, validIndexNowKey, type DiscoveryFetch } from "./indexnow";
 import { writeLlms } from "./llms";
+import { writePictures } from "./pictures";
 import { writeSitemap } from "./sitemap";
 
 type DiscoveryEnv = { DB: D1Database; EXPORTS: R2Bucket; ENVIRONMENT: string; INDEXNOW_KEY: string };
@@ -22,6 +23,8 @@ export async function runDiscovery(env: DiscoveryEnv, S: number, options: Discov
     const csv = await writeCsvs(env.DB, env.EXPORTS, S, env.ENVIRONMENT, notes, options);
     changed += csv.written; csvKeys = csv.keys;
   } catch { notes.push("csv step failed"); }
+  try { changed += await writePictures(env.DB, env.EXPORTS, S, notes); }
+  catch { notes.push("pictures failed"); }
   if (browseReady) {
     try {
       const sitemap = await writeSitemap(env.DB, env.EXPORTS, S, env.ENVIRONMENT, notes, options.shardSize);

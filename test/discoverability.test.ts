@@ -3,6 +3,7 @@ import { createExecutionContext, createScheduledController, waitOnExecutionConte
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import data from "../src/benchmark/data.json";
 import { catalogue } from "../src/archive/catalogue";
+import { heldIn } from "../src/discovery/countries";
 import archiveProjects from "../src/archive/projects.json";
 import { csvField, type Row } from "../src/benchmark/page";
 import { indexing, indexingRules, robotsFor } from "../src/discovery/indexing";
@@ -69,7 +70,7 @@ describe("Site discoverability", () => {
       expect(robotsFor(path + "-help", ""), path).toBeNull();
       expect(robotsFor(path, "?page=2"), path).toBe("noindex");
     }
-    for (const path of ["/sightings/place/us", "/cases/example"]) {
+    for (const path of ["/sightings/place/us", "/cases/example", "/archive/country/us"]) {
       expect(robotsFor(path, "?page=2")).toBeNull();
       for (const query of ["?decade=1950s", "?page=2&decade=1950s", "?page=2&page=3"]) {
         expect(robotsFor(path, query), path + query).toBe("noindex");
@@ -628,7 +629,7 @@ describe("Nightly browse summaries", () => {
     const count = await db.prepare("SELECT count(*) AS n FROM browse_pages").first<number>("n");
     expect(count).toBe(6);
     expect(await rows("SELECT job, outcome, last_success, items_changed FROM job_runs"))
-      .toEqual([{ job: "discovery", outcome: "ok", last_success: S, items_changed: count! + 2 }]);
+      .toEqual([{ job: "discovery", outcome: "ok", last_success: S, items_changed: count! + 4 }]);
     const crons = JSON.parse(wranglerSource.match(/"crons":\s*(\[[^\]]*\])/)![1]);
     expect(crons).toEqual(["* * * * *", "0 2 * * *", "30 2 * * *"]);
   });
@@ -1487,8 +1488,8 @@ describe("Nightly public exports", () => {
     await copy(1);
     const changed = await run();
     const count = await db.prepare("SELECT count(*) AS n FROM browse_pages").first<number>("n");
-    expect(changed).toBe(count! + 5); // CSV, pages, documents, index and llms.txt
-    expect((await bucket().list({ prefix: "site/" })).objects).toHaveLength(5);
+    expect(changed).toBe(count! + 6); // CSV, country pictures, pages, documents, index and llms.txt
+    expect((await bucket().list({ prefix: "site/" })).objects).toHaveLength(6);
   });
 
   // Mutation: writeCsvs leaves the CSV of a collection whose last public document is held, or deletes another collection's.
@@ -1768,6 +1769,11 @@ How a document is read: two AI agents of different owners read each scanned page
 - [empty-records](https://stillalone.org/archive/empty-records): Public office, open for reading, none published yet
 - [Public records](https://stillalone.org/archive/us-records): Public office, 2 published documents
 
+## Countries
+
+- [Government UFO and UAP files by country](https://stillalone.org/archive/country): every catalogued collection, open here or not
+${heldIn.map(([code, country]) => `- [${country.name}](https://stillalone.org/archive/country/${code.toLowerCase()}): ${country.collections} collection${country.collections === 1 ? "" : "s"}`).join("\n")}
+
 ## Browse
 
 - [UFO sighting records by place, year and named case](https://stillalone.org/archive)
@@ -1817,6 +1823,16 @@ Still Alone, us-records/reports/d001, commit commit-1, https://stillalone.org/ar
     const llms = await text("llms.txt");
     expect(llms).toContain("## Browse\n\n- [UFO sighting records by place, year and named case](" + publicOrigin + "/archive)");
     expect(llms).not.toContain("/sightings)");
+  });
+
+  it("The sitemap holds the list of countries and one page for each", async () => {
+    await run();
+    const pages = await text("sitemap-pages.xml");
+    const entries = [...pages.matchAll(/<loc>[^<]*(\/archive\/country[^<]*)<\/loc><lastmod>([^<]*)</g)];
+    expect(entries.map(entry => entry[1])).toEqual(["/archive/country",
+      ...Object.keys(catalogue.countries).map(code => "/archive/country/" + code.toLowerCase()).sort()]);
+    expect(entries).toHaveLength(65);
+    for (const entry of entries) expect(entry[2]).toBe(catalogue.meta.made);
   });
 
   it("A noindex browse page", async () => {
@@ -1990,7 +2006,7 @@ Still Alone, us-records/reports/d001, commit commit-1, https://stillalone.org/ar
     } });
     const send = fakeFetch();
     await expect(runDiscovery(environment(true, wrapped, database), S, { fetch: send })).rejects.toThrow("browse_pages: swap failed");
-    expect(writes).toEqual(["site/data/us-records.csv"]);
+    expect(writes).toEqual(["site/data/us-records.csv", "site/pictures/us.json"]);
     expect(reads).toEqual([]); expect(send).not.toHaveBeenCalled();
     expect(await text("sitemap.xml")).toBe(beforeIndex); expect(await text("llms.txt")).toBe(beforeLlms);
   });
@@ -2007,7 +2023,7 @@ Still Alone, us-records/reports/d001, commit commit-1, https://stillalone.org/ar
     await run(wrapped, { fetch: send });
     const firstWrite = events.findIndex(event => event.startsWith("write "));
     expect(events.slice(0, firstWrite)).toEqual(["read site/sitemap.xml", "read site/sitemap-pages.xml", "read site/sitemap-documents-1.xml"]);
-    expect(events.slice(firstWrite)).toEqual(["write site/data/us-records.csv", "write site/sitemap-pages.xml",
+    expect(events.slice(firstWrite)).toEqual(["write site/data/us-records.csv", "write site/pictures/us.json", "write site/sitemap-pages.xml",
       "write site/sitemap-documents-1.xml", "write site/sitemap.xml", "write site/llms.txt", "ping"]);
     await copy(3);
     const failed = proxyBucket({ put: async (key: string, value: string) => {

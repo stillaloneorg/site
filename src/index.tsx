@@ -170,6 +170,7 @@ app.get("/progress", jsxRenderer(), progressPage);
 import { robots } from "./discovery/robots";
 import { sitemap, llms, catalogueDownload, collectionCsv, indexNowKey } from "./discovery/serve";
 import { browsePage } from "./discovery/pages";
+import { countriesPage, countryPage } from "./discovery/countries";
 import { scoreboardCsv } from "./benchmark/page";
 
 app.get("/sightings/place/:country", browsePage);
@@ -178,6 +179,9 @@ app.get("/sightings/year/:year", browsePage);
 app.get("/sightings/decade/:decade", browsePage);
 app.get("/sightings/conclusion/:conclusion", browsePage);
 app.get("/cases/:slug", browsePage);
+// Before row 16: "country" is no collection id, since those start with a country code.
+app.get("/archive/country", countriesPage);
+app.get("/archive/country/:country", countryPage);
 app.get("/robots.txt", robots);
 app.get("/sitemap.xml", sitemap);
 app.get("/:name{sitemap-(?:pages|documents-[1-9][0-9]*)\\.xml}", sitemap);

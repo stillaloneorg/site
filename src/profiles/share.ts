@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import type { AccountEnv } from "../accounts/session";
 import { archiveProject } from "../archive/guard";
-import { needsSignIn, scanObject, shownScan } from "../archive/scan";
+import { needsSignIn, scanObject, servedPage } from "../archive/scan";
 import { readTotals } from "../desk/totals";
 import { STALE_AFTER_SECONDS } from "../pages/status";
 import { number } from "./card";
@@ -30,7 +30,7 @@ const workSql = `WITH awards AS (
     row_number() OVER (PARTITION BY u.document ORDER BY CASE WHEN u.page_kind IN ('photograph', 'drawing', 'map') THEN 0
       WHEN u.page_kind = 'blank' THEN 2 ELSE 1 END, u.holder_page, u.id) AS place
   FROM recent r JOIN units u ON u.document = r.document
-  WHERE u.scan_page_sha256 IS NOT NULL AND u.page_kind IS NOT 'cover_sheet' AND ${shownScan}
+  WHERE u.scan_page_sha256 IS NOT NULL AND u.page_kind IS NOT 'cover_sheet' AND ${servedPage}
 )
 SELECT document, read_at, collection, page, object,
   (SELECT count(*) FROM awards WHERE work = 'reading') AS pages, (SELECT count(*) FROM awards WHERE work = 'settling') AS lines
