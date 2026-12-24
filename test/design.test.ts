@@ -483,7 +483,7 @@ it("Rendered pages and their headers carry no egg", async () => {
   const findings: string[] = [];
   for (const path of [
     "/archive?case=washington-1952",
-    "/@profile_reader", "/@profile_reader/card-wide.svg", "/@profile_reader/card-square.svg",
+    "/@profile_reader",
     "/", "/take-part", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/benchmark/chart/pairs.svg",
     "/archive", "/progress", "/dashboard", "/review", "/support", "/support?gift=thanks", "/missing", "/health",
   ]) {
@@ -594,9 +594,9 @@ function checkFiles() {
 }
 
 it("the shared stylesheet leaves the profile badge class .stamp alone", () => {
-  // profiles/v2/profiles.css styles the badge as .stamp; a shared .stamp rule would pull badges out of their layout (#239 review).
+  // profiles/v3/profiles.css styles the badge as .stamp; a shared .stamp rule would pull badges out of their layout (#239 review).
   expect(stripComments(cssFiles[sitePath]!)).not.toMatch(/\.stamp(?![\w-])/);
-  expect(cssFiles["../public/assets/profiles/v2/profiles.css"]).toMatch(/\.stamp\{/);
+  expect(cssFiles["../public/assets/profiles/v3/profiles.css"]).toMatch(/\.stamp\{/);
 });
 
 function stripComments(css: string) {

@@ -119,7 +119,7 @@ export async function editor(c: Context<AccountEnv>, refusal?: Refusal) {
   c.header("Cache-Control", "private, no-store");
   return c.html("<!doctype html>" + (<Shell title={(refusal ? "Error: " : "") + "Profile and team"} theme={cookieTheme(c)} current="Profile and team"
     user={shellUser(c)}>
-    <link rel="stylesheet" href="/assets/profiles/v2/profiles.css" />
+    <link rel="stylesheet" href="/assets/profiles/v3/profiles.css" />
     <div class="wrap pf-editor" data-private="">
       <div class="pf-heading"><h1>Profile and team</h1>{!person.project && <p>This is the page other people see. Use a pencil to change what is beside it.</p>}</div>
       {!person.project && <nav class="pf-tabs"><span aria-current="page">Profile</span><a href="/account/team">Team</a><a href="#account">Account</a></nav>}

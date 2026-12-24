@@ -1,4 +1,4 @@
-export function Logo() {
+export function Logo({ outline }: { outline?: string } = {}) {
   return (
     <svg viewBox="0 0 318 120" role="img" aria-label="Still Alone">
       <g transform="translate(1.2 7.3) scale(0.88)" fill="currentColor">
@@ -17,7 +17,8 @@ export function Logo() {
         <rect x="35" y="76" width="18" height="5" />
         <path d="M35 89h18M35 96h12" stroke="currentColor" stroke-width="3" />
       </g>
-      <text class="logo-name" x="118.2" y="74" fill="currentColor">Still Alone</text>
+      {outline ? <path d={outline} fill="currentColor" />
+        : <text class="logo-name" x="118.2" y="74" fill="currentColor">Still Alone</text>}
     </svg>
   );
 }

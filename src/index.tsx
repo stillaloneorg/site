@@ -253,8 +253,10 @@ app.post("/account/profile", ...postGuards, requirePerson, saveProfile);
 app.post("/account/switch", ...postGuards, requirePerson, saveSwitch);
 
 app.get("/:handle{@[A-Za-z0-9_]+}", publicProfile);
-app.get("/:handle{@[A-Za-z0-9_]+}/card-wide.svg", profileCard);
-app.get("/:handle{@[A-Za-z0-9_]+}/card-square.svg", profileCard);
+app.get("/:handle{@[A-Za-z0-9_]+}/card.png", profileCard("wide"));
+app.get("/:handle{@[A-Za-z0-9_]+}/card-tall.png", profileCard("tall"));
+app.get("/:handle{@[A-Za-z0-9_]+}/card-wide.svg", c => c.redirect(`/${c.req.param("handle")}/card.png`, 301));
+app.get("/:handle{@[A-Za-z0-9_]+}/card-square.svg", c => c.redirect(`/${c.req.param("handle")}/card-tall.png`, 301));
 // end row 21
 
 // row 11: settle queue

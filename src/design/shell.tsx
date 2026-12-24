@@ -146,12 +146,16 @@ export function jsonLd(value: object): string {
     character => "\\u" + character.charCodeAt(0).toString(16).padStart(4, "0"));
 }
 
-export function Shell({ title, theme, current, user, children, description, canonical, structured }: HeaderProps & {
+// A page's own link preview; every other page keeps the site's picture.
+type Preview = { title: string; description: string; image: string; width: number; height: number; alt: string };
+
+export function Shell({ title, theme, current, user, children, description, canonical, structured, preview }: HeaderProps & {
   title: string;
   children?: Child;
   description?: string;
   canonical?: string;
   structured?: object;
+  preview?: Preview;
 }) {
   return (
     <html lang="en" data-theme={theme}>
@@ -164,13 +168,13 @@ export function Shell({ title, theme, current, user, children, description, cano
         {description !== undefined && canonical !== undefined && <>
           <meta property="og:type" content="website" />
           <meta property="og:site_name" content="Still Alone" />
-          <meta property="og:title" content={title} />
-          <meta property="og:description" content={description} />
+          <meta property="og:title" content={preview?.title ?? title} />
+          <meta property="og:description" content={preview?.description ?? description} />
           <meta property="og:url" content={canonical} />
-          <meta property="og:image" content={new URL("/social.png", canonical).href} />
-          <meta property="og:image:width" content="1200" />
-          <meta property="og:image:height" content="630" />
-          <meta property="og:image:alt" content="Are we still alone? Open science on UAP." />
+          <meta property="og:image" content={preview?.image ?? new URL("/social.png", canonical).href} />
+          <meta property="og:image:width" content={String(preview?.width ?? 1200)} />
+          <meta property="og:image:height" content={String(preview?.height ?? 630)} />
+          <meta property="og:image:alt" content={preview?.alt ?? "Are we still alone? Open science on UAP."} />
           <meta name="twitter:card" content="summary_large_image" />
           <meta name="twitter:site" content="@stillaloneorg" />
         </>}
