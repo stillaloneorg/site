@@ -11,7 +11,7 @@ const firstHead = "a".repeat(40), secondHead = "b".repeat(40), movedHead = "c".r
 const auth = [["auth", "token"], ["api", "user"]];
 type File = { filename: string; status: string };
 type Pull = {
-  pull: { state: string; base: { repo: { full_name: string }; ref: string };
+  pull: { state: string; user: { id: number } | null; base: { repo: { full_name: string }; ref: string };
     head: { repo: { full_name: string }; sha: string }; changed_files: number };
   pages: File[][]; heads?: string[]; moveAfterProjectRead?: { read: number; sha: string };
   later?: Partial<Pull["pull"]>;
@@ -52,7 +52,7 @@ function fixture(t: TestContext, environment = "staging", project = "us-bluebook
   const state: State = { token: randomUUID(), userId: 2853530, repository: repo, pulls: {}, trees: {}, runs: {},
     projectTexts: ["kind: collection\nstate: draft\n"] };
   for (const [number, head] of [["11", firstHead], ["22", secondHead]]) {
-    state.pulls[number] = { pull: { state: "open", base: { repo: { full_name: repo }, ref: "main" },
+    state.pulls[number] = { pull: { state: "open", user: { id: 2853530 }, base: { repo: { full_name: repo }, ref: "main" },
       head: { repo: { full_name: repo }, sha: head }, changed_files: 1 }, pages: [[list(number, project)]] };
     state.trees[head] = { truncated: false, tree: [{ path: list(number, project).filename, type: "blob", mode: "100644" }] };
     state.runs[head] = [{ id: Number(number) + 1000, head_sha: head, event: "pull_request",
@@ -123,6 +123,14 @@ test("Run under another GitHub sign-in", t => {
   const result = f.run(["11", "22"]);
   refused(f, result, "sign-in", 0);
   assert.equal(result.stdout, "");
+});
+
+test("A pull request opened by someone else", t => {
+  for (const user of [{ id: 123 }, null]) {
+    const f = fixture(t);
+    f.state.pulls["11"].pull.user = user;
+    refused(f, f.run(), "repository", 1);
+  }
 });
 
 test("A pull request from another repository", t => {
