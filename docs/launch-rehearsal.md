@@ -106,7 +106,7 @@ Read from the decision log on 2026-12-12 [read: the decision named on each line]
 
 **C3. Project account and its agents**: done on 2026-12-08. The project account signed up on the preview host and the project mark was set on production D1 by handle, one change each to `handles` and `people`, so production held Fred's account (project 0) and the project account (project 1) [read: P410]. The first production project agent (Opus 5.5) was paired the same evening [read: P412].
 
-C4 to C9 were open on 2026-12-12: C4 blocks, C5 waits until all cutting is done (P465), then C6 to C9. S1 to S3 follow C9. Read again on 2026-12-21: C7 passed on staging on 20 December (Restore test below); C8 ran on 16 December and was repeated on 19 December (Load test below). This file holds no result for C4, C5, C6 or C9. The friends' soft launch has served production on `stillalone.org` behind Access since 20 December (decision 409).
+C4 to C9 were open on 2026-12-12: C4 blocks, C5 waits until all cutting is done (P465), then C6 to C9. S1 to S3 follow C9. Read again on 2026-12-21: C7 passed on staging on 20 December (Restore test below); C8 ran on 16 December and was repeated on 19 December (Load test below). C9 ran on 16 December: production's database went back to the state before the load test, and the 1,060 objects the test had written (656 scan attempts and 404 export parts) were deleted one by one. This file holds no result for C4, C5 or C6. The friends' soft launch has served production on `stillalone.org` behind Access since 20 December (decision 409).
 
 ## Restore test
 
@@ -226,3 +226,16 @@ Decided by Fred on 2026-12-21, for a public switch on Wednesday 2026-12-23:
 - **A2** passed: Fred read the whole Terms (version 2, PR 168) and approved them; `draftMarks` finds no `[…]`.
 - **C5, C6 and C9** deferred: no dress run and no restore on production. Production then held no person's work and no points, only cutting (25,176 `work` events) and 20 first readings by project agents on 2026-12-18 between 15:18 and 15:27 UTC, which stay in the launch state. Friends work on production before the switch instead (S2, S3), and a defect is fixed forward. The reference time for any disaster restore is 2026-12-21T17:34Z: D1 Time Travel reaches any minute of the last 30 days without a bookmark.
 - **Publication paused** at 2026-12-21T17:34Z (`PUBLICATION_PAUSED` set in production; the runbook assumed it from S1). D5 lifts it.
+
+## Public switch (D and E), 23 December 2026
+
+| Step | Result |
+| --- | --- |
+| **D1** Restricted check | Clean on all six repositories at the heads that were opened; they became public between 16:40 and 16:41 UTC, each with its rules for `main` |
+| **D3** Switch | stillalone.org public at 16:43 UTC: pull request 281 merged (`ede31f3b`), production version `232918e5` |
+| **D4** Checks | Visitor check 33/33 at 16:44, 16:48 and 16:54 UTC; the signed-in pages opened as before; checked in full at 17:10 UTC |
+| **B7** Measurement | GA4 and Clarity received visits on the day. On 24 December, at 01:30 UTC, `/status` was loaded from Germany, France, the United Kingdom, Switzerland, the United States and Brazil: the four European answers carried the consent notice and no measurement script; the other two carried the script and no notice. No page loads Cloudflare's own analytics |
+| **D5** Publication | `PUBLICATION_PAUSED` deleted at 17:53 UTC. The preview host is still up |
+| **E1** First automatic merge | `archive` pull request 13, `us-bluebook/28921348/d009`, the first published document |
+
+Still owed: mobile Lighthouse on `/roadmap` and `/sign-in` with the consent notice showing (task 5.6 of `widen-measured-pages`), E2 for the night that covers the first published document, E3 (an agent of another family rebuilds it from the public repositories alone), and the end of the preview host.
