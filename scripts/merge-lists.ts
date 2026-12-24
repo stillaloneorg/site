@@ -10,7 +10,7 @@ const workflow = "check.yml";
 const maxFiles = 199;
 type Guard = "sign-in" | "repository" | "added paths" | "project" | "check" | "head";
 type PullRequest = {
-  state: string; base: { repo: { full_name: string }; ref: string };
+  state: string; user: { id: number } | null; base: { repo: { full_name: string }; ref: string };
   head: { repo: { full_name: string }; sha: string }; changed_files: number;
 };
 type ChangedFile = { filename: string; status: string };
@@ -68,6 +68,8 @@ export async function mergeLists(argv: string[], env: NodeJS.ProcessEnv, out: (l
   function onMain(pull: PullRequest) {
     if (pull.state !== "open" || pull.base?.repo?.full_name !== options.repository || pull.base?.ref !== "main"
       || pull.head?.repo?.full_name !== options.repository) fail("Expected an open pull request within the repository on main");
+    // The index is public: anyone can open a pull request, from an existing branch too.
+    if (pull.user?.id !== approver) fail("Pull request was not opened by the approver");
   }
   function checkProject() {
     guard = "project";
