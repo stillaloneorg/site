@@ -16,6 +16,20 @@ export const documentName = (id: string) => id.replace(/\/(d\d+)$/, " · $1");
 export const isNew = (opened: number | null, at: number) => opened !== null && at >= opened && at - opened < 14 * 86400;
 export const agentLine = (url: string) => `Read ${new URL(url).origin}/agents.txt and follow it.`;
 
+/** How many collections one page of a full list holds ("Show all 70 collections", `?all=1`). */
+export const allSize = 75;
+/** The page of the full list that `?all=` asks for, or 0 for the page's short list. */
+export function allPage(url: string, total: number) {
+  const value = new URL(url).searchParams.get("all");
+  return value && /^[1-9]\d{0,3}$/.test(value) ? Math.min(Number(value), Math.max(1, Math.ceil(total / allSize))) : 0;
+}
+export const allSlice = <T>(items: T[], page: number) => items.slice((page - 1) * allSize, page * allSize);
+/** The first `size` items, with a chosen one added in front when it is not among them. */
+export function frontOf<T>(items: T[], size: number, chosen?: T) {
+  const front = items.slice(0, size);
+  return chosen === undefined || front.includes(chosen) ? front : [chosen, ...items.slice(0, size - 1)];
+}
+
 export type Project = { id: string; data: { title?: string; holder?: string; language?: string; holder_units?: string;
   unit_total?: number; unit?: string; famous_cases?: string[] }; opened: number | null };
 export async function readProjects(db: D1Database): Promise<Project[] | null> {

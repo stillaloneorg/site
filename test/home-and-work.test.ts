@@ -8,6 +8,8 @@ import { planned, figure } from "../src/home/coming";
 import { scienceSprite } from "../src/home/coming";
 import { buildScienceSprite, keptDefs, movedRules, spriteRules } from "../src/home/science-sprite";
 import homeSvg from "../public/assets/home/v5/pictures.svg?raw";
+import tilesSvg from "../public/assets/archive/art/v4/tiles.svg?raw";
+import { tileSprite } from "../src/home/art";
 import scienceSvg from "../public/assets/take-part/art/v1/science.svg?raw";
 import homeCssV1 from "../public/assets/home/v1/home.css?raw";
 import homeCssV2 from "../public/assets/home/v2/home.css?raw";
@@ -1088,6 +1090,7 @@ describe("art", () => {
 import { clearKept } from "../src/rankings/board";
 import benchmarkData from "../src/benchmark/data.json";
 import { homeLead } from "../src/home/page";
+import { seedCollections } from "./fixtures/collections";
 import { queueChoiceSql } from "../src/desk/leases";
 import { signedInPerson, testEnv } from "./helpers/sign-in";
 import { catalogue } from "../src/archive/catalogue";
@@ -1522,14 +1525,16 @@ describe("Home words and shipped slots", () => {
     expect(await homeElements(html, "#shelfSci [disabled]")).toHaveLength(0);
   });
 
-  it("Home stays below 120 KB with the five drawn collections", async () => {
-    for (const id of ["us-bluebook", "us-fbi-vault", "us-rg615", "us-pursue", "es-defensa"]) {
-      await homeCollection(id, { title: id });
-      await homeCollectionCounts(id);
-    }
+  it.each(["out", "in"])("Home stays below 120 KB with 70 open collections (signed %s)", async signed => {
+    const list = await seedCollections(db, 70, at);
     await addPage("waiting", { collection: "us-bluebook" });
-    await homePublication({ collections_open: 5 });
-    const { html } = await getHome();
+    await homePublication({ collections_open: 70 });
+    const { html } = await getHome(testEnv(), signed === "in" ? (await signedInPerson(testEnv())).cookie : undefined);
+    expect(html.includes('action="/sign-out"')).toBe(signed === "in");
+    // The largest twelve, then one plain link to every collection; the count covers all of them.
+    expect((await homeElements(html, "#shelfDocs .card-open a.btn")).map(el => el.attrs.href)).toEqual(list.slice(0, 12).map(({ id }) => `/take-part?open=${id}#documents`));
+    expect((await homeOne(html, "#shelfDocs .shelf-label a")).attrs.href).toBe("/take-part?all=1#documents");
+    expect((await homeOne(html, "#shelfDocs .shelf-label")).text).toBe("Documents 70 open Show all 70 collections");
     const pictures = await homeElements(html, 'use[href^="/assets/home/v5/pictures.svg#"]');
     expect(pictures.length).toBeGreaterThanOrEqual(6);
     for (const { attrs } of pictures) expect(homeSvg).toContain(`<symbol id="${attrs.href.split("#")[1]}"`);
@@ -2863,7 +2868,7 @@ describe("Take part", () => {
     }
   });
 
-  it("Many open collections keep two rows of cards and put the rest behind one button", async () => {
+  it("Many open collections keep two rows of cards and put the rest behind one link", async () => {
     for (let i = 1; i <= 13; i++) {
       const id = `shelf-${String(i).padStart(2, "0")}`;
       await homeCollection(id, { title: `Shelf ${i}`, language: "en", opened: at - i });
@@ -2873,12 +2878,17 @@ describe("Take part", () => {
     expect((await homeElements(html, "#documents .shelf .shelf-card")).map(card => card.attrs.href.slice(16, 24)))
       .toEqual(["01", "02", "03", "04", "05", "06", "07", "08", "09", "10"].map(n => "shelf-" + n));
     expect((await homeOne(html, "#documents .shelf .shelf-row")).attrs.style).toBe("--n:5");
-    expect((await homeOne(html, "#documents .shelf-more summary")).text).toBe("Show 3 more open collections");
-    const rest = await homeElements(html, "#documents .shelf-more .shelf-card");
-    expect(rest).toHaveLength(3); expect(rest[2].text).toContain("Links only. Read these files at the holder.");
+    const more = await homeOne(html, "#documents .shelf-more a");
+    expect(more.text).toBe("Show all 13 collections"); expect(more.attrs.href).toBe("/take-part?all=1#documents");
+    const every = await homeElements((await getTakePart("?all=1")).html, "#documents .shelf .shelf-card");
+    expect(every).toHaveLength(13); expect(every[12].text).toContain("Links only. Read these files at the holder.");
     // A collection chosen from the rest moves to the front, beside its details.
     const chosen = await homeElements((await getTakePart("?open=shelf-12")).html, "#documents .shelf .shelf-card");
     expect(chosen).toHaveLength(10); expect(chosen[0].attrs).toMatchObject({ href: "/take-part?open=shelf-12#documents", "aria-current": "true" });
+    // The full list keeps the choice and its details.
+    const both = (await getTakePart("?open=shelf-12")).html;
+    expect((await homeOne(both, "#documents .shelf-more a")).attrs.href).toBe("/take-part?open=shelf-12&amp;all=1#documents");
+    expect((await homeOne((await getTakePart("?open=shelf-12&all=1")).html, "#documents .drow h3")).text).toBe("Shelf 12");
   });
 
   it("Signed-in doors name the work waiting for the person", async () => {
@@ -3066,6 +3076,8 @@ describe("Take part", () => {
       const pictures = await homeElements(fragment, "svg.art");
       expect(pictures.length).toBeGreaterThan(0);
       for (const art of pictures) {
+        // The plain sheet: from the tile sprite on the shelf, inline beside a waiting item.
+        if (art.html.includes("<use")) { expect(art.html).toContain(`href="${tileSprite}#art-tile-fallback"`); continue; }
         expect(await homeElements(art.html, 'rect[fill="var(--pic-bg)"]')).toHaveLength(1);
         expect(await homeElements(art.html, 'svg[x="120"][y="82"][width="40"][height="40"]')).toHaveLength(1);
       }
@@ -3296,7 +3308,9 @@ describe("Take part HTTP and asset contracts", () => {
     for (const id of defined) expect(used.has(id), id).toBe(true);
     for (const id of used) expect(defined.includes(id), id).toBe(true);
     // Outside the page: the paper drawings (test/drawings.test.ts checks them) and the versioned science sprite, each symbol of it used once.
-    const outside = hrefs.filter(href => !href.startsWith("#") && !href.startsWith("/assets/drawings/v1/"));
+    // Archive's cached country tiles draw the collections and three of the catalogue's countries.
+    const outside = hrefs.filter(href => !href.startsWith("#") && !href.startsWith("/assets/drawings/v1/") && !href.startsWith(tileSprite + "#"));
+    for (const href of hrefs.filter(href => href.startsWith(tileSprite + "#"))) expect(tilesSvg).toContain(`<symbol id="${href.split("#")[1]}"`);
     expect(scienceSprite).toMatch(/^\/assets\/take-part\/art\/v\d+\/science\.svg$/);
     expect(outside).toEqual((await plannedProjects()).map(project => `${scienceSprite}#sci-${project.id}`));
     for (const href of outside) expect(scienceSvg).toContain(`<symbol id="${href.split("#")[1]}" `);
@@ -3319,14 +3333,18 @@ describe("Take part HTTP and asset contracts", () => {
     expect(scienceSvg).not.toMatch(/<feFlood|@import|xlink:href|href="(?!#)/);
   });
 
-  it("Take part's visitor HTML stays under 120 KB with three open collections", async () => {
-    for (const [id, language] of [["br-an", "pt"], ["uk-tna", "en"], ["dk-forsvaret", "da"]]) {
-      await homeCollection(id, { language, title: id });
-      await homeCollectionCounts(id, { pages_known: 900, pages_to_read: 400, lines_waiting: 12 });
+  it.each(["out", "in"])("Take part's HTML stays under 120 KB with 70 open collections (signed %s)", async signed => {
+    const list = await seedCollections(db, 70, at);
+    const cookie = signed === "in" ? (await signedInPerson(testEnv())).cookie : undefined;
+    const sum = (field: "pages_to_read" | "lines_waiting") => list.reduce((total, { figures }) => total + figures[field], 0);
+    for (const [query, cards] of [["", 10], ["?open=" + list[69].id, 10], ["?all=1", 70]] as const) {
+      const { html } = await getTakePart(query, testEnv(), cookie);
+      expect(html.includes('action="/sign-out"')).toBe(signed === "in");
+      expect(await homeElements(html, "#documents .shelf-card"), query).toHaveLength(cards);
+      expect((await homeOne(html, "#documents .sh-t .sub")).text, query)
+        .toBe(`70 open · ${formatted(sum("pages_to_read"))} pages to read · ${formatted(sum("lines_waiting"))} lines to settle`);
+      expect(new TextEncoder().encode(html).byteLength, query).toBeLessThan(120_000);
     }
-    const { html } = await getTakePart();
-    expect(await homeElements(html, "#documents .shelf-card")).toHaveLength(3);
-    expect(new TextEncoder().encode(html).byteLength).toBeLessThan(120_000);
   });
 
   it("Take part's CSS and rendered paints use tokens and reserve Copy without script", async () => {

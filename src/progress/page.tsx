@@ -1,4 +1,4 @@
-import { n } from "../home/shared";
+import { frontOf, n } from "../home/shared";
 import type { Context } from "hono";
 import { shellUser, now } from "../accounts/session";
 import { pointsPerUnit } from "../desk/accept";
@@ -239,6 +239,8 @@ function youSentence(result: Placing): string {
   return bits.join(" · ");
 }
 
+// The largest collections and the chosen one; the full list links to every collection's boards.
+const choicesFront = 10;
 function Controls({ scope, find, collections }: { scope: Scope; find: string | null; collections: Collection[] | null }) {
   const peopleHref = rankingsUrl({ ...scope, view: "people" }, find);
   const teamsHref = rankingsUrl({ ...scope, view: "teams" }, null);
@@ -260,10 +262,11 @@ function Controls({ scope, find, collections }: { scope: Scope; find: string | n
       <label for="rk-collection">Collection</label>
       <select id="rk-collection" name="collection">
         <option value="" selected={scope.collection === null}>All collections</option>
-        {collections.map(item => <option value={item.id} selected={item.id === scope.collection}>{item.title}</option>)}
+        {frontOf(collections, choicesFront, collections.find(item => item.id === scope.collection)).map(item => <option value={item.id} selected={item.id === scope.collection}>{item.title}</option>)}
       </select>
       {hiddenInput("find", keptFind)}
       <button class="btn btn-quiet btn-sm" type="submit">Show</button>
+      {collections.length > choicesFront && <a href="/progress?all=1#collections">Show all {n(collections.length)} collections</a>}
     </form>}
     {scope.view === "people" && <form class="rk-find" method="get" action="/progress#people">
       {hiddenInput("period", scope.period === "all" ? "all" : null)}
@@ -343,6 +346,8 @@ export async function progressPage(c: Context) {
   const byId = new Map(built?.map(board => [board.id, board]) ?? []);
 
   const benchmark = prepare(data);
+  const size = new Map(totals?.map(row => [row.collection, row.data?.pages_known ?? 0]));
+  const largest = collections && [...collections].sort((a, b) => (size.get(b.id) ?? 0) - (size.get(a.id) ?? 0));
   const canonical = new URL(c.req.url).origin + "/progress";
   const description = descriptions.progress;
   const structured = {
@@ -354,7 +359,7 @@ export async function progressPage(c: Context) {
     <link rel="stylesheet" href="/assets/home/v1/art.css" />
     <link rel="stylesheet" href="/assets/progress/v5/progress.css" />
     <Head publication={publication} open={collections?.filter(item => item.state === "open").length} />
-    <RecordSection collections={collections} totals={totals} at={at} />
+    <RecordSection collections={collections} totals={totals} at={at} url={c.req.url} boardLink={id => rankingsUrl({ ...scope, collection: id })} />
     <Sky />
     <section class="sec wrap" id="people">
       <div class="sec-h"><div><span class="kick">The people</span><h2>Activity</h2></div></div>
@@ -364,7 +369,7 @@ export async function progressPage(c: Context) {
           <p>Four kinds of work, four boards, and one overall. Points for accepted work only.</p>
           {view === "teams" && <p>A team pools the points its members earn while they belong to it.</p>}</div>
           <p class="tic-tac">{seasonLabel(at)}</p></div>
-        <Controls scope={scope} find={find} collections={collections} />
+        <Controls scope={scope} find={find} collections={largest} />
         {empty && <div class="open-place">
           <h3>First place on every board is open.</h3>
           <a class="btn btn-primary" href="/take-part">Take part</a>
