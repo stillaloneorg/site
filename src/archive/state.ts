@@ -1,5 +1,6 @@
 import { pointsPerUnit } from "../desk/accept";
 import { needsEnglish, publicationState } from "../desk/publication";
+import { waitsForRecut } from "../desk/recut";
 
 export const documentWords = {
   unavailable: "— Document status unavailable.",
@@ -33,7 +34,7 @@ export const documentWords = {
 type DeskRow = {
   document: string; pages: number; held: number; shown: number; settled: number;
   once: number; started: number; untouched: number; finished: number; lines: number; people: number;
-  project_state: string; project_kind: string; language: string | null; cut_at: number | null;
+  project_state: string; project_kind: string; language: string | null; recut: number;
   publication: string | null; english_rounds: number; english_ready: number;
   copy_state: string | null;
 };
@@ -62,7 +63,7 @@ function stateOf(document: string, row: DeskRow | null, publication: string | nu
   if (publication === "stopped") return set("stopped", documentWords.stopped);
   if (publication === "queued") return set("queued", documentWords.queued, null);
   if (settled && row.project_state === "paused") return set("settled_paused", documentWords.settledPaused);
-  if (settled && row.cut_at === null) return set("recut", documentWords.recut);
+  if (settled && row.recut) return set("recut", documentWords.recut);
   if (publication === "english_pending") return set("english_pending", documentWords.english, documentWords.englishChip);
   if (row.project_state === "paused") return set("paused", documentWords.paused);
   if (row.people) return { ...set("settling", documentWords.settling(row.people)),
@@ -87,7 +88,8 @@ export async function documentState(db: D1Database, document: string): Promise<D
   let row: DeskRow | null = null;
   let publication: string | null;
   try {
-    row = await db.prepare(`SELECT u.document, ${aggregate}, p.state AS project_state, f.cut_at
+    row = await db.prepare(`SELECT u.document, ${aggregate}, p.state AS project_state,
+      f.cut_at IS NULL OR ${waitsForRecut("u.document")} AS recut
       FROM units u INDEXED BY units_document JOIN files f ON f.id = u.file JOIN projects p ON p.id = u.collection
       WHERE u.document = ? GROUP BY u.document`).bind(document).first<DeskRow>();
     if (!row || row.held) return stateOf(document, row, null);
@@ -119,7 +121,7 @@ export async function fileDocuments(db: D1Database, file: string, page = 1) {
       ), listed AS (
         SELECT *, count(*) OVER () AS total FROM documents WHERE document <> ?1 || '/d000'
         ORDER BY document LIMIT ?2 OFFSET ?3
-      ) SELECT d.*, f.cut_at, p.state AS project_state, p.kind AS project_kind, p.data ->> '$.language' AS language,
+      ) SELECT d.*, f.cut_at, f.cut_at IS NULL OR ${waitsForRecut("d.document")} AS recut, p.state AS project_state, p.kind AS project_kind, p.data ->> '$.language' AS language,
         CASE WHEN d.document IS NULL THEN EXISTS (SELECT 1 FROM documents) END AS uncut,
         r.state AS publication, c.state AS copy_state,
         ${publishedSql} AS published,
@@ -129,7 +131,7 @@ export async function fileDocuments(db: D1Database, file: string, page = 1) {
       LEFT JOIN publications r ON r.document = d.document AND r.revision = 1
       LEFT JOIN copies c ON c.document = d.document AND c.revision = 1
       WHERE f.id = ?1 ORDER BY d.document`).bind(file, documentsPerPage, offset)
-      .all<DeskRow & { published: number; total: number | null; uncut: number | null }>();
+      .all<DeskRow & { cut_at: number | null; published: number; total: number | null; uncut: number | null }>();
     const first = rows.results[0];
     if (!first || (page > 1 && !first.document)) return undefined;
     const documents = rows.results.filter(row => row.document).map(row => {
@@ -138,7 +140,7 @@ export async function fileDocuments(db: D1Database, file: string, page = 1) {
       else if (["opening", "open"].includes(row.publication ?? "")) publication = "publishing";
       else if (["closed", "withdrawn", "changed", "failed"].includes(row.publication ?? "")) publication = "stopped";
       else if (row.publication === null && row.project_kind === "collection" && row.settled === row.pages && !row.held && !row.lines) {
-        if (row.project_state === "open" && row.cut_at !== null && !row.finished
+        if (row.project_state === "open" && !row.recut && !row.finished
           && (!needsEnglish(row.language) || (row.english_rounds > 0 && row.english_ready === row.english_rounds))) publication = "queued";
         else if (needsEnglish(row.language) && row.english_ready === 0) publication = "english_pending";
       }

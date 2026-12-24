@@ -299,6 +299,7 @@ it("selects only ready claimable documents and applies the English language rule
     ["UPDATE units SET settled_at = NULL WHERE holder_page = 2", "UPDATE units SET settled_at = 120 WHERE holder_page = 2"],
     ["UPDATE units SET state = 'finished' WHERE holder_page = 2", "UPDATE units SET state = 'read_twice' WHERE holder_page = 2"],
     ["UPDATE files SET cut_at = NULL", "UPDATE files SET cut_at = 10"],
+    [`INSERT INTO recuts VALUES ('${document}', '${file}', 1)`, "DELETE FROM recuts"],
     ["UPDATE projects SET state = 'paused'", "UPDATE projects SET state = 'open'"],
     ["UPDATE projects SET kind = 'contest'", "UPDATE projects SET kind = 'collection'"],
     ["UPDATE english SET ready_at = NULL", "UPDATE english SET ready_at = 400"],

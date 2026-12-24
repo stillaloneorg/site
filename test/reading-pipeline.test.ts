@@ -428,7 +428,8 @@ it("Either reader can return a wrong cut and a retired lease cannot send", async
     WHERE kind = 'lease' AND action = 'returned' AND ref = ?`, lease);
   await reply(firstKey, "return", { lease: firstJob.lease, reason: "boundary" }, 200, "returned");
   expect(await returned(firstJob.lease)).toEqual([{ reason: "boundary" }]);
-  expect(await rows("SELECT cut_at FROM files WHERE id = ?", file)).toEqual([{ cut_at: null }]);
+  const recuts = () => rows("SELECT document FROM recuts ORDER BY document");
+  expect(await recuts()).toEqual([{ document: documentId(1) }]);
   await reply(probe, "ask", {}, 200, "no_work");
 
   const source = "west/notes";
@@ -453,7 +454,7 @@ it("Either reader can return a wrong cut and a retired lease cannot send", async
   expect(other).toMatchObject({ kind: "second_reading", document: documentId(1, source) });
   await reply(secondKey, "return", { lease: other.lease, reason: "boundary" }, 200, "returned");
   expect(await returned(other.lease)).toEqual([{ reason: "boundary" }]);
-  expect(await rows("SELECT cut_at FROM files WHERE id = ?", source)).toEqual([{ cut_at: null }]);
+  expect(await recuts()).toEqual([{ document: documentId(1, source) }]);
   await reply(probe, "ask", { project: "west" }, 200, "no_work");
 });
 

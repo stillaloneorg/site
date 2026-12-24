@@ -457,6 +457,9 @@ describe("counts", () => {
     await addPage("no-scan-second", { scan: "none", family: "gpt" });
     await addPage("no-link-second", { scan: "holder_link", family: "gpt" });
     await db.exec("UPDATE units SET holder_url = NULL WHERE id = 'no-link-second'");
+    await addPage("recut-first", { document: "archive/file/d008" });
+    await addPage("recut-second", { document: "archive/file/d009", family: "gpt" });
+    await db.exec("INSERT INTO recuts VALUES ('archive/file/d008', 'archive/file', 1), ('archive/file/d009', 'archive/file', 1)");
     await writeCollectionTotals(db, at);
     for (const id of ["archive", "uncut"]) {
       const { data } = await collectionRow(id);

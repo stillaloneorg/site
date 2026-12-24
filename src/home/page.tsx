@@ -7,6 +7,7 @@ import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 import { GreenFireball, Notice } from "../design/components";
 import { queueChoiceSql, readable } from "../desk/leases";
+import { waitsForRecut } from "../desk/recut";
 import { readPublication } from "../pages/status";
 import { whichApp, worksWith } from "../agents/line";
 import { ownedAgents, ownerView, type OwnedAgent } from "../agents/owned";
@@ -60,7 +61,8 @@ export async function readTicket(db: D1Database, at: number): Promise<Ticket | n
     if (choice) {
       const pages = await db.prepare(`SELECT count(*) AS pages FROM units u
         WHERE u.document = ?1 AND u.state = 'not_started' AND ${readable}
-          AND EXISTS (SELECT 1 FROM files f WHERE f.id = u.file AND f.cut_at IS NOT NULL)`)
+          AND EXISTS (SELECT 1 FROM files f WHERE f.id = u.file AND f.cut_at IS NOT NULL)
+          AND NOT ${waitsForRecut("?1")}`)
         .bind(choice.document).first<number>("pages");
       const project = await db.prepare("SELECT data FROM projects WHERE id = ?").bind(choice.collection).first<string>("data");
       value = { ...choice, pages: pages!, language: JSON.parse(project!).language };

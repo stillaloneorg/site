@@ -1645,6 +1645,9 @@ describe("Archive collection, file and document states", () => {
     await db.prepare("UPDATE files SET cut_at = NULL").run();
     await check("recut", "The original has been settled. Waiting for the file to be divided again.");
     await db.prepare("UPDATE files SET cut_at = 2").run();
+    await db.prepare("INSERT INTO recuts VALUES (?, ?, 1)").bind(document, file).run();
+    await check("recut", "The original has been settled. Waiting for the file to be divided again.");
+    await db.prepare("DELETE FROM recuts").run();
     await check("english_pending", "The original has been settled. English is pending.");
     expect((await documentState(db, document)).chip).toBe("English pending");
     await db.prepare(`UPDATE projects SET data = json_set(data, '$.language', 'en')`).run();

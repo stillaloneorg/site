@@ -79,6 +79,54 @@ Both plans scan only `projects` (`p`). The project-account check runs once per c
 
 While a file is uncut in an open collection, each first-read ask that walks its pages finds no work in that file [estimated: design.md, Risks].
 
+## One document waits, not its file (2026-12-23)
+
+Since migration `0030_recuts.sql` a `boundary` return writes one row in `recuts` and leaves `files.cut_at` alone, so the file's other documents stay in the queue (Fred RC1a). A cut send also deletes the file's answered rows, one statement more. The nightly export carries `recuts`, so apply `0030` before the Worker that reads it. The tables, statement lists and plans above are from before this change.
+
+A throwaway test, not committed, ran each choice without a named project in local Miniflare D1 [measured]: 12 open collections of 1,000 cut files, each file with one unread page in `d001` and one page read once in `d002`. "Waiting" means the first three files of the first collection were returned: before the change their `cut_at` was NULL, after it both documents of each had a row in `recuts`.
+
+| Choice | Rows read, none waiting, before | after | Rows read, three files waiting, before | after |
+| --- | ---: | ---: | ---: | ---: |
+| Cutting | 15 | 51 | 18 | 96 |
+| First read | 60 | 60 | 66 | 66 |
+| First read, skipping handwriting | 60 | 60 | 66 | 66 |
+| Second read by family | 204 | 204 | 210 | 213 |
+| Second read by pair | 110 | 110 | 116 | 119 |
+
+- The cutting choice reads about 3 rows more per open or approved collection when nothing waits, and 7 to 8 more per row of `recuts` [estimated: the runs above, six rows]. It never walks the files of a collection.
+- A reading choice reads up to one row more for each candidate it skips because its document waits, and none when nothing waits.
+
+`cuttingChoiceSql` now has one subquery per kind of wait, each on its own index [measured]:
+
+```text
+SCAN p
+SCALAR SUBQUERY 9
+SEARCH a USING INDEX sqlite_autoindex_agents_1 (id=?)
+SEARCH o USING INDEX sqlite_autoindex_people_1 (id=?)
+SEARCH c USING INDEX sqlite_autoindex_files_1 (id=?)
+CORRELATED SCALAR SUBQUERY 4
+SEARCH x USING INDEX files_uncut (collection=?)
+CORRELATED SCALAR SUBQUERY 1
+SEARCH l USING INDEX leases_document (document=?)
+CORRELATED SCALAR SUBQUERY 2
+SEARCH r USING INDEX leases_document (document=? AND agent=?)
+SEARCH e USING INDEX sqlite_autoindex_events_1 (kind=? AND idem_key=?)
+SEARCH u EXISTS USING INDEX units_file (file=?)
+CORRELATED SCALAR SUBQUERY 8
+SEARCH w USING COVERING INDEX recuts_file (file>? AND file<?)
+SEARCH x USING INDEX files_collection_id (collection=? AND id=?)
+CORRELATED SCALAR SUBQUERY 5
+SEARCH l USING INDEX leases_document (document=?)
+CORRELATED SCALAR SUBQUERY 6
+SEARCH r USING INDEX leases_document (document=? AND agent=?)
+SEARCH e USING INDEX sqlite_autoindex_events_1 (kind=? AND idem_key=?)
+SEARCH u EXISTS USING INDEX units_file (file=?)
+USE TEMP B-TREE FOR ORDER BY
+USE TEMP B-TREE FOR ORDER BY
+```
+
+`queueChoiceSql`, `skipChoiceSql`, `secondChoiceSql` and `secondFallbackSql` keep their plans and gain one line, `SEARCH rc USING COVERING INDEX sqlite_autoindex_recuts_1 (document=?)` [measured].
+
 ## Per cut file
 
 For a 20-page shown file, allow one cutting ask, at most one keep while the cut takes minutes, one scan per shown page and one send. With one keep, that is about 7 + 3 + 20 × 3 + 7 = 77 D1 binding calls and 20 R2 GETs. The cut lives in E2 and takes no R2 PUT [estimated: table above and row 07 keep and scan costs]. [Job desk cost](job-desk-cost.md)
