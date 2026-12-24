@@ -1,5 +1,6 @@
 import { path } from "../archive/collection";
 import { archiveFor } from "../desk/publication";
+import { countriesPath, countryPath, heldIn } from "./countries";
 import { publicCollections } from "./csv";
 import { currentPublicCopy } from "./fields";
 import { descriptions, siteOrigin } from "./site";
@@ -23,6 +24,8 @@ export async function writeLlms(db: D1Database, bucket: R2Bucket, S: number, env
     const documents = published.get(row.id) ?? 0;
     return `- [${label(row.title)}](${origin}${path(row.id)}): ${label(row.holder ?? "")}, ${documents ? `${documents} published document${documents === 1 ? "" : "s"}` : row.state === "paused" ? "paused, none published yet" : "open for reading, none published yet"}`;
   }).join("\n"));
+  sections.push("## Countries\n\n" + [`- [Government UFO and UAP files by country](${origin}${countriesPath}): every catalogued collection, open here or not`,
+    ...heldIn.map(([code, country]) => `- [${label(country.name)}](${origin}${countryPath(code)}): ${country.collections} collection${country.collections === 1 ? "" : "s"}`)].join("\n"));
   if (await db.prepare("SELECT path FROM browse_pages WHERE path = ?").bind("/sightings").first()) {
     sections.push(`## Browse\n\n- [UFO sighting records by place, year and named case](${origin}/archive)`);
   }

@@ -1957,7 +1957,7 @@ describe("The next document job on Take part", () => {
     const card = await homeOne(html, "#shelfDocs .card-open");
     expect(card.text).toContain("Later archive Fixture Archive · 23 folders");
     expect(card.text).toContain("1 line waiting 1 page to read");
-    expect((await homeOne(card.html, 'a[href]')).attrs.href).toBe("/take-part?open=later-archive#documents");
+    expect((await homeElements(card.html, "a[href]")).map(link => link.attrs.href)).toEqual(["/archive/later-archive", "/take-part?open=later-archive#documents"]);
     for (const country of ["Brazil", "Spain", "United Kingdom", "United States", "Denmark"]) expect(card.text).not.toContain(country);
   });
 });
@@ -2716,6 +2716,7 @@ describe("Home fills without a deploy", () => {
     const { html } = await getHome();
     const cards = await homeElements(html, "#shelfDocs .card-open");
     expect((await homeElements(html, "#shelfDocs .card-name")).map(el => el.text)).toEqual(["Earlier A", "Later B", "Tie Z"]);
+    expect((await homeElements(html, "#shelfDocs .card-name a")).map(el => el.attrs.href)).toEqual(["/archive/older-z", "/archive/later-b", "/archive/tie-z"]);
     expect(cards[0].text).not.toContain("new");
     expect(cards[1].text).toContain("new");
     await db.prepare(`UPDATE projects SET data = json_remove(data, '$.unit_total', '$.holder_units') WHERE id = 'later-b'`).run();

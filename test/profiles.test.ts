@@ -478,6 +478,24 @@ async function absentProfile(handle: string) {
 }
 
 describe("Verified zero, unknown handle and unavailable source give different pages", () => {
+  it("A profile stays out of search until its person has accepted work", async () => {
+    await addPerson("volunteer", "alice");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date((at + 60) * 1000));
+    const robots = async (database = db) => {
+      clearKept();
+      const response = await app.request("https://stillalone.org/@alice", undefined, { ...testEnv(), DB: database, ENVIRONMENT: "production" });
+      expect(response.status).toBe(200);
+      return response.headers.get("X-Robots-Tag");
+    };
+    expect(await robots()).toBe("noindex");
+    // A failed read is a gap, not a person without work.
+    expect(await robots(failingDb(/FROM award_totals a/))).toBeNull();
+    await awards("volunteer", "reading", 1, { status: "held" });
+    expect(await robots()).toBe("noindex");
+    await awards("volunteer", "settling", 1);
+    expect(await robots()).toBeNull();
+  });
   it("Shows a verified newcomer and the site's missing page for every ineligible handle", async () => {
     await addPerson("volunteer", "alice");
     const response = await profileGet();

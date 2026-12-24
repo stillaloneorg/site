@@ -7,7 +7,7 @@ import cases from "./cases.json";
 import { archiveProject } from "./guard";
 import { documentState, documentWords, fileDocuments, publishedSql } from "./state";
 import { parseOriginal } from "./text";
-import { Band, catalogueIds, languageName, onlyEntryOf, primaryOf } from "./browse";
+import { Band, catalogueIds, countryOf, languageName, onlyEntryOf, primaryOf } from "./browse";
 import { archiveFor, needsEnglish } from "../desk/publication";
 import { currentPublicCopy } from "../discovery/fields";
 import { exportIsFresh } from "../discovery/serve";
@@ -158,7 +158,10 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   const primary = primaryOf(project.id);
   const only = onlyEntryOf(project.id);
   const country = project.id.split("-")[0];
-  const countryName = catalogue.countries[country.toUpperCase()]?.name ?? country;
+  const heldIn = countryOf(project.id), countryName = catalogue.countries[heldIn.toUpperCase()]?.name;
+  // The holder's name carries the link when the catalogue has one address; several are listed entry by entry.
+  const sources = catalogue.collections.filter(entry => entry.landing && catalogueIds(project.id).includes(entry.id));
+  const oneSource = new Set(sources.map(entry => entry.landing)).size === 1;
   const otherName = only && (/^en(?:-|$)/i.test(data.language) ? only.original : only.english);
   const tiers = [["measured", only?.pages.measured], ["stated by the holder", only?.pages.stated], ["claimed by others", only?.pages.claimed]] as const;
   const tier = tiers.find(([, pages]) => pages);
@@ -179,7 +182,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   const canonical = new URL(path(file ?? project.id), c.req.url).href;
   const origin = new URL(c.req.url).origin;
   const crumbs = [{ name: "Archive", path: "/archive" },
-    { name: countryName, path: "/archive?" + new URLSearchParams({ country }) },
+    ...(countryName ? [{ name: countryName, path: "/archive/country/" + heldIn }] : []),
     ...(file ? [{ name: data.title, path: path(project.id) }] : []),
     { name: file ? file.slice(project.id.length + 1) : data.title }];
   const breadcrumb = { "@type": "BreadcrumbList", itemListElement: crumbs.map((crumb, i) => ({
@@ -235,7 +238,8 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
       {i > 0 && <span class="sep" aria-hidden="true">›</span>}{"path" in crumb
         ? <a href={crumb.path}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</>)}</nav>
       <header class="cp-head"><div><h1>{heading}</h1>{file ? <p class="en">{data.title}</p> : otherName && otherName !== data.title && <p class="en">{otherName}</p>}
-        <dl class="cp-facts"><dt>Holder</dt><dd>{data.holder}</dd><dt>Reference</dt><dd class="mono">{project.id}</dd>
+        <dl class="cp-facts"><dt>Holder</dt><dd>{oneSource ? <a href={sources[0].landing!}>{data.holder}</a> : data.holder}
+          {!oneSource && sources.length > 0 && <details><summary>{sources.length} parts at their holders</summary><ul>{sources.map(entry => <li><a href={entry.landing!}>{entry.english}</a></li>)}</ul></details>}</dd><dt>Reference</dt><dd class="mono">{project.id}</dd>
           {shortYears(only?.years) && <><dt>Years</dt><dd class="mono">{shortYears(only?.years)}</dd></>}
           {size && <><dt>Size</dt><dd class="mono">{size} · {languageName(data.language)}</dd></>}
           {done !== null && <><dt>Finished</dt><dd class="mono">{done}</dd></>}</dl>

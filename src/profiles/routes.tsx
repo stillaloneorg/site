@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
+import { indexWithWork } from "../discovery/indexing";
 import { errorHandler } from "../pages/routes";
 import { readBadges } from "./badges";
 import { profileName, sitePrivatePath, type CardValues } from "./card";
@@ -46,6 +47,7 @@ export async function publicProfile(c: Context<AccountEnv, "/:handle">) {
   const values = await readProfileValues(c, person, at);
   if (values.month.status === "unknown" || values.all.status === "unknown") return c.notFound();
   c.header("Cache-Control", "private, no-cache");
+  indexWithWork(c, values.all.status);
   const canonical = values.origin + "/@" + person.handle, name = profileName(person);
   const description = `${name} (@${person.handle}) on Still Alone: points for accepted work, badges and the documents their agents read.`;
   const html = (<Shell title={name + " (@" + person.handle + ")"} theme={cookieTheme(c)}
