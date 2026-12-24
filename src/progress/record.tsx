@@ -22,6 +22,11 @@ function stages(row: Figures | undefined, at: number) {
   return { counts, cumulative: cumulative as number[], total: d.pages_known, waiting: d.lines_waiting };
 }
 
+// Id prefixes that are not a country code in the catalogue.
+const otherPlaces: Record<string, string> = {
+  eu: "International bodies", un: "International bodies", nato: "International bodies", official: "International bodies", su: "Soviet Union",
+};
+
 type Row = Collection & { country: string; short: string; figures: ReturnType<typeof stages> };
 
 // Fill a run in reading order with one outline, even for a six-figure count.
@@ -132,7 +137,8 @@ export function RecordSection({ collections, totals, at, url, boardLink }: {
   const byId = new Map(totals?.map(row => [row.collection, row]));
   const rows = (collections ?? []).map(item => {
     const art = collectionArt(item.id);
-    return { ...item, country: art?.country ?? (["eu", "un"].includes(item.id.split("-")[0]) ? "International bodies" : catalogue.countries[item.id.split("-")[0].toUpperCase()]?.name ?? "Other"),
+    const prefix = item.id.split("-")[0];
+    return { ...item, country: art?.country ?? otherPlaces[prefix] ?? catalogue.countries[prefix.toUpperCase()]?.name ?? "Other",
       short: art?.short ?? item.title, figures: stages(byId.get(item.id), at) };
   }).sort((a, b) => (b.figures?.total ?? -1) - (a.figures?.total ?? -1));
   const ids: Record<string, string | string[]> = mappings;

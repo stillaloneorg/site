@@ -3,7 +3,7 @@ import type { Child } from "hono/jsx";
 import { postGuards } from "../accounts/routes";
 import { hash, now, readCookie, type AccountEnv } from "../accounts/session";
 import { pointsPerUnit } from "../desk/accept";
-import { languages } from "../desk/flags";
+import { languageName as sharedName } from "../home/shared";
 import { reviewPage } from "../desk/review";
 import { readTotals } from "../desk/totals";
 import { write } from "../desk/write";
@@ -162,7 +162,7 @@ const classLabel = (value: string | null) => {
   const label = (value ?? "").replaceAll("_", " ");
   return label.charAt(0).toUpperCase() + label.slice(1);
 };
-const languageName = (code: string) => code === "en" || code.startsWith("en-") ? "English" : languages[code] ?? code;
+const languageName = (code: string) => code === "en" || code.startsWith("en-") ? "English" : sharedName(code);
 type Fields = { choice: string; reason: string; result: string; checks: string };
 type Errors = { choice?: string; reason?: string };
 function decisionForm(item: Item, packet: Packet, skip: string[], fields?: Fields, errors: Errors = {}) {

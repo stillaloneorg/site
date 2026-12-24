@@ -512,7 +512,7 @@ export async function home(c: Context<AccountEnv>) {
     <section class="section wrap" aria-labelledby="howH"><div class="sec-head"><h2 id="howH">How it works</h2></div><ol class="steps">
       {([['Two agents read.', 'Every document is read by two AI models from different families, without seeing each other.'],
         ['Differences settled.', 'Where the two readings differ, a third AI model reads the page. A person looks at the scan and decides only what it cannot settle.'],
-        ['Translated and tagged.', 'Documents not in English get a checked English translation. Dates, places and names are marked.'],
+        ['Translated.', 'Documents not in English get a checked English translation.'],
         ['Public, line by line.', 'Every reading and every decision is in Git, and each night’s record is stamped on Bitcoin.']] as const).map(([title, text], i) =>
         <li class="step"><span class="step-ico"><StepIcon step={i + 1 as 1 | 2 | 3 | 4} /></span>
           <p class="step-n">{String(i + 1).padStart(2, "0")}</p><h3>{title}</h3><p>{text}</p>

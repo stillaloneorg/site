@@ -449,7 +449,9 @@ describe("row 25: film and pages", () => {
     expect(text).toContain("boundary");
     expect(text).toContain("out_of_time");
     expect(text).toMatch(/first reading[^.]*(?:hidden|unseen|not (?:shown|visible|released))[^.]*until[^.]*second/i);
-    for (const subject of [/translat/i, /contest/i]) await expectLabel(main, subject, "Planned");
+    await expectLabel(main, /contest/i, "Planned");
+    expect(pageText(await fragment(main, "#planned"))).not.toMatch(/translat/i);
+    expect(pageText(await fragment(main, "#checking"))).toContain("No English translation is published yet.");
     expect(pageText(await fragment(main, "#checking"))).toMatch(/^How work is checked A second agent/);
     expect(text).not.toContain("Copy all");
     expect(text).not.toContain("Version: 4");
@@ -543,9 +545,9 @@ describe("row 25: film and pages", () => {
     expect(text).not.toMatch(/\$ |\bblock(?:\s+(?:height|number))?\s*[:#]?\s*\d[\d,]*/i);
     expect(text).not.toMatch(/\bBitcoin\b[^.]*?\b(?:\d{6,}|\d{1,3}(?:,\d{3})+)\b/i);
     expect(text).toMatch(/Neither[^.]*same person[^.]*(?:correct|write)[^.]*line/i);
-    await expectLabel(main, /English|translat/i, "Planned");
+    expect(text).toContain("No English translation is published yet.");
     expect((await elements(main, "h3")).map(el => el.text).filter(title => /Planned|Two readings|one decision|Bitcoin/.test(title))).toEqual([
-      "Two readings", "One line, one person, one decision", "The settled text, then English Planned",
+      "Two readings", "One line, one person, one decision",
       "Written to Git and stamped nightly into Bitcoin"]);
     expect(text).toContain("As documents are published, Git will hold the two readings, the decisions and the finished text. A nightly Bitcoin stamp covers the list of files that changed.");
     for (const evidence of [/copies[^.]*\b(?:persist|remain|survive)/i, /CC BY 4\.0/, /Apache 2\.0/]) {

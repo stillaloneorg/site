@@ -2,7 +2,7 @@ import type { Context, Hono } from "hono";
 import type { Child } from "hono/jsx";
 import { postGuards } from "../accounts/routes";
 import { randomId, type AccountEnv } from "../accounts/session";
-import { languages } from "../desk/flags";
+import { languageName } from "../home/shared";
 import { PageIcon, reviewPage, ZoomIcon } from "../desk/review";
 import { readTotals } from "../desk/totals";
 import { AnonymousAnswer, ComparedWording, DecisionCard, DisputeChip, DisputeError, DisputeIcon, type Draft } from "./components";
@@ -12,7 +12,6 @@ import { decideDispute } from "./review";
 
 type Ctx = Context<AccountEnv>;
 type Totals = Awaited<ReturnType<typeof readTotals>>;
-const languageName = (lang: string) => Object.hasOwn(languages, lang) ? languages[lang] : lang;
 const format = (value: number | null | undefined) => value?.toLocaleString("en-US") ?? "–";
 function visit(c: Ctx) {
   return { lang: (c.req.query("lang") ?? "").toLowerCase(), skip: (c.req.queries("skip") ?? []).filter(id => /^[1-9]\d*$/.test(id)).slice(-20).map(Number).filter(Number.isSafeInteger) };
