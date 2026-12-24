@@ -14,14 +14,14 @@
   },
   "dependencies": {
     "@resvg/resvg-wasm": "2.6.2",
-    "hono": "4.13.23",
+    "hono": "5.0.4",
     "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.10.3",
+    "@cloudflare/vitest-plugin": "1.13.2",
     "aws4fetch": "1.0.20",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vitest": "5.1.2",
-    "wrangler": "4.171.0"
+    "wrangler": "4.176.2"
   }
 }
