@@ -405,10 +405,11 @@ function Atlas({ params, projects, failed, options, matches }: { params: URLSear
   const active = [...params].filter(([key]) => key !== "page");
   const reading = projects.filter(p => p.state === "open");
   const open = (code: string) => reading.filter(p => countryOf(p.id) === code.toLowerCase()).length;
-  const link = (code: string) => change(params, "country", code.toLowerCase());
+  // With no filter on, a country leads to its page; with one, it narrows the results, as the map's circles always do.
+  const link = (code: string) => active.length ? change(params, "country", code.toLowerCase()) : "/archive/country/" + code.toLowerCase();
   const map = <WorldMap open={failed ? null : reading.map(p => p.id)} selected={selected} filters={params} />;
   const list = <details class="all-countries" id="countries"><summary class="arrow">All {countries.length}, A to Z</summary>
-    <div>{countries.map(([code, country]) => <a rel="nofollow" href={link(code)}>{country.name} <span class="mono">{country.collections}</span></a>)}</div></details>;
+    <div>{countries.map(([code, country]) => <a rel={active.length ? "nofollow" : undefined} href={link(code)}>{country.name} <span class="mono">{country.collections}</span></a>)}</div></details>;
   return <section class="browse wrap" aria-label="Browse by where the files are held">
     {active.length > 0 && <div class="strip-in" aria-label="Active filters">
       {held.size === 1 && <div class="strip-held"><span class="mono">Held in</span><b>{countryName(matches[0].country)}</b>
@@ -431,7 +432,7 @@ function Atlas({ params, projects, failed, options, matches }: { params: URLSear
         {!active.length && <div class="ctable"><div class="ct-head"><h2 class="h3">Countries</h2><span class="mono">collections</span></div>
           <div class="ct-rows">{ten.map(([code, country]) => {
             const n = open(code);
-            return <a class="ct-row" rel="nofollow" data-country={code.toLowerCase()} href={link(code)}>
+            return <a class="ct-row" data-country={code.toLowerCase()} href={link(code)}>
               <span class="ct-pic"><CountryArt code={code} /></span><span class="ct-name"><b>{country.name}</b></span>
               <span class="ct-n mono">{country.collections}</span>
               <span class={n ? "ct-open" : "ct-open cat"}>{failed ? "—" : n ? <><i class="dot" />{n} open</> : "Catalogued"}</span></a>;
@@ -702,7 +703,7 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
       <div class="a-top wrap">
         <p class="addr mono" aria-label="Address"><span class="a-host">{url.host}</span>/archive{active.map((key, i) => <><span class="a-k">{i ? "&" : "?"}{key}=</span>
           <span class="a-v"><span class={key === "case" ? "case-slug" : undefined}>{encodeURIComponent(params.get(key)!)}</span></span></>)}</p>
-        <div class="a-title"><h1>Archive</h1><p class="lead">{count(catalogue.meta.primaries, "collection")} in {countryCount} countries and international bodies.{" "}
+        <div class="a-title"><h1>Archive</h1><p class="lead">{count(catalogue.meta.primaries, "collection")} in <a href="/archive/country">{countryCount} countries</a> and international bodies.{" "}
           {finished === null ? "— Finished count unavailable." : finished ? count(finished, "document") + " published."
             : registryFailed ? "— Collection status unavailable." : !open ? "No collections are open yet." : count(open, "collection") + " open for reading."}</p></div>
         {publication.as_of !== null && now() - publication.as_of > STALE_AFTER_SECONDS && <><p>Totals last published: {utc(publication.as_of)}</p><p>These totals are more than five minutes old.</p></>}

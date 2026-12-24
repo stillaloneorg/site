@@ -1071,6 +1071,104 @@ describe("Archive Browse and results", () => {
     }
   });
 
+  describe("Country pages", () => {
+    const decode = (html: string) => html.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+    const block = (html: string) => JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]);
+    const names = (html: string) => [...html.matchAll(/<td class="cn">(?:<a[^>]*>)?<b>(.*?)<\/b>/g)].map(match => decode(match[1]));
+
+    it("The pages together list the whole catalogue once, and the country list adds up to Archive's figures", async () => {
+      const listed: string[] = [], tiers = { measured: 0, "stated by holders": 0, "claimed by others": 0 };
+      for (const [code, country] of Object.entries(catalogue.countries)) {
+        const pages = [];
+        for (let page = 1; page === 1 || pages.at(-1)!.includes('rel="next"'); page++)
+          pages.push(await request(`/archive/country/${code.toLowerCase()}${page > 1 ? "?page=" + page : ""}`));
+        const found = pages.flatMap(names);
+        expect(found, code).toHaveLength(country.collections);
+        for (const html of pages) expect(text(html)).toContain(`${country.collections} collection${country.collections === 1 ? "" : "s"}`);
+        listed.push(...found);
+        for (const tier of Object.keys(tiers) as (keyof typeof tiers)[])
+          tiers[tier] += Number(text(pages[0]).match(new RegExp(`(?:Pages:|,) ([\\d,]+) ${tier}`))?.[1].replaceAll(",", "") ?? 0);
+      }
+      expect(listed.sort()).toEqual(catalogue.collections.map(entry => entry.english).sort());
+      const html = await request("/archive/country"), archive = text(await request());
+      const rows = [...html.matchAll(/<tr class="row">([\s\S]*?)<\/tr>/g)].map(([, row]) =>
+        [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(([, cell]) => text(cell).trim()));
+      expect(rows).toHaveLength(65);
+      const all = rows.pop()!, sum = (column: number) => rows.reduce((n, row) => n + (Number(row[column].replaceAll(",", "")) || 0), 0).toLocaleString("en-US");
+      expect(all.slice(1)).toEqual([1, 2].map(sum));
+      expect(archive).toContain(`${all[1]} collections in 63 countries and international bodies.`);
+      expect(archive).toContain(Object.entries(tiers).map(([tier, n]) => `${n.toLocaleString("en-US")} ${tier}`).join(" · ") + ".");
+      expect(archive).toContain(`${all[2]} open now`);
+    });
+
+    it("A country page gives each collection its holder, years, stamped size, state and links", async () => {
+      await project("uy-cridovni"); await project("br-an-ovni", "paused");
+      const html = await request("/archive/country/uy"), page = text(html);
+      const entry = catalogue.collections.find(entry => entry.id === "C0706")!;
+      const row = html.split(`<b>${entry.english}</b>`)[1].split("</tr>")[0];
+      expect(html).toContain(`<a href="/archive/uy-cridovni"><b>${entry.english}</b></a>`);
+      expect(text(html.split(`<b>${entry.english}</b>`)[0].split('scope="rowgroup">').at(-1)!)).toContain(entry.holder);
+      expect(text(row)).toMatch(/2026 .* pages?, measured .*Open/);
+      expect(row).toContain(`href="${entry.landing}"`);
+      expect(page).toContain("10 collections · Pages: 13 measured, 8 stated by holders");
+      const brazil = await request("/archive/country/br");
+      expect(text(brazil)).toContain("Not yet");
+      // One entry in two of our collections: the open one leads, the paused one is named beneath.
+      const shared = brazil.split('<a href="/archive/br-an"><b>')[1].split("</tr>")[0];
+      expect(shared).toContain('Also in <a href="/archive/br-an-ovni">');
+      expect(shared).toContain(">Open</td>");
+      expect(brazil).not.toMatch(/>unknown</);
+      expect(text(await request("/archive/country/int"))).toContain("International bodies: UFO and UAP files");
+    });
+
+    it("The country head, crumbs and structured data match the page", async () => {
+      await project("us-bluebook");
+      for (const [path, name, items] of [["/archive/country", "Government UFO and UAP files by country", 64],
+        ["/archive/country/us", "United States: government UFO and UAP files", 150], ["/archive/country/us?page=2", "United States: government UFO and UAP files", 140]] as const) {
+        const html = await request(path), data = block(html);
+        expect(html).toContain(`rel="canonical" href="https://site.test${path}"`);
+        expect(html).toContain(`>${name}</h1>`);
+        expect(data).toMatchObject({ "@type": "CollectionPage", name, url: "https://site.test" + path });
+        expect(decode(html)).toContain(`<meta name="description" content="${data.description}"`);
+        expect(data.mainEntity.itemListElement).toHaveLength(items);
+        if (path !== "/archive/country") expect(data.mainEntity.itemListElement.map((item: { name: string }) => item.name)).toEqual(names(html));
+        const crumbs = html.split('class="crumbs"')[1].split("</nav>")[0];
+        expect(data.breadcrumb.itemListElement.map((crumb: { name: string }) => crumb.name))
+          .toEqual([...crumbs.matchAll(/(?:<a[^>]*>|aria-current="page">)([^<]+)</g)].map(match => match[1]));
+      }
+      expect(await request("/archive/country/us")).toContain("290 collections of UFO and UAP files held in the United States:");
+      for (const path of ["/archive/country/xx", "/archive/country/US", "/archive/country/uy?page=2", "/archive/country/us?page=0", "/archive/country/us?page=1&page=2"])
+        expect((await device(environment).get(path)).status, path).toBe(404);
+    });
+
+    it("The largest country pages stay under 120 KB with 70 open collections", async () => {
+      await db.prepare("DELETE FROM projects WHERE id='br-an'").run();
+      await seedCollections(db, 70, at);
+      for (const path of ["", "/us", "/us?page=2", "/gb"]) {
+        const size = new TextEncoder().encode(await request("/archive/country" + path)).byteLength;
+        expect(size, path).toBeLessThan(120_000);
+      }
+    });
+
+    it("Archive's country lists lead to the pages, and narrow the results once a filter is on", async () => {
+      const html = await request();
+      expect(html).toContain('in <a href="/archive/country">63 countries</a> and international bodies.');
+      for (const code of Object.keys(catalogue.countries)) expect(html).toContain(`<a href="/archive/country/${code.toLowerCase()}">`);
+      expect(html).toContain('data-country="us" href="/archive/country/us"');
+      expect(await request("/archive?country=fr")).toContain('<a rel="nofollow" href="/archive?country=uy">Uruguay ');
+    });
+
+    it("A collection page links to its country and its holder", async () => {
+      await project("es-defensa"); await project("us-pursue");
+      const one = await request("/archive/es-defensa"), entry = catalogue.collections.find(entry => entry.id === "C0189")!;
+      expect(one).toContain('<a href="/archive/country/es">Spain</a>');
+      expect(one).toContain(`<dt>Holder</dt><dd><a href="${entry.landing}">Invented office</a>`);
+      const several = (await request("/archive/us-pursue")).split("<dt>Holder</dt>")[1].split("</dd>")[0];
+      const parts = catalogue.collections.filter(entry => projects["us-pursue"].includes(entry.id) && entry.landing);
+      expect(decode(several).match(/href="[^"]+"/g)).toEqual(parts.map(entry => `href="${entry.landing}"`));
+    });
+  });
+
   it("Archive links to every collection, with the filters kept", async () => {
     await db.prepare("DELETE FROM projects WHERE id='br-an'").run();
     const list = await seedCollections(db, 70, at);

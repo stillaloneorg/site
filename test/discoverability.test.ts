@@ -3,6 +3,7 @@ import { createExecutionContext, createScheduledController, waitOnExecutionConte
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import data from "../src/benchmark/data.json";
 import { catalogue } from "../src/archive/catalogue";
+import { heldIn } from "../src/discovery/countries";
 import archiveProjects from "../src/archive/projects.json";
 import { csvField, type Row } from "../src/benchmark/page";
 import { indexing, indexingRules, robotsFor } from "../src/discovery/indexing";
@@ -69,7 +70,7 @@ describe("Site discoverability", () => {
       expect(robotsFor(path + "-help", ""), path).toBeNull();
       expect(robotsFor(path, "?page=2"), path).toBe("noindex");
     }
-    for (const path of ["/sightings/place/us", "/cases/example"]) {
+    for (const path of ["/sightings/place/us", "/cases/example", "/archive/country/us"]) {
       expect(robotsFor(path, "?page=2")).toBeNull();
       for (const query of ["?decade=1950s", "?page=2&decade=1950s", "?page=2&page=3"]) {
         expect(robotsFor(path, query), path + query).toBe("noindex");
@@ -1766,6 +1767,11 @@ How a document is read: two AI agents of different owners read each scanned page
 - [empty-records](https://stillalone.org/archive/empty-records): Public office, open for reading, none published yet
 - [Public records](https://stillalone.org/archive/us-records): Public office, 2 published documents
 
+## Countries
+
+- [Government UFO and UAP files by country](https://stillalone.org/archive/country): every catalogued collection, open here or not
+${heldIn.map(([code, country]) => `- [${country.name}](https://stillalone.org/archive/country/${code.toLowerCase()}): ${country.collections} collection${country.collections === 1 ? "" : "s"}`).join("\n")}
+
 ## Browse
 
 - [UFO sighting records by place, year and named case](https://stillalone.org/archive)
@@ -1815,6 +1821,16 @@ Still Alone, us-records/reports/d001, commit commit-1, https://stillalone.org/ar
     const llms = await text("llms.txt");
     expect(llms).toContain("## Browse\n\n- [UFO sighting records by place, year and named case](" + publicOrigin + "/archive)");
     expect(llms).not.toContain("/sightings)");
+  });
+
+  it("The sitemap holds the list of countries and one page for each", async () => {
+    await run();
+    const pages = await text("sitemap-pages.xml");
+    const entries = [...pages.matchAll(/<loc>[^<]*(\/archive\/country[^<]*)<\/loc><lastmod>([^<]*)</g)];
+    expect(entries.map(entry => entry[1])).toEqual(["/archive/country",
+      ...Object.keys(catalogue.countries).map(code => "/archive/country/" + code.toLowerCase()).sort()]);
+    expect(entries).toHaveLength(65);
+    for (const entry of entries) expect(entry[2]).toBe(catalogue.meta.made);
   });
 
   it("A noindex browse page", async () => {

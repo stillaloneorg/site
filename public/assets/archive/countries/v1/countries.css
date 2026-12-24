@@ -1,0 +1,7 @@
+/* Loaded after archive/v6/archive.css, which lays the table out as cards at 1100 px and below. */
+.held .ft td:last-child{white-space:nowrap}
+@media(max-width:1100px){
+.held .ft tr.grp th{padding:18px 20px 8px!important}
+.held-list .ft td.cn{grid-column:auto}
+.held-list .ft tbody tr.row{align-items:end;padding:12px 20px}
+}

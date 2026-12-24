@@ -75,7 +75,7 @@ function filterCondition(field: string, value: string): [string, string] {
   if (field === "conclusion") return ["c.conclusion = ?", value];
   return value.startsWith("us-") ? ["c.region = ?", value.toUpperCase()] : ["c.sighting_country = ?", value.toUpperCase()];
 }
-function Pager({ page, last, link }: { page: number; last: number; link: (n: number) => string }) {
+export function Pager({ page, last, link }: { page: number; last: number; link: (n: number) => string }) {
   if (last === 1) return null;
   const numbers = Array.from({ length: last <= 7 ? last : 0 }, (_, i) => i + 1);
   if (last > 7) numbers.push(...[...new Set([1, page - 1, page, page + 1, last])].filter(n => n >= 1 && n <= last).sort((a, b) => a - b));
@@ -85,7 +85,7 @@ function Pager({ page, last, link }: { page: number; last: number; link: (n: num
     {page === last ? <span class="sg-off" aria-disabled="true">Next</span> : <a href={link(page + 1)} rel="next">Next</a>}
   </span></nav>;
 }
-function render(c: Context<AccountEnv>, title: string, description: string, canonical: string, structured: object | undefined, content: Child) {
+export function render(c: Context<AccountEnv>, title: string, description: string, canonical: string, structured: object | undefined, content: Child) {
   return c.html(html`<!DOCTYPE html>${<Shell title={title} current="Archive" theme={cookieTheme(c)}
     user={shellUser(c)}
     description={description} canonical={canonical} structured={structured}>
