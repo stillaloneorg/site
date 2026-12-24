@@ -229,19 +229,20 @@ function BentwatersWoodbridge({ c, pages, state, original, english, audit, compa
 
 export async function archiveDocument(c: Context<AccountEnv>) {
   c.header("Cache-Control", "private, no-cache");
-  const project = await archiveProject(c.env.DB, c.req.param("project") ?? ""), number = c.req.param("document") ?? "";
-  if (!project || !/^d\d{3,}$/.test(number) || number === "d000") return archiveNotFound(c);
-  const file = project.id + "/" + c.req.param("file"), document = file + "/" + number;
-  const state = await documentState(c.env.DB, document);
-  if (!state.found) return archiveNotFound(c);
-  const { results: pages } = await c.env.DB.prepare(`SELECT u.id, u.holder_page, u.scan_use, u.holder_url, u.scan_page_sha256, u.scan_small_sha256,
+  const id = c.req.param("project") ?? "", number = c.req.param("document") ?? "";
+  if (!/^d\d{3,}$/.test(number) || number === "d000") return archiveNotFound(c);
+  const file = id + "/" + c.req.param("file"), document = file + "/" + number;
+  // The address names everything these reads need, so they run together; the second round needs their rows.
+  const [project, state, { results: pages }, stamp] = await Promise.all([archiveProject(c.env.DB, id), documentState(c.env.DB, document),
+    c.env.DB.prepare(`SELECT u.id, u.holder_page, u.scan_use, u.holder_url, u.scan_page_sha256, u.scan_small_sha256,
     ${discoveryColumns.map(column => "c." + column).join(", ")}, c.tags, c.summary_source,
     c.state AS copy_state, c."commit" AS copy_commit, e.ref, e.at, e.detail
     FROM units u LEFT JOIN copies c ON c.document = u.document AND c.revision = 1
     LEFT JOIN events e ON e.kind = 'finished' AND e.idem_key = 'publication:' || u.document || ':1'
     WHERE u.document = ? AND u.file = ? AND u.collection = ?
-      AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = u.document AND h.text_use = 'held') ORDER BY u.holder_page`).bind(document, file, project.id).all<PageRow>();
-  if (!pages.length) return archiveNotFound(c);
+      AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = u.document AND h.text_use = 'held') ORDER BY u.holder_page`).bind(document, file, id).all<PageRow>(),
+    stampState(c.env.DB, document).catch(() => undefined)]);
+  if (!project || !state.found || !pages.length) return archiveNotFound(c);
   const metadata = JSON.parse(project.data) as { title: string; holder: string; language: string };
   const published = state.state === "published", row = pages[0];
   const canonical = new URL(path(document), c.req.url).href;
@@ -252,12 +253,14 @@ export async function archiveDocument(c: Context<AccountEnv>) {
     ? "/sightings/place/us/" + row.region!.slice(3).toLowerCase() : "";
   const casePath = row.named_case ? "/cases/" + caseSlug(row.named_case) : "";
   // The third path chooses the state when it exists, otherwise its country.
-  let browsePaths = new Set<string>();
-  try {
-    browsePaths = new Set((await c.env.DB.prepare(`SELECT path FROM browse_pages WHERE path IN
+  const readPaths = async () => {
+    if (!yearPath && !casePath && !countryPath) return new Set<string>();
+    try {
+      return new Set((await c.env.DB.prepare(`SELECT path FROM browse_pages WHERE path IN
       (?, ?, coalesce((SELECT path FROM browse_pages WHERE path = ?), ?))`)
       .bind(yearPath, casePath, statePath, countryPath).all<{ path: string }>()).results.map(row => row.path));
-  } catch { /* A failed read leaves the chips unlinked. */ }
+    } catch { return new Set<string>(); /* A failed read leaves the chips unlinked. */ }
+  };
   const tagLink = (kind: string, text: string) => {
     if (kind === "organisation" || kind === "person") return "/archive?" + new URLSearchParams({ q: text });
     const target = kind === "date" ? yearPath : kind === "case" ? casePath : browsePaths.has(statePath) ? statePath : countryPath;
@@ -269,34 +272,38 @@ export async function archiveDocument(c: Context<AccountEnv>) {
     try { const detail = JSON.parse(row.detail ?? "{}"); if (Number.isSafeInteger(detail.pr)) pr = detail.pr; } catch { /* No untrusted error text. */ }
     event = { ref: row.ref, at: row.at, pr };
   }
-  let copy: Copy | null = null;
-  let description = readDescription(null);
-  if (published && state.copyState === "ready" && row.copy_state === "ready" && event && row.copy_commit === event.ref) {
-    description = readDescription(row);
+  const ready = published && state.copyState === "ready" && row.copy_state === "ready" && event && row.copy_commit === event.ref;
+  const description = readDescription(ready ? row : null);
+  const readCopy = async () => {
+    if (!ready) return null;
     try {
       const object = await c.env.SCANS.get(`published/${document}/r1.json`);
       if (!object) throw new Error();
       const value = await object.json<Copy>();
-      if (value.document !== document || value.revision !== 1 || value.commit !== event.ref || !value.files || typeof value.files !== "object") throw new Error();
-      copy = value;
-    } catch { /* A failed copy never hides the D1 proof. */ }
-  }
+      if (value.document !== document || value.revision !== 1 || value.commit !== row.ref || !value.files || typeof value.files !== "object") throw new Error();
+      return value;
+    } catch { return null; /* A failed copy never hides the D1 proof. */ }
+  };
+  const readProof = async (): Promise<Proof> => {
+    const proof: Proof = { stamp: null, failed: false, ref: null };
+    if (!published) return proof;
+    if (stamp === undefined) return { ...proof, failed: true };
+    proof.stamp = stamp;
+    try {
+      if (stamp?.state === "stamped") {
+        proof.ref = (await c.env.DB.prepare("SELECT ref FROM events WHERE kind = 'stamp' AND idem_key = ?")
+          .bind(stamp.night + "/confirmed").first<{ ref: string }>())?.ref ?? null;
+        if (!proof.ref) throw new Error();
+      }
+    } catch { proof.failed = true; }
+    return proof;
+  };
+  const [browsePaths, copy, proof] = await Promise.all([readPaths(), readCopy(), readProof()]);
   const title = description.title || document;
   const original = copy && typeof copy.files[number + ".md"] === "string" ? parseOriginal(copy.files[number + ".md"]) : null;
   const english = copy && typeof copy.files[number + ".en.md"] === "string" ? parseEnglish(copy.files[number + ".en.md"]) : [];
   const audit = copy ? readAudit(copy.files[number + ".audit.json"], document) : null;
   const comparisons = audit && copy ? readingComparisons(audit, copy.files, number) : null;
-  const proof: Proof = { stamp: null, failed: false, ref: null };
-  if (published) {
-    try {
-      proof.stamp = await stampState(c.env.DB, document);
-      if (proof.stamp?.state === "stamped") {
-        proof.ref = (await c.env.DB.prepare("SELECT ref FROM events WHERE kind = 'stamp' AND idem_key = ?")
-          .bind(proof.stamp.night + "/confirmed").first<{ ref: string }>())?.ref ?? null;
-        if (!proof.ref) throw new Error();
-      }
-    } catch { proof.failed = true; }
-  }
   const language = metadata.language, inEnglish = !needsEnglish(language);
   const requested = c.req.query("view"), mode = inEnglish ? "original" : requested === "original" || requested === "english" || requested === "both" ? requested : description.title ? "english" : "original";
   const repository = archiveFor(c.env.ENVIRONMENT);
