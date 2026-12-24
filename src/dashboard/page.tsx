@@ -87,11 +87,9 @@ async function disputeNotices(db: D1Database, person: string) {
 
 // The documents behind a person's accepted work, by each award's unit: a page, a line's page (as they are cut now),
 // a flag's English round or, for a description check, the document. Third readings are `reading` rows.
-export const publishedSql = `SELECT f.document, f.at, c.title FROM events f
-JOIN projects p ON p.id = f.collection AND p.kind = 'collection' AND p.state IN ('open', 'paused')
-LEFT JOIN copies c ON c.document = f.document AND c.revision = 1 AND c.state = 'ready' AND c."commit" = f.ref
-WHERE f.kind = 'finished' AND f.idem_key IN (
-  SELECT 'publication:' || CASE g.work WHEN 'description_check' THEN g.unit ELSE coalesce(u.document, e.document) END || ':1'
+// CROSS JOIN keeps the person's work first: from `events_finished_at` every view would walk all published documents.
+const publishedSql = `WITH worked AS (
+  SELECT DISTINCT 'publication:' || CASE g.work WHEN 'description_check' THEN g.unit ELSE coalesce(u.document, e.document) END || ':1' AS key
   FROM ledger g INDEXED BY ledger_person_status
   LEFT JOIN lines l ON g.work = 'settling' AND l.id = g.unit
   LEFT JOIN units u ON u.id = CASE WHEN g.work = 'settling' THEN l.unit
@@ -99,8 +97,12 @@ WHERE f.kind = 'finished' AND f.idem_key IN (
   LEFT JOIN flags x ON g.work IN ('bilingual_passage', 'flag_check') AND x.id = g.unit
   LEFT JOIN english e ON e.id = x.round
   WHERE g.person = ?1 AND g.status IN ('counted', 'released') AND g.work IN
-    ('reading', 'translation', 'arbitration', 'settling', 'bilingual_passage', 'flag_check', 'description_check'))
-AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = f.document AND h.text_use = 'held')
+    ('reading', 'translation', 'arbitration', 'settling', 'bilingual_passage', 'flag_check', 'description_check')
+)
+SELECT f.document, f.at, c.title FROM worked w CROSS JOIN events f ON f.kind = 'finished' AND f.idem_key = w.key
+JOIN projects p ON p.id = f.collection AND p.kind = 'collection' AND p.state IN ('open', 'paused')
+LEFT JOIN copies c ON c.document = f.document AND c.revision = 1 AND c.state = 'ready' AND c."commit" = f.ref
+WHERE NOT EXISTS (SELECT 1 FROM units h WHERE h.document = f.document AND h.text_use = 'held')
 ORDER BY f.at DESC, f.document LIMIT 3`;
 type Published = { document: string; at: number; title: string | null };
 
