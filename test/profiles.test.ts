@@ -1198,14 +1198,14 @@ it("Profile links point at Progress", async () => {
 });
 
 describe("The card is a picture of a real page the person's agent read", () => {
-  // A 16 x 16 grey WebP stands in for each page copy; the scans bucket keeps its digest as the loader does.
-  const webp = Uint8Array.from(atob("UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoQABAAAgA0JaQAA3AA/t6sAAA="), letter => letter.charCodeAt(0));
+  // A 16 x 16 grey JPEG, as the loaders make them, stands in for each page copy; the scans bucket keeps its digest as the loader does.
+  const page = Uint8Array.from(atob("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAQABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwAooooA/9k="), letter => letter.charCodeAt(0));
   const live = () => Object.assign(profileEnv(), { ENVIRONMENT: "production" as "staging" });
   async function shown(id: string, { file = "volume", document = "d001", place = 1, kind = "typed_text", reader = "volunteer", work = "reading", time = at } = {}) {
     const digest = Array.from(id, letter => letter.charCodeAt(0).toString(16)).join("").padEnd(64, "0");
     await db.prepare(`INSERT INTO units (id, collection, document, state, opened_at, changed_at, file, holder_page, scan_sha256, scan_use, scan_page_sha256, page_kind)
       VALUES (?1, 'archive', ?2 || '/' || ?3, 'read_twice', 0, 0, ?2, ?4, ?5, 'shown', ?5, ?6)`).bind(id, file, document, place, digest, kind).run();
-    await testEnv().SCANS.put(`scans/${file}/p${String(place).padStart(3, "0")}.page`, webp, { customMetadata: { sha256: digest } });
+    await testEnv().SCANS.put(`scans/${file}/p${String(place).padStart(3, "0")}.page`, page, { customMetadata: { sha256: digest } });
     if (reader) {
       await awards(reader, work, 1, { prefix: "award-" + id, document: file + "/" + document, start: time });
       if (work === "settling") await db.prepare("INSERT INTO lines (id, unit, status, opened_at) VALUES (?, ?, 'decided', 0)").bind("line-" + id, id).run();

@@ -10,7 +10,7 @@ import { profileName, sitePrivatePath } from "./card";
 import { cardStamps, cardSvg, imageAspect } from "./images";
 import { ProfilePage, type ProfileValues } from "./page";
 import { documents, placings, profilePerson, publicAgents, teamName, weeks, type ProfilePerson } from "./reads";
-import { draw, png, renderer, sheet } from "./render";
+import { draw, pixels, png, renderer, sheet } from "./render";
 import { readShare, sharedWork, shapes, shareWords, type Shape } from "./share";
 
 export async function readProfileValues(c: Context<AccountEnv>, person: ProfilePerson, at: number): Promise<ProfileValues> {
@@ -113,6 +113,6 @@ async function makePicture(c: Context<AccountEnv>, card: Parameters<typeof cardS
     if (!response.ok) throw new Error("Image style unavailable");
     return response.text();
   }), renderer(c.env.ASSETS, origin)] as [Promise<string>, Promise<string>, ReturnType<typeof renderer>]);
-  const page = await png(sheet(await made.decode(scan.buffer), imageAspect(shape), shape === "tall" ? 1000 : 780));
+  const page = await png(sheet(pixels(made, scan), imageAspect(shape), shape === "tall" ? 1000 : 780));
   return draw(made, cardSvg(card, shape, "data:image/png;base64," + encodeBase64(page.buffer), { tokens, card: style }));
 }
