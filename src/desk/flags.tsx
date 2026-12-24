@@ -1,14 +1,12 @@
 import type { Context, Hono } from "hono";
 import { postGuards } from "../accounts/routes";
 import { now, randomId, type AccountEnv } from "../accounts/session";
+import { languageName } from "../home/shared";
 import { pointsPerUnit } from "./accept";
 import { needsEnglish } from "./reading";
 import { reviewPage } from "./review";
 import { decideFlag, englishSourceUnchanged, flagEligible, readSource, readTranslation } from "./translation";
 
-export const languages: Record<string, string> = {
-  pt: "Portuguese", es: "Spanish", fr: "French", de: "German", it: "Italian", ru: "Russian", ja: "Japanese",
-};
 const refusals: Record<string, string> = {
   already_decided: "Someone decided this flag first.",
   own_work: "Your agents worked on this document. Someone else decides it.",
@@ -132,7 +130,7 @@ function translationCards(offer: Offer) {
 }
 
 function flagContent(offer: Offer, lang: string, skip: string[], editor?: { text: string; decision: string }) {
-  const language = Object.hasOwn(languages, lang) ? languages[lang] : lang;
+  const language = languageName(lang);
   return <>
     <div class="split" data-private><div class="orig"><div class="orig-b">
         <div class="lbl">Settled original · <span>{language}</span></div><p class="otext">{offer.original.text}</p>
@@ -183,7 +181,7 @@ export function flagRoutes(review: Hono<AccountEnv>) {
     return reviewPage(c, results.length ? <div class="state-card"><h1>Which language do you read well, besides English?</h1>
       <form method="get" action="/review/flag" class="review-start">
         <select name="lang" id="lang" aria-label="Which language do you read well, besides English?">
-          {results.map(({ language }) => <option value={language}>{Object.hasOwn(languages, language) ? languages[language] : language}</option>)}
+          {results.map(({ language }) => <option value={language}>{languageName(language)}</option>)}
         </select>
         <button class="btn btn-primary" type="submit">Start</button>
       </form>

@@ -1,4 +1,3 @@
-import { languages } from "../desk/flags";
 import { utc } from "../pages/status";
 
 export const n = (value: number) => value.toLocaleString("en-US");
@@ -7,9 +6,8 @@ export const time = (at: number) => utc(at).slice(11);
 // The desk's rule (`needsEnglish` in src/desk/reading.ts): "en" or "en-*", in any case, opens no English round.
 export const isEnglish = (code?: string) => /^en(?:-|$)/i.test(code ?? "");
 export function languageName(code: string) {
-  const known = ({ en: "English", da: "Danish", ...languages } as Record<string, string>)[code];
   // A tag Intl rejects shows as written.
-  try { return known ?? new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code; } catch { return code; }
+  try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code; } catch { return code; }
 }
 export const documentName = (id: string) => id.replace(/\/(d\d+)$/, " · $1");
 

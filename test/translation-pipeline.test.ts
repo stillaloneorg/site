@@ -1012,6 +1012,12 @@ it("shows the shared flag total and a gap on Review when the snapshot is missing
   } finally { read.mockRestore(); }
 });
 
+it("names a collection's language in full on the flag pages", async () => {
+  const reviewer = await flagReviewer("paper_czech");
+  await project("czech-slips", "cs");
+  expect(await (await reviewer.browser.get("/review/flags")).text()).toContain('<option value="cs">Czech</option>');
+});
+
 it("declares distinct enabled languages and protects the flag routes", async () => {
   const reviewer = await flagReviewer("paper_languages");
   let response = await reviewer.browser.get("/review/flags");
@@ -1032,7 +1038,7 @@ it("declares distinct enabled languages and protects the flag routes", async () 
   expect(html).toContain('<select name="lang" id="lang"');
   expect([...html.matchAll(/<option value="([^"]*)">([^<]*)<\/option>/g)].map(m => [m[1], m[2]]))
     .toEqual([["de", "German"], ["es", "Spanish"], ["fr", "French"], ["it", "Italian"],
-      ["ja", "Japanese"], ["nl", "nl"], ["pt", "Portuguese"], ["ru", "Russian"], ["zz", "zz"]]);
+      ["ja", "Japanese"], ["nl", "Dutch"], ["pt", "Portuguese"], ["ru", "Russian"], ["zz", "zz"]]);
   expect(html).toContain('type="submit">Start</button>');
   redirect(await reviewer.browser.get("/review/flag"), "/review/flags");
   const before = await flagSnapshot();
