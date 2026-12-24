@@ -3023,11 +3023,11 @@ describe("Take part", () => {
       .toEqual(["1,200 pages, measured", "7,388 digital objects, stated by the holder",
         "7,700+ (pages on the mirror only, not the holder's total), claimed", "9,358 pages, stated by the holder", null]);
     // The same words on every page that shows an entry: C0283 is claimed in the committed catalogue.
-    const expected: Record<string, string> = { C0019: "10,781 pages, measured",
+    const expected: Record<string, string> = { C0444: "3,837 pages, measured",
       C0283: "9,358 pages, claimed" };
     const takePart = (await homeOne((await getTakePart()).html, "#coming")).text;
     for (const words of Object.values(expected)) expect(takePart).toContain(words);
-    for (const [id, country] of [["C0019", "au"], ["C0283", "gb"]]) {
+    for (const [id, country] of [["C0444", "no"], ["C0283", "gb"]]) {
       const entries = catalogue.collections.filter(row => row.country === country.toUpperCase());
       const index = entries.findIndex(row => row.id === id);
       expect(index).toBeGreaterThanOrEqual(0);
