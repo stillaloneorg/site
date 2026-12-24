@@ -24,8 +24,9 @@ export const descriptions = {
 };
 
 // A page other than Home and About names the project itself: a crawler does not follow an @id to another page.
+// Google asks for a Person or an Organization as a dataset's creator, so the wider type is named too.
 export function projectRef(origin: string) {
-  return { "@type": "ResearchProject", "@id": origin + "/#project", name: "Still Alone", url: origin + "/" };
+  return { "@type": ["Organization", "ResearchProject"], "@id": origin + "/#project", name: "Still Alone", url: origin + "/" };
 }
 
 export function researchProject(origin: string) {

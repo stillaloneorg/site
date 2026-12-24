@@ -1303,12 +1303,12 @@ describe("Archive Browse and results", () => {
     expect(html.match(/name="description"/g)).toHaveLength(1);
     expect(html).toContain('rel="canonical" href="https://site.test/archive"');
     const encoded = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1];
-    expect(encoded.length).toBeLessThan(1024);
+    expect(encoded.length).toBeLessThan(1200);
     expect(JSON.parse(encoded)).toMatchObject({ "@type": ["CollectionPage", "DataCatalog"], name: "Archive" });
     const site = "https://site.test";
     expect(JSON.parse(encoded).dataset).toEqual([{ "@type": "Dataset", "@id": site + "/archive#catalogue", name: "Catalogue of government UFO and UAP collections",
       description: "863 collections in 63 countries and international bodies, with holder, languages, years and size.",
-      url: site + "/archive", creator: { "@id": site + "/#project" }, dateModified: catalogue.meta.made, isAccessibleForFree: true, license: "https://creativecommons.org/licenses/by/4.0/",
+      url: site + "/archive", creator: { "@type": ["Organization", "ResearchProject"], "@id": site + "/#project", name: "Still Alone", url: site + "/" }, dateModified: catalogue.meta.made, isAccessibleForFree: true, license: "https://creativecommons.org/licenses/by/4.0/",
       distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: site + "/data/catalogue.csv" }] }]);
     expect(JSON.parse(encoded).dataset[0].description.length).toBeGreaterThan(50);
     expect(text(html)).toContain("863 collections in 63 countries and international bodies.");

@@ -660,13 +660,12 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
   const showCollections = !active.length || !!country || !!collection || !!words;
   const open = projects.filter(p => p.state === "open").length;
   const description = `${count(catalogue.meta.primaries, "collection")} of government UFO and UAP files from ${countryCount} countries and international bodies: who holds them, which are open for reading, and the text published so far.`;
-  // The catalogue is the one dataset the Archive has before anything is published; a collection's own is described on its page.
+  // The catalogue only: Google reads a bare @id here as a dataset with no name, and each collection's own is described on its page.
   const datasets = [{ "@type": "Dataset", "@id": url.origin + "/archive#catalogue", name: "Catalogue of government UFO and UAP collections",
     description: `${count(catalogue.meta.primaries, "collection")} in ${countryCount} countries and international bodies, with holder, languages, years and size.`,
-    url: url.origin + "/archive", creator: { "@id": url.origin + "/#project" }, dateModified: catalogue.meta.made, isAccessibleForFree: true,
+    url: url.origin + "/archive", creator: projectRef(url.origin), dateModified: catalogue.meta.made, isAccessibleForFree: true,
     license: "https://creativecommons.org/licenses/by/4.0/",
-    distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: url.origin + "/data/catalogue.csv" }] },
-  ...projects.filter(p => progress.get(p.id)?.documents_finished).map(p => ({ "@id": url.origin + path(p.id) + "#dataset" }))];
+    distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: url.origin + "/data/catalogue.csv" }] }];
   const structured = { "@context": "https://schema.org", "@type": ["CollectionPage", "DataCatalog"], name: "Archive",
     url: url.origin + "/archive", description, inLanguage: "en", publisher: projectRef(url.origin),
     dataset: datasets };

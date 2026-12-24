@@ -1133,9 +1133,8 @@ describe("Archive page structured data", () => {
           publisher: projectRef(requestOrigin),
           dataset: [{ "@type": "Dataset", "@id": requestOrigin + "/archive#catalogue", name: "Catalogue of government UFO and UAP collections",
             description: "863 collections in 63 countries and international bodies, with holder, languages, years and size.",
-            url: requestOrigin + "/archive", creator: { "@id": requestOrigin + "/#project" }, dateModified: catalogue.meta.made, isAccessibleForFree: true, license: "https://creativecommons.org/licenses/by/4.0/",
-            distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: requestOrigin + "/data/catalogue.csv" }] },
-          ...["br-records", project].map(id => ({ "@id": requestOrigin + "/archive/" + id + "#dataset" }))],
+            url: requestOrigin + "/archive", creator: projectRef(requestOrigin), dateModified: catalogue.meta.made, isAccessibleForFree: true, license: "https://creativecommons.org/licenses/by/4.0/",
+            distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: requestOrigin + "/data/catalogue.csv" }] }],
         });
         expect(description).toBe("863 collections of government UFO and UAP files from 63 countries and international bodies: who holds them, which are open for reading, and the text published so far.");
         expect((await elements(html, 'link[rel="canonical"]'))[0].attrs.href).toBe(requestOrigin + "/archive");
