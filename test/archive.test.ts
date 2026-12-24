@@ -24,6 +24,7 @@ import { seedCollections } from "./fixtures/collections";
 import { translationFixtures } from "./translation-fixtures";
 import { device, signedInPerson, testEnv } from "./helpers/sign-in";
 import * as stamps from "../src/desk/stamps";
+import { countRoundTrips } from "./helpers/round-trips";
 
 describe("Document page", () => {
   const collection = "br-paper", file = collection + "/slips", document = file + "/d001";
@@ -85,6 +86,22 @@ describe("Document page", () => {
     expect(words(html)).toContain("Waiting for a second reading.");
     for (const secret of ["Écho", "reed", "Proof", 'class="record"', "raw-1", commit]) expect(html).not.toContain(secret);
     expect(html).toContain('id="findIn"'); expect(html).toContain("disabled"); expect(read).not.toHaveBeenCalled();
+  });
+  // Mutation: archiveDocument, documentState or publicationState waits for a read whose answer the next one does not need.
+  it("A document answers in two round trips, read or unread, and in three when signed in", async () => {
+    const trips = async (signedIn = false) => {
+      const counted = countRoundTrips(environment);
+      const visitor = device(counted.environment);
+      if (signedIn) await signedInPerson(environment, {}, visitor);
+      counted.count.trips = 0;
+      const response = await visitor.get("/archive/" + document);
+      return [response.status, counted.count.trips, (await response.text()).includes("Écho")];
+    };
+    expect(await trips()).toEqual([200, 2, false]);
+    await publish();
+    await db.prepare("UPDATE copies SET sighting_country = 'BR' WHERE document = ?").bind(document).run();
+    expect(await trips()).toEqual([200, 2, true]);
+    expect(await trips(true)).toEqual([200, 3, true]);
   });
   it("D02 Held after publication and invalid or unknown addresses are shared 404", async () => {
     await publish(); await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(file + "/p002").run();
@@ -1100,6 +1117,18 @@ describe("Archive Browse and results", () => {
       expect(html.split('data-country="' + code + '"')[1].split("</a>")[0]).toContain("c-" + fill);
     }
     expect(text(html.split("Sighting places")[1])).toContain("Brazil 1");
+  });
+
+  // Mutation: archiveBrowse, Band or searchArchive waits for a read whose answer the next one does not need.
+  it("Archive answers in two round trips, three with a sighting filter and four with a word search", async () => {
+    await record(1); await record(2); await total(2);
+    await rebuildBrowsePages(db, at);
+    for (const [path, trips] of [["/archive", 2], ["/archive?country=br", 2], ["/archive?place=us-nm", 3], ["/archive?q=Roswell", 4]] as const) {
+      const counted = countRoundTrips(environment);
+      const html = await (await device(counted.environment).get(path)).text();
+      expect(ids(html), path).toContain("d001");
+      expect(counted.count.trips, path).toBe(trips);
+    }
   });
 
   it("Two filters and a search in one address", async () => {
