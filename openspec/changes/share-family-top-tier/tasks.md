@@ -1,7 +1,7 @@
 ## 1. Before the build
 - [ ] 1.1 @fredestante answers FAM1 to FAM4; the specs take the answers.
 - [ ] 1.2 M1: score the four same-family pairs and write the totals in `design.md`. Over the stop number, end here.
-- [ ] 1.3 Count, read-only, how many waiting pages were first read by a top-tier model, and how many translation rounds wait on a top-tier translation A.
+- [x] 1.3 Count, read-only, how many waiting pages were first read by a top-tier model, and how many translation rounds wait on a top-tier translation A. Done on 24 December: 264 of 269 pages, no round (design, Context).
 
 ## 2. FM2a: readers and translators (first pull request)
 - [ ] 2.1 `firstTwoSql` in `src/science/rule.ts`; use it in the choice, take and send of second readings and of translation B, and in `recordReading`'s guard.

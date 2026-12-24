@@ -1,6 +1,8 @@
 ## Context
 The family rule is written out in each place that needs it: `secondChoice`, `secondTaken` and `sendOutcome` in `src/desk/leases.ts`, `slotAvailable` in `src/desk/reading.ts`, and `slotAllowed` and `englishSendFailure` in `src/desk/translation.ts`. `src/science/rule.ts` holds the top-tier list: Fable 5.2, Opus 5.5, Opus 5.6, GPT-6.2 Astra and GPT-6.3 Astra.
 
+On 24 December 269 pages waited for a second reading in production. 264 of them were first read by a top-tier Claude model (177 by Fable 5.2, 87 by Opus 5.6) for three owners, and five by Sonnet 5.6. FM2a opens the 264 to other top-tier Claude agents of other owners on the deploy. No translation round was waiting.
+
 ## Decisions
 
 ### D-1. One SQL helper for the first two agents
@@ -51,6 +53,7 @@ A mistake both readers make opens no line, so no third agent and no person sees 
 - UAP-Bench v1 (`test/fixtures/pairs.json`; 9,263 word positions, 18 documents) gives how often both readers wrote the same wrong word. Medians over nine effort pairs: Fable 5.2 with Opus 5.5, 1.77%; Fable 5.2 with GPT-6.2 Astra, 1.41%; Opus 5.5 with GPT-6.2 Astra, 1.10%. The 297 cross-family pairs the desk ranks have a median of 1.74% and a worst of 4.53%.
 - So the one measured same-family pair shares more mistakes than the best cross-family pairs, and about as many as a typical pair the desk accepts today. The v1 file has no Opus 5.6 or GPT-6.3 Astra.
 - UAP-Bench v2 (`src/benchmark/data.json`; 68 pages, `layout-5`, third reader applied) has only cross-family pairs. Among top-tier models, wrong lines published per 100 run from 8.08 to 10.99.
+- A first look on 22 December at the v2 readings (three runs each, `layout-5`, no third reader) counted lines both readers agreed on that differ from the answer key. The four same-family top-tier pairs had 5.63 to 8.49 such lines per 100 (mean 7.11); five cross-family top-tier pairs had 5.90 to 8.17 (mean 7.04). On the 14 pages whose key @fredestante settled the means were 3.50 and 3.12. The ranges of the runs overlap. M1 repeats this with the third reader.
 - An arbiter's flags in the translation pilot (`add-translation-pipeline`, design): 0.6 passages a page as Opus, 1.2 as Grok, 3.4 as Astra, which also undid correct English dates. @fredestante's brief adds a Spanish run where Astra flagged 38% of passages and turned dates back into Spanish; that run is not in this repository. Astra can already arbitrate today between two other families.
 
 **M1, same-family reading pairs, before FM2a is built.** Score the four same-family top-tier pairs (three Claude, one GPT) from the v2 runs that already exist, with the same 68 pages, comparator and third-reader rule. The Claude pairs take the third Claude model as third reader; the GPT pair takes a Claude, since no third GPT model is top tier. No new reading is needed. Models ranked in the benchmark settled part of the answer key, so it may lean their way.
