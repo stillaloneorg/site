@@ -233,6 +233,15 @@ it("The wall carries no per-page nodes", async () => {
   expect(await fragment(wall, ".w-rest")).toContain('class="w-o"');
 });
 
+it("The wall places prefixes that are not countries", async () => {
+  const env = testEnv();
+  await collection(env, "su-files", "Soviet files", [400, 0, 0, 0, 0]);
+  await collection(env, "nato-files", "NATO files", [200, 0, 0, 0, 0]);
+  await collection(env, "official-files", "Official files", [100, 0, 0, 0, 0]);
+  const wall = await fragment(await getPage(env, path), ".wall");
+  expect((await elements(wall, ".w-l b")).map(el => el.text)).toEqual(["Soviet Union", "International bodies"]);
+});
+
 it("Every stage with a page keeps at least one dot", async () => {
   const env = testEnv();
   await collection(env, "us-bluebook", "Blue Book", [128730, 60, 40, 20, 5]);
