@@ -247,17 +247,7 @@
      "ratio": 1.298,
      "caption": "Quilted type surface, brown color"
     },
-    {
-     "page": "us-pursue/DOW-UAP-D265-Project_Blue_Book_July_1952_File_Folder_1_ Washington_DC-1952.pdf/p104",
-     "crop": [
-      0.0872,
-      0.1894,
-      0.8547,
-      0.6061
-     ],
-     "ratio": 2.4,
-     "caption": "Newspaper clipping, Washington, 1952"
-    },
+    { "page": "us-bluebook/446392145/p578", "crop": [0.27, 0.472, 0.962, 0.893], "ratio": 2.417, "caption": "Three shapes over the hills" },
     {
      "page": "us-bluebook/28931059/p027",
      "crop": [

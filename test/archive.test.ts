@@ -26,7 +26,7 @@ import { device, signedInPerson, testEnv } from "./helpers/sign-in";
 import * as stamps from "../src/desk/stamps";
 import { forgetKept } from "../src/home/counts";
 import picks from "../src/discovery/picks.json";
-import { picturesKey, writePictures, type Pictures } from "../src/discovery/pictures";
+import { kindKey, picturesKey, writePictures, type Pictures } from "../src/discovery/pictures";
 import { countRoundTrips } from "./helpers/round-trips";
 
 describe("Document page", () => {
@@ -1231,12 +1231,15 @@ describe("Archive Browse and results", () => {
       await nightly();
       const uruguay = await file("uy");
       expect(uruguay).toMatchObject({ as_of: at, counts: { photograph: 3, unmarked: 1, map: 250 } });
-      expect(uruguay.pages.photograph).toEqual([1, 3, 2].map(n => [id(n), digest(n, "small")]));
-      expect(uruguay.pages.map).toHaveLength(240);
+      expect(uruguay.pages.photograph).toEqual([1, 3, 2].map(id));
+      expect(uruguay.pages.map).toHaveLength(120);
+      expect(uruguay.covers).toEqual({ "uy-cridovni": id(1) });
+      expect(await (await bucket().get(kindKey("uy", "map")))!.json()).toHaveLength(250);
+      expect(await bucket().get(kindKey("uy", "unmarked"))).toBeNull(); // No button, no list.
       expect((await file("br")).counts).toEqual({ photograph: 1 });
       expect(await bucket().get(picturesKey("fr"))).toBeNull();
-      const notes: string[] = [], put = vi.fn(async (key: string) => { if (key.endsWith("/br.json")) throw new Error("Invented R2 failure"); });
-      expect(await writePictures(db, { put } as unknown as R2Bucket, at, notes)).toBe(put.mock.calls.length - 1);
+      const notes: string[] = [], put = vi.fn(async (key: string) => { if (key.includes("/br")) throw new Error("Invented R2 failure"); });
+      expect(await writePictures(db, { put } as unknown as R2Bucket, at, notes)).toBe(3); // Uruguay's file and its two lists
       expect(notes).toEqual(["pictures br failed"]);
     });
 

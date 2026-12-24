@@ -10,7 +10,7 @@ import { readCollectionTotals } from "../home/counts";
 import { notFoundHandler } from "../pages/routes";
 import { Pager, render } from "./pages";
 import picked from "./picks.json";
-import { picturesKey, type PictureKind, type Pictures } from "./pictures";
+import { buttons, kindKey, picturesKey, type Button, type PictureKind, type Pictures } from "./pictures";
 import { countryName } from "./places";
 
 type Entry = typeof catalogue.collections[number];
@@ -30,9 +30,6 @@ export const heldIn = Object.entries(catalogue.countries).sort(([, a], [, b]) =>
 const named = (code: string, name: string) => code === "INT" ? "international bodies" : (/^(United|Nether|Philipp|Falkland)/.test(name) ? "the " : "") + name;
 const held = (code: string, name: string) => (code === "INT" ? "held by " : "held in ") + named(code, name);
 
-const buttons = { photograph: "Photographs", drawing: "Drawings and charts", map: "Maps", form_handwritten: "Handwritten forms",
-  handwritten_text: "Handwritten pages", teletype: "Telexes" } as const;
-type Button = keyof typeof buttons;
 const buttonKinds = Object.keys(buttons) as Button[];
 
 const drawers: Record<string, typeof kindLabels[number] | null> = {
@@ -55,11 +52,8 @@ async function readCollections(db: D1Database): Promise<Collection[] | null> {
   } catch { return null; }
 }
 
-async function readPictures(bucket: R2Bucket, code: string): Promise<Pictures | null> {
-  try {
-    const file = await (await bucket.get(picturesKey(code)))?.json<Pictures>();
-    return file?.counts && file.pages ? file : null;
-  } catch { return null; }
+async function readFile<T>(bucket: R2Bucket, key: string): Promise<T | null> {
+  try { return await (await bucket.get(key))?.json<T>() ?? null; } catch { return null; }
 }
 
 // The pages about to be shown that the scan route would serve now, looked up by id. Staging shows scans to signed-in people only.
@@ -80,7 +74,7 @@ function mixed(pictures: Pictures | null): string[] {
   const lists = [...buttonKinds, ...(Object.keys(pages) as PictureKind[]).filter(kind => !(kind in buttons))]
     .flatMap(kind => kind === "blank" || !pages[kind] ? [] : [pages[kind]]);
   const longest = Math.max(0, ...lists.map(list => list.length));
-  return Array.from({ length: longest }, (_, i) => lists.flatMap(list => list[i] ? [list[i][0]] : [])).flat();
+  return Array.from({ length: longest }, (_, i) => lists.flatMap(list => list[i] ? [list[i]] : [])).flat();
 }
 
 /** The nearest countries with pages here; international bodies have no place of their own and are nobody's neighbour. */
@@ -164,20 +158,22 @@ export async function countryPage(c: Context<AccountEnv>) {
   if (kinds.length > 1 || pages.length > 1 || !/^[1-9]\d?$/.test(pages[0] ?? "1") || (kind === undefined ? page > 1 : !Object.hasOwn(buttons, kind)))
     return notFoundHandler(c);
   const code = written.toUpperCase(), address = countryPath(code), canonical = url.origin + address;
-  const [collections, pictures] = await Promise.all([readCollections(c.env.DB), readPictures(c.env.EXPORTS, code)]);
+  const [collections, pictures, all] = await Promise.all([readCollections(c.env.DB), readFile<Pictures>(c.env.EXPORTS, picturesKey(code)),
+    kind ? readFile<string[]>(c.env.EXPORTS, kindKey(code, kind)) : null]);
   const mine = collections?.filter(collection => collection.code === code) ?? [];
   const total = mine.reduce((sum, { pages }) => sum + pages, 0), read = mine.reduce((sum, collection) => sum + collection.read, 0);
-  const listed = kind && pictures?.pages[kind], last = Math.ceil((listed?.length ?? 0) / kindPageSize);
+  // A list outlives the last page of its kind; the country's own file says whether the kind still has any.
+  const listed = kind && pictures?.counts[kind] ? all : null, last = Math.ceil((listed?.length ?? 0) / kindPageSize);
   // Only what is known decides a 404: without last night's file, or after a failed read, the pages are a gap.
-  if (kind && collections && (!mine.length || (pictures && page > last))) return notFoundHandler(c);
+  if (kind && collections && (!mine.length || (pictures && (!pictures.counts[kind] || (listed && page > last))))) return notFoundHandler(c);
 
   const titles = new Map(mine.map(({ id, title }) => [id, title]));
   const choice = mine.length && !kind ? picks[written] : undefined, chosen = choice ? [choice.hero, ...choice.wall.flat()] : [];
   const queue = kind ? [] : mixed(pictures);
   // More candidates than tiles: some are other pages of one document, a pick, or held since last night.
-  const candidates = kind ? (listed ?? []).slice((page - 1) * kindPageSize, page * kindPageSize).map(([id]) => id) : queue.slice(0, 4 * tileCount);
+  const candidates = kind ? (listed ?? []).slice((page - 1) * kindPageSize, page * kindPageSize) : queue.slice(0, 4 * tileCount);
   const from = (id: string) => (page: string) => page.startsWith(id + "/");
-  const covers = kind ? [] : mine.flatMap(({ id }) => queue.filter(from(id)).slice(0, 2));
+  const covers = kind ? [] : mine.flatMap(({ id }) => pictures?.covers[id] ?? []);
   const served = mine.length ? await readServed(c, [...chosen.map(pick => pick.page), ...candidates, ...covers]) : new Map<string, Served>();
   const show = (pick?: Pick) => pick && served?.get(pick.page)?.page ? pick : undefined;
   const hero = show(choice?.hero), wall = (choice?.wall ?? []).map(row => row.filter(show)).filter(row => row.length);
@@ -212,7 +208,8 @@ export async function countryPage(c: Context<AccountEnv>) {
 
   if (kind) return render(c, `${buttons[kind]}: ${title}${page > 1 ? `, page ${page}` : ""}`, description, canonical, data, <>
     <Hero name={name} hidden={" UFO files: " + buttons[kind]} low />{bar}
-    <div class="wrap cx">{!served || !pictures || !collections ? <p class="cx-gap">— Pages unavailable.</p> : grid}
+    <div class="wrap cx">{!served || !listed || !collections ? <p class="cx-gap">— Pages unavailable.</p> : grid}
+      {listed && pictures && pictures.counts[kind]! > listed.length && page === last && <p class="cx-sub">These are the first {number(listed.length)} of {number(pictures.counts[kind]!)}.</p>}
       <Pager page={page} last={last || 1} link={n => `${address}?kind=${kind}${n > 1 ? "&page=" + n : ""}`} /></div></>, [stylesheet, "/assets/sightings/v2/sightings.css"]);
 
   const papers = hero ? [] : tiles.filter(unit => unit.page).slice(0, 2);
@@ -238,9 +235,9 @@ export async function countryPage(c: Context<AccountEnv>) {
       {mine.length > 0 && <section><h2>{numerals[mine.length] ?? number(mine.length)} {mine.length === 1 ? "collection" : "collections"} to open</h2>
         <div class="cx-covers">{mine.map(({ id, title, pages }) => {
           const pick = chosen.find(pick => from(id)(pick.page) && show(pick));
-          const unit = covers.filter(from(id)).map(page => served?.get(page)).find(unit => unit?.small);
+          const unit = served?.get(pictures?.covers[id] ?? "");
           return <a href={archivePath(id)}><span class="cx-cover">{pick ? <Crop pick={pick} digest={served!.get(pick.page)!.page!} alt="" />
-            : unit ? <img src={scan(unit.id, "small", unit.small!)} alt="" width="240" height="320" loading="lazy" /> : <CountryArt code={code} />}</span>
+            : unit?.small ? <img src={scan(unit.id, "small", unit.small)} alt="" width="240" height="320" loading="lazy" /> : <CountryArt code={code} />}</span>
             <b>{title}</b><small>{count(pages, "page")}</small></a>;
         })}</div></section>}
       {rest.length > 0 && <section class="cx-later"><h2>Still out there</h2>
