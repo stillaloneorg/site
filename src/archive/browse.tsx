@@ -9,7 +9,8 @@ import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { drawingStyles, SpottingCard } from "../design/drawings";
 import { cookieTheme, Shell } from "../design/shell";
 import { stampState } from "../desk/stamps";
-import { readPublication, utc } from "../pages/status";
+import { STALE_AFTER_SECONDS, utc } from "../pages/status";
+import { readTotals } from "../desk/totals";
 import { catalogue, kindLabels, shortYears } from "./catalogue";
 import { projectRef } from "../discovery/site";
 import mappings from "./projects.json";
@@ -42,7 +43,9 @@ const path = (document: string) => "/archive/" + document.split("/").map(encodeU
 const query = (values: Record<string, string>) => "/archive?" + new URLSearchParams(values);
 const checkedCases = () => (cases as NamedCase[]).filter(item => item.checked);
 export const countriesOf = (project: string) => catalogueIds(project).flatMap(id => catalogue.collections.find(entry => entry.id === id)?.country ?? []);
-export const primaryOf = (project: string) => catalogue.collections.find(primary => primary.id === catalogueIds(project)[0]);
+// Looked up by id: the world map asks for every open collection once per country.
+const primaries = new Map(catalogue.collections.map(primary => [primary.id, primary]));
+export const primaryOf = (project: string) => primaries.get(catalogueIds(project)[0]);
 // A project made of several catalogue entries has no size, years or second title of its own: the first entry's would pass for the whole.
 export const onlyEntryOf = (project: string) => catalogueIds(project).length === 1 ? primaryOf(project) : undefined;
 // The first tier with a figure: measured, then stated by the holder, then claimed by others (design.md D-7). `value` only ranks and scales.
@@ -153,9 +156,12 @@ function Holders() {
 }
 
 export async function Band({ c, newest, failed }: { c: Context<AccountEnv>; newest?: Pick<CopyRow, "document" | "commit">; failed: boolean }) {
-  let citation: { address: string; payload: string; sha: string; stamped: string } | null = null, citationFailed = failed;
-  if (newest) {
+  let citationFailed = failed;
+  const readCitation = async () => {
+    if (!newest) return null;
     try {
+      const reading = stampState(c.env.DB, newest.document);
+      reading.catch(() => {}); // The await below reports it; a missing copy ends first.
       const object = await c.env.SCANS.get(`published/${newest.document}/r1.json`);
       if (!object) throw new Error();
       const copy = await object.json<{ document: string; revision: number; files: Record<string, string> }>();
@@ -166,19 +172,20 @@ export async function Band({ c, newest, failed }: { c: Context<AccountEnv>; newe
       const line = page.lines[0], file = newest.document.slice(0, newest.document.lastIndexOf("/"));
       const address = file + "/" + page.page + "/l" + line.n;
       const permalink = new URL(path(newest.document), c.req.url).href + "#" + page.page + "-l" + line.n;
-      citation = { address, sha: newest.commit, stamped: "", payload: `Still Alone, ${newest.document}, ${address}, commit ${newest.commit}, ${permalink}, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), Quoted as published.` };
-      const stamp = await stampState(c.env.DB, newest.document);
+      const citation = { address, sha: newest.commit, stamped: "", payload: `Still Alone, ${newest.document}, ${address}, commit ${newest.commit}, ${permalink}, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), Quoted as published.` };
+      const stamp = await reading;
       if (stamp?.state === "stamped") citation.stamped = ` · stamped ${stamp.night.replace(/^proofs\//, "")} 02:30 UTC`;
-    } catch { citationFailed = true; }
-  }
-  let stampWords: string[];
-  try {
+      return citation;
+    } catch { citationFailed = true; return null; }
+  };
+  const readStampWords = async () => { try {
     const stamp = await c.env.DB.prepare(`SELECT item, detail ->> '$.height' AS height FROM events
       WHERE kind = 'stamp' AND action = 'confirmed' ORDER BY id DESC LIMIT 1`).first<{ item: string; height: number }>();
     const night = stamp?.item.replace(/^proofs\//, "");
-    stampWords = stamp ? ["Stamped nightly.", `At 02:30 UTC, with Bitcoin block ${number(stamp.height)} as of ${night === new Date(now() * 1000).toISOString().slice(0, 10) ? "today" : night}.`]
+    return stamp ? ["Stamped nightly.", `At 02:30 UTC, with Bitcoin block ${number(stamp.height)} as of ${night === new Date(now() * 1000).toISOString().slice(0, 10) ? "today" : night}.`]
       : ["Changes to published files are stamped nightly.", "No confirmed stamp yet."];
-  } catch { stampWords = ["Stamped nightly.", "— Latest stamp unavailable."]; }
+  } catch { return ["Stamped nightly.", "— Latest stamp unavailable."]; } };
+  const [stampWords, citation] = await Promise.all([readStampWords(), readCitation()]);
   return <section class="hk band" aria-label="About this text"><div class="wrap hk-grid"><div><h2>How to cite a passage</h2>
     {citationFailed ? <p>— Citation unavailable.</p> : citation ? <><p>Every line has an address. Quote the address and the commit it was stamped in, and anyone can check it against the holder's page.</p>
       <div class="cite"><code>{citation.address} · commit {citation.sha.slice(0, 7)}{citation.stamped}</code>
@@ -228,10 +235,11 @@ const fields = Object.keys(labels) as Field[];
 const mainFields = fields.slice(0, 4);
 type Choices = Record<Field, Choice[]>;
 
-async function browseChoices(db: D1Database, projects: Project[]) {
-  const options: Choices = { place: [], year: [], case: [], conclusion: [],
-    collection: projects.map(p => ({ value: p.id, label: p.title })),
-    language: [...new Set(projects.map(p => p.language).filter(Boolean))].sort().map(value => ({ value, label: languageName(value) })) };
+const noChoices = (): Choices => ({ place: [], year: [], case: [], conclusion: [], collection: [], language: [] });
+
+// Collection and language stay empty here: they come from the registry.
+async function browseChoices(db: D1Database) {
+  const options = noChoices();
   let undetermined: number | null = null, asOf: number | null = null, failed = false;
   try {
     const rows = await db.prepare(`SELECT path, kind, value, documents, snapshot,
@@ -544,9 +552,8 @@ function Matches({ copy, hits, pair, index }: { copy: CopyRow; hits: Search["hit
       <a class="link-arrow" href={path(copy.document)}>Open document</a></div></div>;
 }
 
-async function Results({ c, url, finished, projects, result }: { c: Context<AccountEnv>; url: URL; finished: number | null;
-  projects: Project[]; result: Search }) {
-  const coverage = await searchCoverage(c.env.DB);
+async function Results({ c, url, finished, projects, result, coverage }: { c: Context<AccountEnv>; url: URL; finished: number | null;
+  projects: Project[]; result: Search; coverage: string[] }) {
   const words = url.searchParams.get("q") ?? "";
   const pairs = new Map(await Promise.all(result.shown.map(async document => [document,
     await searchPairs(c.env.SCANS, document, result.hits.filter(hit => hit.document === document).slice(0, 3))] as const)));
@@ -575,39 +582,68 @@ function matches(entry: Primary, words: string) {
   return [entry.english, entry.original, entry.holder, countryName(entry.country)].some(s => fold(s).includes(words));
 }
 
-export async function archiveBrowse(c: Context<AccountEnv>) {
-  c.header("Cache-Control", "private, no-cache");
-  const db = c.env.DB, url = new URL(c.req.url);
-  let projects: Project[] = [], registryFailed = false;
+async function readRegistry(db: D1Database): Promise<Project[] | null> {
   try {
     const rows = await db.prepare(`SELECT p.id, p.state, p.data,
       (SELECT min(opened_at) FROM files WHERE collection = p.id) AS opened
       FROM projects p WHERE p.kind = 'collection' AND p.state IN ('open', 'paused') ORDER BY p.id`)
       .all<{ id: string; state: string; data: string; opened: number | null }>();
-    projects = rows.results.map(row => ({ ...JSON.parse(row.data), id: row.id, state: row.state, opened: row.opened, shown: null }));
-  } catch { registryFailed = true; }
+    return rows.results.map(row => ({ ...JSON.parse(row.data), id: row.id, state: row.state, opened: row.opened, shown: null }));
+  } catch { return null; }
+}
+
+async function readProgress(db: D1Database) {
   const progress = new Map<string, Progress>();
-  if (projects.length) {
-    try {
-      const rows = await db.prepare(`SELECT collection, as_of, data FROM collection_totals
-        WHERE collection IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(projects.map(project => project.id)))
-        .all<{ collection: string; as_of: number; data: string }>();
-      for (const row of rows.results) {
-        if (now() - row.as_of > 900) continue;
-        try {
-          const values = JSON.parse(row.data);
-          if (!values || typeof values !== "object" || Array.isArray(values)) continue;
-          progress.set(row.collection, Object.fromEntries(Object.entries(values).filter((entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] >= 0)));
-        } catch { /* An unreadable collection publication leaves a gap. */ }
-      }
-    } catch { /* Row 23 has not supplied this table yet. */ }
-    // Shown pages come from the per-collection figures (one source, no count over units); a gap leaves the tag off.
-    for (const project of projects) project.shown = progress.get(project.id)?.pages_scan_shown ?? null;
+  try {
+    const rows = await db.prepare(`SELECT collection, as_of, data FROM collection_totals
+      WHERE collection IN (SELECT id FROM projects WHERE kind = 'collection' AND state IN ('open', 'paused'))`)
+      .all<{ collection: string; as_of: number; data: string }>();
+    for (const row of rows.results) {
+      if (now() - row.as_of > 900) continue;
+      try {
+        const values = JSON.parse(row.data);
+        if (!values || typeof values !== "object" || Array.isArray(values)) continue;
+        progress.set(row.collection, Object.fromEntries(Object.entries(values).filter((entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] >= 0)));
+      } catch { /* An unreadable collection publication leaves a gap. */ }
+    }
+  } catch { /* Row 23 has not supplied this table yet. */ }
+  return progress;
+}
+
+// The newest public copy for the citation and, without a word search, the page of documents and its count.
+async function readCopies(db: D1Database, snapshot: number, params: URLSearchParams, namedCase?: string) {
+  const statements = [db.prepare(`SELECT c.collection, c.document, c."commit", c.revision, c.finished_at
+    FROM copies c WHERE ${currentPublicCopy} ORDER BY c.finished_at DESC, c.document DESC LIMIT 1`).bind(snapshot)];
+  const { where, bindings } = copyFilters(params, namedCase);
+  if (!fold(params.get("q") ?? "")) {
+    const predicate = currentPublicCopy + where;
+    statements.push(db.prepare(`WITH picked AS MATERIALIZED (SELECT c.* FROM copies c WHERE ${predicate}
+      ORDER BY c.finished_at DESC, c.document DESC LIMIT 50 OFFSET ?)
+      SELECT c.*, ${cardInfo} AS card FROM picked c ORDER BY c.finished_at DESC, c.document DESC`)
+      .bind(snapshot, ...bindings, (Number(params.get("page") ?? 1) - 1) * 50));
+    if (where) statements.push(db.prepare(`SELECT count(*) AS n FROM copies c WHERE ${predicate}`).bind(snapshot, ...bindings));
   }
+  // D1 rejects the whole batch on one error. Retry separately so a failed list keeps its count and citation.
+  const [latest, rows, counts] = await db.batch(statements).catch(() =>
+    Promise.all(statements.map(statement => statement.all().catch(() => null))));
+  return { latest, rows, counts, where };
+}
+
+export async function archiveBrowse(c: Context<AccountEnv>) {
+  c.header("Cache-Control", "private, no-cache");
+  const db = c.env.DB, url = new URL(c.req.url), snapshot = now();
+  // Only these filters are checked against the choices read below; without one the documents are read at the same time.
+  const early = !fields.some(field => url.searchParams.get(field));
+  const [registry, progress, publication, browse, first] = await Promise.all([readRegistry(db), readProgress(db),
+    readTotals(db, ["documents_finished"]), browseChoices(db), early ? readCopies(db, snapshot, validated(url.searchParams, noChoices())) : null]);
+  const projects = registry ?? [], registryFailed = !registry;
+  // Shown pages come from the per-collection figures (one source, no count over units); a gap leaves the tag off.
+  for (const project of projects) project.shown = progress.get(project.id)?.pages_scan_shown ?? null;
   // The largest first, here and in the Collection menu.
   projects.sort((a, b) => (progress.get(b.id)?.pages_known ?? 0) - (progress.get(a.id)?.pages_known ?? 0));
-  const publication = await readPublication(db, ["documents_finished"]), finished = publication.values.documents_finished;
-  const snapshot = now(), browse = await browseChoices(db, projects);
+  const finished = publication.values.documents_finished;
+  browse.options.collection = projects.map(p => ({ value: p.id, label: p.title }));
+  browse.options.language = [...new Set(projects.map(p => p.language).filter(Boolean))].sort().map(value => ({ value, label: languageName(value) }));
   const cataloguePage = pageNumber(url.searchParams.get("catalogue_page"), cataloguePageSize);
   const params = validated(url.searchParams, browse.options);
   url.search = params.toString();
@@ -620,25 +656,14 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
 
   // Collection counts and dataset links come from the minute-chain totals, so they may differ from ready copies for a run.
   for (const option of browse.options.collection) option.n = progress.get(option.value)?.documents_finished;
-  const statements = [db.prepare(`SELECT c.collection, c.document, c."commit", c.revision, c.finished_at
-    FROM copies c WHERE ${currentPublicCopy} ORDER BY c.finished_at DESC, c.document DESC LIMIT 1`).bind(snapshot)];
-  const { where, bindings } = copyFilters(params, namedCase);
-  if (!words) {
-    const predicate = currentPublicCopy + where;
-    statements.push(db.prepare(`WITH picked AS MATERIALIZED (SELECT c.* FROM copies c WHERE ${predicate}
-      ORDER BY c.finished_at DESC, c.document DESC LIMIT 50 OFFSET ?)
-      SELECT c.*, ${cardInfo} AS card FROM picked c ORDER BY c.finished_at DESC, c.document DESC`)
-      .bind(snapshot, ...bindings, (page - 1) * 50));
-    if (where) statements.push(db.prepare(`SELECT count(*) AS n FROM copies c WHERE ${predicate}`).bind(snapshot, ...bindings));
-  }
-  // D1 rejects the whole batch on one error. Retry separately so a failed list keeps its count and citation.
-  const [latest, rows, counts] = await db.batch(statements).catch(() =>
-    Promise.all(statements.map(statement => statement.all().catch(() => null))));
+  const { latest, rows, counts, where } = first ?? await readCopies(db, snapshot, params, namedCase);
   const newest = latest?.results[0] as Pick<CopyRow, "document" | "commit"> | undefined;
   const copies = (rows?.results ?? []) as CopyRow[];
   const total = where ? (counts?.results[0] as { n: number } | undefined)?.n ?? null : finished;
   const today = finished === 0 && latest?.results.length === 0;
-  const band = await Band({ c, newest, failed: !latest });
+  // The band needs only the newest copy and the search only the words, so they run together.
+  const [band, search] = await Promise.all([Band({ c, newest, failed: !latest }),
+    words && !today ? Promise.all([searchArchive(db, url, namedCase), searchCoverage(db)]) : null]);
   const totals = projects.length && projects.every(p => progress.get(p.id)?.pages_known !== undefined && progress.get(p.id)?.pages_finished !== undefined)
     ? projects.reduce((sum, p) => {
       const row = progress.get(p.id)!;
@@ -655,8 +680,8 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
   const cards = all ? allSlice(selected, all) : selected.slice(0, collectionsFront);
   const matching = collection ? [] : remaining.filter(e => (!country || e.country.toLowerCase() === country) && (!words || matches(e, words)));
   const entries = country || words ? matching : collection ? [] : rankedCatalogue(mapped).slice(0, 5);
-  const result = words && !today ? await searchArchive(db, url, namedCase) : null;
-  const results = result && await Results({ c, url, finished, projects, result });
+  const result = search && search[0];
+  const results = search && await Results({ c, url, finished, projects, result: search[0], coverage: search[1] });
   const showCollections = !active.length || !!country || !!collection || !!words;
   const open = projects.filter(p => p.state === "open").length;
   const description = `${count(catalogue.meta.primaries, "collection")} of government UFO and UAP files from ${countryCount} countries and international bodies: who holds them, which are open for reading, and the text published so far.`;
@@ -680,7 +705,7 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
         <div class="a-title"><h1>Archive</h1><p class="lead">{count(catalogue.meta.primaries, "collection")} in {countryCount} countries and international bodies.{" "}
           {finished === null ? "— Finished count unavailable." : finished ? count(finished, "document") + " published."
             : registryFailed ? "— Collection status unavailable." : !open ? "No collections are open yet." : count(open, "collection") + " open for reading."}</p></div>
-        {publication.fataMorgana && <><p>Totals last published: {utc(publication.as_of!)}</p><p>These totals are more than five minutes old.</p></>}
+        {publication.as_of !== null && now() - publication.as_of > STALE_AFTER_SECONDS && <><p>Totals last published: {utc(publication.as_of)}</p><p>These totals are more than five minutes old.</p></>}
         <Filters params={params} browse={browse} totals={totals} today={today} />
       </div>
       <Atlas params={params} projects={projects} failed={registryFailed} options={browse.options}

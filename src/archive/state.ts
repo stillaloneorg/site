@@ -85,23 +85,21 @@ const aggregate = `count(*) AS pages, max(u.text_use = 'held') AS held,
 
 export async function documentState(db: D1Database, document: string): Promise<DocumentState> {
   if (!/\/d\d{3,}$/.test(document) || document.endsWith("/d000")) return stateOf(document, null, null);
-  let row: DeskRow | null = null;
-  let publication: string | null;
-  try {
-    row = await db.prepare(`SELECT u.document, ${aggregate}, p.state AS project_state,
+  // The three reads run together; a failed one leaves its own gap.
+  const [desk, publishing, copy] = await Promise.allSettled([
+    (async () => db.prepare(`SELECT u.document, ${aggregate}, p.state AS project_state,
       f.cut_at IS NULL OR ${waitsForRecut("u.document")} AS recut
       FROM units u INDEXED BY units_document JOIN files f ON f.id = u.file JOIN projects p ON p.id = u.collection
-      WHERE u.document = ? GROUP BY u.document`).bind(document).first<DeskRow>();
-    if (!row || row.held) return stateOf(document, row, null);
-    publication = (await publicationState(db, document))?.state ?? null;
-  } catch { return stateOf(document, row, null, true); }
-  if (publication === "published") {
-    try {
-      row.copy_state = (await db.prepare("SELECT state FROM copies WHERE document = ? AND revision = 1")
-        .bind(document).first<{ state: string }>())?.state ?? null;
-    } catch { row.copy_state = null; }
-  }
-  return stateOf(document, row, publication);
+      WHERE u.document = ? GROUP BY u.document`).bind(document).first<DeskRow>())(),
+    publicationState(db, document),
+    (async () => db.prepare("SELECT state FROM copies WHERE document = ? AND revision = 1").bind(document).first<{ state: string }>())(),
+  ]);
+  if (desk.status === "rejected") return stateOf(document, null, null, true);
+  const row = desk.value;
+  if (!row || row.held) return stateOf(document, row, null);
+  if (publishing.status === "rejected") return stateOf(document, row, null, true);
+  row.copy_state = copy.status === "fulfilled" ? copy.value?.state ?? null : null;
+  return stateOf(document, row, publishing.value?.state ?? null);
 }
 
 export const publishedSql = `EXISTS (SELECT 1 FROM events e WHERE e.kind = 'finished'

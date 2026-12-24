@@ -295,7 +295,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Catalogue of holdings, its import and the open projects' catalogue ids | `src/archive/catalogue.json`, `src/archive/catalogue.ts`, `scripts/import-catalogue.ts` (`node scripts/import-catalogue.ts <collections.json>`), `src/archive/projects.json`, `src/archive/cases.json` |
 | Archive stylesheets and scripts | `public/assets/archive/v5/archive.css` for Browse (tile layout, with drawing colours in the sprite from site tokens), `public/assets/archive/v6/archive.css` for Collection, File, Document and the discovery pages (`v1` to `v4` stay for cached pages), `public/assets/archive/v1/` (`archive.js`, `document.js`) |
 | Archive schema (`copies`, `passages`, the display-copy digests on `units`) | `migrations/0014_archive_pages.sql` |
-| Archive tests | `test/archive.test.ts`, `test/take-part-browser.node-test.ts` (tile comparisons in both themes), `scripts/import-catalogue-test.ts` (run `node --test scripts/import-catalogue-test.ts`) |
+| Archive tests | `test/archive.test.ts` (round trips counted with `test/helpers/round-trips.ts`), `test/take-part-browser.node-test.ts` (tile comparisons in both themes), `scripts/import-catalogue-test.ts` (run `node --test scripts/import-catalogue-test.ts`) |
 | Document descriptions: validation, settling, the text check, the title, the facts sentence and `dNNN.description.md` | `src/desk/describe.ts` |
 | Description check job and the top-tier list | `src/desk/description-check.ts`, `src/science/rule.ts` |
 | Document descriptions schema | `migrations/0022_document_descriptions.sql` |

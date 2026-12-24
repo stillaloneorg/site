@@ -83,6 +83,36 @@ Both Review line pages meet the budget with the page copy, so the P204 exception
 | File | the guard, one totals row, one grouped query counting the file's documents and returning up to 50, the five newest copies [counted] | 1 (the band's citation) |
 | Line address | the guard, one unit read and the document's state; one R2 read only for a published document with a ready copy [counted] | 0 or 1 |
 
+## Round trips and rendering (2026-12-24) [measured]
+
+The Archive answered slowly for two reasons: its reads ran one after another, and with many open collections most of the time was the Worker's own rendering. Local D1 with the `base` seed of `scripts/measure/navigation.ts`, plus file rows, totals and one stamped document with its stored copy. A round trip is one wait for D1 or R2; reads sent together count once.
+
+| Request | Round trips before | After | Rows before | After | ms with 40 ms added to each read, before | After |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `/archive` | 10 | 2 | 1,119 | 1,119 | 502 | 171 |
+| `/archive`, signed in | 11 | 3 | 1,121 | 1,121 | 687 | 240 |
+| `/archive?place=us` | 10 | 3 | 92,409 | 92,409 | 550 | 206 |
+| `/archive?q=object` | 14 | 4 | 28,078 | 28,078 | 889 | 344 |
+| Document, published | 10 | 2 | 34 | 35 | 509 | 141 |
+| Document, published, signed in | 11 | 3 | 36 | 37 | 1,329 | 266 |
+| Document, not read | 9 | 2 | 22 | 28 | 1,193 | 108 |
+
+The rows and round trips are exact. The times are single requests on a busy Mac, so only their order of size counts. SQL time stayed at 0 to 2 ms, except about 50 ms for `place=us` and 12 ms for the search. The HTML of all seven requests is the same, byte for byte.
+
+Rendering `/archive` with 70 open collections (the fixture of `test/fixtures/collections.ts`) and instant reads took a median of 323 ms before and 16 ms after. `primaryOf` built the project's catalogue ids again for each of the 863 entries, and the world map calls it for every open collection and country. It now looks the entry up by id.
+
+`/archive` no longer reads the last totals run, which it never showed. `test/archive.test.ts` holds the number of round trips. No cache was added.
+
+`content-visibility: auto` was tried for the phone score and left out. Lighthouse 13.7.0 mobile, 70 open collections, saved HTML from a local server, runs interleaved, CLS 0 in every run:
+
+| Page | Before, median (runs) | On whole sections | On the drawings' boxes |
+| --- | ---: | ---: | ---: |
+| Archive | 100 (10) | 97 (5) | 98 (10) |
+| Take part | 98 (5) | 98 (5) | already in place |
+| Progress | 99 (10) | 97 (5) | 98 (5) |
+
+On whole sections it also changed the height of Progress by up to 368 px.
+
 ## File pagination [measured]
 
 On 19 December 2026, `/archive/us-bluebook/28921348` returned 165,678 raw HTML bytes in production. The local test in `test/discoverability.test.ts` uses the same address with 300 one-page documents awaiting a first reading. The production document count is unknown. The local response went from 117,677 bytes to 29,374 on page one, 29,437 on page two, 29,444 on pages three through five and 29,378 on page six.

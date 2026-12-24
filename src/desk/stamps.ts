@@ -178,12 +178,12 @@ type Match = { path: string; night: string; submitted_at: number; height: number
   block_time: number | null; block_time_source: string | null };
 
 export async function stampState(db: D1Database, document: string): Promise<StampState | null> {
-  const event = await db.prepare(`SELECT at, detail -> '$.files' AS files FROM events
-    WHERE kind = 'finished' AND idem_key = ?`).bind(`publication:${document}:1`).first<{ at: number; files: string }>();
-  if (!event) return null;
-  const files = Object.keys(JSON.parse(event.files) as Record<string, string>);
-  const { results } = await db.prepare(`WITH files AS MATERIALIZED (
-      SELECT key AS path, value AS sha256 FROM json_each(?)
+  const key = `publication:${document}:1`;
+  // One round trip: the second statement takes the files from the same event.
+  const [finished, matched] = await db.batch([db.prepare(`SELECT at, detail -> '$.files' AS files FROM events
+    WHERE kind = 'finished' AND idem_key = ?`).bind(key),
+  db.prepare(`WITH files AS MATERIALIZED (
+      SELECT key AS path, value AS sha256 FROM json_each((SELECT detail -> '$.files' FROM events WHERE kind = 'finished' AND idem_key = ?))
     ), first_night AS (
       SELECT min(s.night) AS night FROM files f CROSS JOIN stamp_files s INDEXED BY stamp_files_path
       WHERE f.path NOT LIKE '%/file.yaml' AND s.path = f.path AND s.sha256 = f.sha256
@@ -195,7 +195,10 @@ export async function stampState(db: D1Database, document: string): Promise<Stam
     JOIN events w ON w.kind = 'stamp' AND w.idem_key = s.night || '/written'
     LEFT JOIN events c ON c.kind = 'stamp' AND c.idem_key = s.night || '/confirmed'
     WHERE s.path = f.path AND (s.sha256 = f.sha256 OR (f.path LIKE '%/file.yaml'
-      AND s.night >= (SELECT night FROM first_night)))`).bind(event.files).all<Match>();
+      AND s.night >= (SELECT night FROM first_night)))`).bind(key)]);
+  const event = finished.results[0] as { at: number; files: string } | undefined, results = matched.results as Match[];
+  if (!event) return null;
+  const files = Object.keys(JSON.parse(event.files) as Record<string, string>);
   let latest: Match | undefined, since: number | undefined;
   for (const path of files) {
     const matches = results.filter(row => row.path === path);

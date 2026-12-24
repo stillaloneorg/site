@@ -60,11 +60,11 @@ export async function candidate(db: D1Database): Promise<DocumentRow | null> {
     LIMIT 1`).first<DocumentRow>();
 }
 
-export async function ready(db: D1Database, document: string): Promise<boolean> {
-  return (await db.prepare(`SELECT 1 FROM units u INDEXED BY units_publish
+const readyRead = (db: D1Database, document: string) => db.prepare(`SELECT 1 FROM units u INDEXED BY units_publish
     JOIN files f ON f.id = u.file JOIN projects p ON p.id = u.collection
-    WHERE u.document = ? AND u.settled_at IS NOT NULL AND u.state <> 'finished' AND ${readySql} LIMIT 1`)
-    .bind(document).first()) !== null;
+    WHERE u.document = ? AND u.settled_at IS NOT NULL AND u.state <> 'finished' AND ${readySql} LIMIT 1`).bind(document);
+export async function ready(db: D1Database, document: string): Promise<boolean> {
+  return (await readyRead(db, document).first()) !== null;
 }
 
 type FilePage = {
@@ -641,8 +641,9 @@ const publishableSql = `EXISTS (SELECT 1 FROM units WHERE document = ?1)
   AND NOT EXISTS (SELECT 1 FROM units u WHERE u.document = ?1
     AND (u.settled_at IS NULL OR u.text_use IS NOT 'publish'
       OR EXISTS (SELECT 1 FROM lines l WHERE l.unit = u.id AND l.status = 'open')))`;
+const publishableRead = (db: D1Database, document: string) => db.prepare(`SELECT 1 WHERE ${publishableSql}`).bind(document);
 async function stillPublishable(db: D1Database, document: string): Promise<boolean> {
-  return !!await db.prepare(`SELECT 1 WHERE ${publishableSql}`).bind(document).first();
+  return !!await publishableRead(db, document).first();
 }
 function storedFiles(value: Bundle): string {
   return JSON.stringify(Object.fromEntries(value.files.map(f => [f.path, { blob: f.blob, sha256: f.sha256 }])));
@@ -874,33 +875,33 @@ export type PublicationState =
   | { state: "queued" | "english_pending"; since: number };
 
 export async function publicationState(db: D1Database, document: string): Promise<PublicationState | null> {
-  const event = await db.prepare(`SELECT at, ref, detail ->> '$.pr' AS pr FROM events
-    WHERE kind = 'finished' AND idem_key = ?`).bind(`publication:${document}:1`).first<{ at: number; ref: string; pr: number }>();
+  // Two round trips at most: what is published or under way, then why it waits.
+  const [finished, publications] = await db.batch([db.prepare(`SELECT at, ref, detail ->> '$.pr' AS pr FROM events
+    WHERE kind = 'finished' AND idem_key = ?`).bind(`publication:${document}:1`),
+  db.prepare("SELECT state, pr, reason, opened_at FROM publications WHERE document = ? AND revision = 1").bind(document)]);
+  const event = finished.results[0] as { at: number; ref: string; pr: number } | undefined;
   if (event) return { state: "published", revision: 1, commit: event.ref, pr: event.pr, at: event.at };
-  const row = await db.prepare("SELECT state, pr, reason, opened_at FROM publications WHERE document = ? AND revision = 1")
-    .bind(document).first<Pick<Publication, "state" | "pr" | "reason" | "opened_at">>();
+  const row = publications.results[0] as Pick<Publication, "state" | "pr" | "reason" | "opened_at"> | undefined;
   if (row) {
     if (row.state === "opening" || row.state === "open") return { state: "publishing", pr: row.pr, since: row.opened_at };
     if (["closed", "withdrawn", "changed", "failed"].includes(row.state)) return { state: "stopped", reason: row.state === "closed" ? null : row.reason, pr: row.pr };
     return null;
   }
-  const times = await db.prepare(`SELECT max(u.settled_at) AS settled,
+  // readySql skips a document with an unsent check; the page still says it waits to be published.
+  const [settled, unsent, isReady, publishable, english] = await db.batch([db.prepare(`SELECT max(u.settled_at) AS settled,
     coalesce((SELECT max(e.ready_at) FROM english e WHERE e.document = ?), max(u.settled_at)) AS since,
     (SELECT min(e.opened_at) FROM english e WHERE e.document = ?) AS opened,
     p.data ->> '$.language' AS language FROM units u JOIN projects p ON p.id = u.collection
-    WHERE u.document = ? GROUP BY u.document`).bind(document, document, document)
-    .first<{ settled: number; since: number; opened: number | null; language: string | null }>();
-  if (!times) return null;
-  // readySql skips a document with an unsent check; the page still says it waits to be published.
-  if (await db.prepare(`SELECT 1 FROM description_checks WHERE document = ?1 AND ready_at IS NULL AND EXISTS (SELECT 1 FROM units u
+    WHERE u.document = ? GROUP BY u.document`).bind(document, document, document),
+  db.prepare(`SELECT 1 FROM description_checks WHERE document = ?1 AND ready_at IS NULL AND EXISTS (SELECT 1 FROM units u
     JOIN projects p ON p.id = u.collection JOIN files f ON f.id = u.file WHERE u.document = ?1 AND p.state = 'open' AND f.cut_at IS NOT NULL
-      AND NOT ${waitsForRecut("?1")})`)
-    .bind(document).first()) {
-    return { state: "queued", since: times.since };
-  }
-  if (await ready(db, document)) return { state: "queued", since: times.since };
-  if (needsEnglish(times.language) && await stillPublishable(db, document)
-    && !await db.prepare("SELECT 1 FROM english WHERE document = ? AND ready_at IS NOT NULL LIMIT 1").bind(document).first()) {
+      AND NOT ${waitsForRecut("?1")})`).bind(document),
+  readyRead(db, document), publishableRead(db, document),
+  db.prepare("SELECT 1 FROM english WHERE document = ? AND ready_at IS NOT NULL LIMIT 1").bind(document)]);
+  const times = settled.results[0] as { settled: number; since: number; opened: number | null; language: string | null } | undefined;
+  if (!times) return null;
+  if (unsent.results.length || isReady.results.length) return { state: "queued", since: times.since };
+  if (needsEnglish(times.language) && publishable.results.length && !english.results.length) {
     return { state: "english_pending", since: times.opened ?? times.settled };
   }
   return null;

@@ -43,9 +43,10 @@ export async function searchArchive(db: D1Database, url: URL, namedCase?: string
         .bind(expression, ...bindings).all<Hit>();
       hits = result.results;
       // Under 2,000 hits the filters may have left out older matches, so say when the window was full.
-      if (hits.length < 2000) full = (await db.prepare(`SELECT count(*) AS n FROM (SELECT rowid FROM passages
+      const readFull = async () => hits.length < 2000 && (await db.prepare(`SELECT count(*) AS n FROM (SELECT rowid FROM passages
         WHERE passages MATCH ?1 ORDER BY rowid DESC LIMIT ${searchWindow})`).bind(expression).first<number>("n")) === searchWindow;
-      if (hits.length) {
+      const readMetadata = async () => {
+        if (!hits.length) return;
         documents = [...new Set(hits.map(hit => hit.document))];
         shown = documents.slice((page - 1) * 10, page * 10);
         const rows = await db.prepare(`SELECT c.*,
@@ -54,7 +55,8 @@ export async function searchArchive(db: D1Database, url: URL, namedCase?: string
           AND document IN (SELECT value FROM json_each(?2))`)
           .bind(JSON.stringify(shown), JSON.stringify(documents)).all<CopyRow>();
         for (const row of rows.results) metadata.set(row.document, row);
-      }
+      };
+      [full] = await Promise.all([readFull(), readMetadata()]);
     } catch { hits = []; documents = []; shown = []; failed = true; full = false; }
   }
   const facets = { country: new Map<string, number>(), collection: new Map<string, number>(), language: new Map<string, number>(), year: new Map<string, number>() };
