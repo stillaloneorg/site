@@ -15,7 +15,6 @@ export type ProfileValues = CardValues & {
   documents: Documents | null;
   more: boolean;
   earlier: boolean;
-  origin: string;
 };
 const day = (at: number) => new Date(at * 1000).toISOString().slice(0, 10);
 function units(count: number, unit: string) {
@@ -129,17 +128,6 @@ export function ProfilePage({ values, editor }: { values: ProfileValues; editor?
   return <div class={editor ? "pf-page" : "wrap pf-page"}>
     {!editor && <nav class="pf-top" aria-label="Breadcrumb"><a href="/progress#people">Progress</a><span aria-hidden="true">/</span><span>Public profile</span></nav>}
     <ProfileCard values={values} editor={editor} />
-    <div class="pf-tools"><label class="sr-only" for="profile-address">Profile address</label>
-      <input id="profile-address" readonly value={values.origin + "/@" + person.handle} />
-      {editor ? <>
-        <a class="btn btn-outline btn-sm" href={"/@" + person.handle + "/card-wide.svg"} download>Download image</a>
-        <a class="btn btn-outline btn-sm" href={"/@" + person.handle + "/card-square.svg"} download>Square</a>
-        <span class="pf-size">1200 × 630 · also 1080 × 1080</span>
-      </> : <>
-        <a class="btn btn-quiet btn-sm" href={"/@" + person.handle + "/card-wide.svg"} download><svg class="pf-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" /></svg>Download image</a>
-        <a class="btn btn-quiet btn-sm" href={"/@" + person.handle + "/card-square.svg"} download><svg class="pf-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" /></svg>Square</a>
-      </>}
-    </div>
     {(values.line || editor) && <div class="pf-line-row">{values.line && <p class="pf-line">{values.line}</p>}{editor?.line}</div>}
     {editor && <p class="pf-note"><a href={"/@" + person.handle}>View my public page</a></p>}
     <div class="pf-rec"><div class="pf-rh"><h2>The record</h2><p>{profileName(person)} · @{person.handle} · points for accepted work</p></div>

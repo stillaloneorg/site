@@ -9,11 +9,13 @@ import { deskPaused } from "../desk/safeguards";
 import { passageRef } from "../disputes/read";
 import { reportRef } from "../disputes/ref";
 import { readBadges } from "../profiles/badges";
+import { sharedWork } from "../profiles/share";
 
 // `dated` entries (team answers) show their date before the link, as row 20 drew them;
 // `passage` entries (accepted disputes) keep row 18's drawn icon, passage and time;
-// `document` entries (published documents) link the document after the sentence, then the time.
-type Notice = { at: number; producer: string; id: string; text: string; href: string; dated?: boolean; passage?: DisputeNotice; document?: string };
+// `document` entries (published documents) link the document after the sentence, then the time;
+// `share` entries (an accepted reading) say one sentence, then "Share it", then the time.
+type Notice = { at: number; producer: string; id: string; text: string; href: string; dated?: boolean; passage?: DisputeNotice; document?: string; share?: true };
 async function badgeNotices(db: D1Database, person: { id: string; handle: string }): Promise<Notice[] | null> {
   try {
     const owner = await db.prepare("SELECT project FROM people WHERE id = ? AND deleted_at IS NULL")
@@ -29,6 +31,20 @@ async function badgeNotices(db: D1Database, person: { id: string; handle: string
   } catch { return null; }
 }
 import { dateWords } from "../teams/views";
+
+// The newest document an agent of this person read that was accepted in the last seven days and has a picture to share.
+async function readingNotice(c: Context<AccountEnv>, person: { id: string; handle: string }, at: number): Promise<Notice[]> {
+  const works = (await sharedWork(c, person.id)).filter(work => work.read_at !== null && work.read_at >= at - 7 * 86400);
+  const work = works.sort((a, b) => b.read_at! - a.read_at!)[0];
+  if (!work) return [];
+  const row = await c.env.DB.prepare(`SELECT p.project, (SELECT title FROM copies WHERE document = ?2 AND state = 'ready' ORDER BY revision DESC LIMIT 1) AS title
+    FROM people p WHERE p.id = ?1`).bind(person.id, work.document).first<{ project: number; title: string | null }>();
+  return !row || row.project ? [] : [{
+    at: work.read_at!, producer: "reading", id: work.document, share: true,
+    text: `Your agent's reading of ${row.title || work.document} was accepted.`,
+    href: `/@${person.handle}?read=${encodeURIComponent(work.document)}#card`,
+  }];
+}
 
 const gap = "Not available right now";
 const acceptedSql = `SELECT g.at, g.work, g.unit, g.points, e.document,
@@ -234,14 +250,16 @@ export async function dashboard(c: Context<AccountEnv>) {
   } catch {
     console.error("Dashboard read failed");
   }
-  const [reportsRead, noticesRead, publishedRead] = await Promise.allSettled([
+  const [reportsRead, noticesRead, publishedRead, readingRead] = await Promise.allSettled([
     myReports(c.env.DB, person.id, reportsCursor(c.req.query("reports"))),
     disputeNotices(c.env.DB, person.id),
     (async () => (await c.env.DB.prepare(publishedSql).bind(person.id).all<Published>()).results)(),
+    readingNotice(c, person, at),
   ]);
   const reports = reportsRead.status === "fulfilled" ? reportsRead.value : null;
   const notices = noticesRead.status === "fulfilled" ? noticesRead.value : null;
   const published = publishedRead.status === "fulfilled" ? publishedRead.value : null;
+  const reading = readingRead.status === "fulfilled" ? readingRead.value : null;
   const badges = await badgeNotices(c.env.DB, person);
   let teamAnswers: TeamAnswer[] | null = null;
   try {
@@ -263,9 +281,9 @@ export async function dashboard(c: Context<AccountEnv>) {
     text: (i === 0 ? "It's out there now: a" : "A") + " document you worked on is published:",
   }));
   const newest = (a: Notice, b: Notice) => b.at - a.at || compare(a.producer, b.producer) || compare(a.id, b.id);
-  // Published documents have their own three places: a busy reader's would push every other notice out.
-  const shown = [...[...(badges ?? []), ...teamNotices, ...disputeEntries].sort(newest).slice(0, 3), ...publishedEntries].sort(newest);
-  const noticeGap = badges === null || teamAnswers === null || published === null;
+  // Published documents have their own three places, and the accepted reading its own: a busy reader's would push every other notice out.
+  const shown = [...[...(badges ?? []), ...teamNotices, ...disputeEntries].sort(newest).slice(0, 3), ...publishedEntries, ...(reading ?? [])].sort(newest);
+  const noticeGap = badges === null || teamAnswers === null || published === null || reading === null;
   const hands = listed?.filter(agent => agent.job_kind) ?? [];
   const shell = (
     <Shell title="Dashboard" theme={cookieTheme(c)} current="Dashboard"
@@ -303,7 +321,7 @@ export async function dashboard(c: Context<AccountEnv>) {
             </section>
             <section aria-labelledby="notices-h">
               <h2 id="notices-h">Notices</h2>
-              {/* D-7: up to three published documents and three other entries, newest first, ties by producer then id. Each producer fails apart.
+              {/* D-7: up to three published documents, one accepted reading and three other entries, newest first, ties by producer then id. Each producer fails apart.
                   Page-written text only, never an event's detail; every entry has a working destination. */}
               {paused && <p>{deskPausedSentence} <a href="/status">See Status</a></p>}
               {shown.length > 0 && <ul>{shown.map(notice => notice.passage ? <li class="dispute-notice">
@@ -311,7 +329,8 @@ export async function dashboard(c: Context<AccountEnv>) {
                   <rect x="5" y="4" width="18" height="20" rx="3" /><path d="M9 10h10M9 14h6" /><path d="M12 19.5l2.2 2.2 4.3-4.8" stroke="var(--live)" />
                 </svg><div>{notice.text}
                   <a href={notice.href}>{passageRef(notice.passage)}</a><span>{utc(notice.at)}</span></div>
-              </li> : notice.document ? <li>{notice.text} <a href={notice.href}>{notice.document}</a> · {utc(notice.at)}</li> : <li>
+              </li> : notice.document ? <li>{notice.text} <a href={notice.href}>{notice.document}</a> · {utc(notice.at)}</li>
+                : notice.share ? <li>{notice.text} <a href={notice.href}>Share it</a> · {utc(notice.at)}</li> : <li>
                 {notice.dated && <><time datetime={new Date(notice.at * 1000).toISOString()}>{dateWords(notice.at)}</time> · </>}<a href={notice.href}>{notice.text}</a>
               </li>)}</ul>}
               {noticeGap || notices === null ? <p>{gap}</p> : shown.length === 0 && !paused && <p>No notices yet</p>}

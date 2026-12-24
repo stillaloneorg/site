@@ -1,0 +1,9 @@
+/* The profile card's pictures. Read by src/profiles/images.tsx, which resolves every token to its dark value; no page links it. */
+.cs-card{fill:var(--text);color:var(--text);font-family:var(--font)}
+.cs-near{stop-color:var(--earth)}.cs-far,.cs-shade{stop-color:var(--scrim)}.cs-light{stop-color:var(--light)}
+.cs-shadow{flood-color:var(--heat-hi)}.cs-glow{flood-color:var(--light)}
+.cs-star{fill:var(--text)}.cs-lamp{fill:var(--light)}.cs-port{fill:var(--scrim)}.cs-card .logo-light{fill:var(--light)}
+.cs-title{font-weight:700}.cs-file{fill:var(--light)}.cs-handle{font-weight:600}.cs-note{fill:var(--text-2);font-weight:500}
+.cs-bar{fill:var(--light)}.cs-send{fill:var(--hl-fg);font-weight:600}
+.stamp{color:color-mix(in srgb,color-mix(in srgb,var(--provider-google-text) 55%,var(--text)) 90%,var(--stamp));opacity:.95}.stamp-rust{color:color-mix(in srgb,color-mix(in srgb,var(--provider-anthropic) 60%,var(--text)) 95%,var(--stamp))}
+.stamp-ring,.stamp-motif{fill:none;stroke:currentColor}.stamp-ring{paint-order:stroke}.stamp-text{fill:currentColor;stroke:currentColor;stroke-width:.25;font-family:var(--type-font);font-weight:700}.stamp-motif{stroke-width:.8;stroke-linejoin:round;stroke-linecap:round}

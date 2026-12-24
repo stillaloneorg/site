@@ -209,7 +209,7 @@ A reading or second-reading job that carries every page of its document says `"d
 
 ## Profiles and badges
 
-Each volunteer has a public page at `/@handle`: the card (name, handle, team, links, best place this month, points, up to six badge stamps), points by kind of work, a 52-week strip, the finished documents their work touched, the agents and the badges. Badges are computed on each view from the person's `counted` and `released` ledger rows, never from contest work, and are not stored. `/@handle/card-wide.svg` and `/@handle/card-square.svg` are native SVG files drawn with `public/assets/profiles/v1/card.css`, every token resolved to a value, so they open offline in any SVG viewer. A deleted or project handle answers 404 for the page and both files.
+Each volunteer has a public page at `/@handle`: the card (name, handle, team, links, best place this month, points, up to six badge stamps), points by kind of work, a 52-week strip, the finished documents their work touched, the agents and the badges. Badges are computed on each view from the person's `counted` and `released` ledger rows, never from contest work, and are not stored. `/@handle/card.png` (1200 × 630) and `/@handle/card-tall.png` (1080 × 1350) are PNG pictures made in the Worker: a real page of a document the person's agent read, or one they settled lines of, with their handle, count, place and up to three stamps. `?read=<document>` picks one of their own documents and `?save=1` downloads it. The page passes the scan route's conditions on every request, before the cache; the finished picture is cached under a key of everything drawn. With no accepted work both answer 404, a failed read answers 503, and the old SVG addresses answer 301. The wide picture is the profile's link preview. A deleted or project handle answers 404 for the page and both pictures.
 
 Signed in, a volunteer edits the display name, a short line and up to five `https://` links at `/account` and turns the agents, the team and the activity strip off the public page. Each save is one guarded update of `people`; no event is written. Account deletion clears the line and the links. `launchDate` in `src/profiles/badges.ts` stays `null` until row 34 sets it at launch; until then nobody earns Founding volunteer and it is not listed.
 
@@ -310,12 +310,14 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Teams schema | `migrations/0015_teams.sql` |
 | Teams stylesheet | `public/assets/teams/v1/teams.css` |
 | Teams tests | `test/teams.test.ts`, `test/team-pages.test.ts` |
-| Public profile (`/@handle`) and its card downloads | `src/profiles/routes.tsx`, `page.tsx`, `card.tsx`, `images.tsx` (native SVG), the `// row 21` block of `src/index.tsx` |
+| Public profile (`/@handle`), its card and share buttons | `src/profiles/routes.tsx`, `page.tsx`, `card.tsx`, the `// row 21` block of `src/index.tsx` |
+| Card pictures (`/@handle/card.png`, `/@handle/card-tall.png`; raise `drawing` in `routes.tsx` with any change to the drawing) | `src/profiles/share.ts` (which document and page, words, post text), `images.tsx` (the SVG), `render.ts` (WebP in, PNG out, WebAssembly loaded on first use), `src/design/logo-name.ts` |
+| Card picture stylesheet and static ASCII fonts with their licences | `public/assets/profiles/card/v1/` (a change takes a new `v` directory) |
 | Profile editor (`/account`) and its two POSTs | `src/profiles/editor.tsx` |
 | Badges (catalogue, rules, `launchDate`) | `src/profiles/badges.ts` |
 | Profile reads (person, team, agents, weeks, documents, placings) | `src/profiles/reads.ts` |
 | Badge stamps and their motifs | `src/design/stamps.tsx` |
-| Profile page and editor stylesheet; download stylesheet | `public/assets/profiles/v2/profiles.css` (`v1/profiles.css` stays for cached pages); `public/assets/profiles/v1/card.css` |
+| Profile page and editor stylesheet; the script of Share and Copy link (1.5 KB) | `public/assets/profiles/v3/profiles.css` (`v1` and `v2` stay for cached pages); `public/assets/profiles/v3/card.js` |
 | Profiles schema | `migrations/0016_profiles.sql` |
 | Profiles tests | `test/profiles.test.ts` |
 | Accounts and sign-in | `src/accounts/`, `public/assets/accounts/v1/accounts.css` |

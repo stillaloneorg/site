@@ -442,14 +442,15 @@ describe("Below-cutoff handles, points and named places agree with Rankings", ()
 // Public-page tests use real writers for the reading credit; large badge catalogues
 // use the same direct ledger fixture as the threshold tests above.
 const profileSheets = import.meta.glob<string>([
-  "../public/assets/v4/tokens.css", "../public/assets/profiles/v2/profiles.css", "../public/assets/profiles/v1/card.css",
+  "../public/assets/v6/tokens.css", "../public/assets/profiles/v3/profiles.css", "../public/assets/profiles/card/v1/card.css",
 ], { query: "?raw", import: "default", eager: true });
-const cardFiles = ["card-wide.svg", "card-square.svg"];
+const cardFiles = ["card.png", "card-tall.png"];
 afterEach(() => vi.useRealTimers());
 
 function profileEnv(database = db, failedSheet = "") {
   return { ...testEnv(), DB: database, ASSETS: { async fetch(input: Request) {
     const path = new URL(input.url).pathname;
+    if (path.endsWith(".ttf")) return testEnv().ASSETS.fetch(input);
     const source = profileSheets["../public" + path];
     return new Response(source ?? "Missing", { status: source && path !== failedSheet ? 200 : 503 });
   } } as Fetcher };
@@ -507,7 +508,8 @@ describe("Verified zero, unknown handle and unavailable source give different pa
     expect(card).toContain("0</b> <span>points this month");
     expect(card).not.toContain('class="pc-place"');
     expect(card).not.toContain('class="stamp');
-    expect(card).toContain("No finished work to show yet.");
+    expect(card).not.toMatch(/pc-pic|No finished work|Post on X|card\.png/);
+    expect(card).toContain("Copy link");
     expect(html).toContain("No accepted work yet");
     expect(html).toContain("No activity yet");
     expect(card).not.toContain('class="pc-links"');
@@ -534,7 +536,7 @@ describe("Verified zero, unknown handle and unavailable source give different pa
   });
 });
 
-describe("Both cards show the empty finished-work state while the record lists accepted ledger work", () => {
+describe("The record lists accepted ledger work", () => {
   it("A first description check appears as a check in the work table", async () => {
     await addPerson("volunteer", "alice");
     await awards("volunteer", "description_check", 1, { points: 3 });
@@ -552,12 +554,11 @@ describe("Both cards show the empty finished-work state while the record lists a
     expect(work).not.toContain("<table");
   });
 
-  it("Keeps finished-work empty while showing accepted documents, units, dates and the Rankings place", async () => {
+  it("Shows accepted documents, units, dates and the Rankings place", async () => {
     await readers();
     await collection("archive", "Archive files");
     await accepted("credited", at);
     const html = await (await profileGet()).text();
-    expect(await cardHtml(html)).toContain("No finished work to show yet.");
     expect(html).toContain("Documents and projects");
     expect(html).toContain("Archive files");
     expect(html).toContain("Pages read by agents");
@@ -565,16 +566,11 @@ describe("Both cards show the empty finished-work state while the record lists a
     expect(html).toContain("2026-12-01");
     const placed = (await placings(db, "reader-a", at + 60)).month;
     expect(html).toContain(placeWords(bestPlace(placed, boards), placed.season)!.split(", ")[0].split(" ")[0]);
-    for (const file of cardFiles) {
-      const response = await profileGet("/@alice/" + file);
-      expect(response.status).toBe(200);
-      expect(await response.text()).toContain("No finished work to show yet.");
-    }
   });
 });
 
-describe("Downloaded images open offline and honour privacy; deletion removes the card and preserves credit", () => {
-  it("Shares only the card values in both self-contained images, then removes all three routes without changing awards", async () => {
+describe("The card honours privacy; deletion removes it and preserves credit", () => {
+  it("Shows only the public values, then removes all three routes without changing awards", async () => {
     await readers();
     await accepted("credited", at);
     await db.batch([
@@ -591,26 +587,6 @@ describe("Downloaded images open offline and honour privacy; deletion removes th
     for (const secret of ["private@example.test", "reader-a", "agent-a"]) expect(html).not.toContain(secret);
     const stamps = (card.match(/class="stamp(?: |")/g) ?? []).length;
     expect(stamps).toBe(3);
-    for (const theme of ["light", "dark"]) for (const file of cardFiles) {
-      const response = await profileGet("/@alice/" + file, profileEnv(), "theme=" + theme);
-      expect(response.headers.get("Content-Type")).toBe("image/svg+xml; charset=utf-8");
-      expect(response.headers.get("Content-Disposition")).toBe('attachment; filename="stillalone-alice-' + (file.includes("wide") ? "wide" : "square") + '.svg"');
-      expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
-      expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
-      const svg = await response.text();
-      expect(svg).toContain("@alice");
-      expect(svg).toMatch(/class="cd-points"[^>]*>10<tspan[^>]*>points this month<\/tspan>/);
-      expect(svg).toContain("&lt;b&gt;&amp;&quot;");
-      expect((svg.match(/class="stamp(?: |")/g) ?? []).length).toBe(stamps);
-      expect(svg).toContain(file.includes("wide") ? 'width="1200" height="630"' : 'width="1080" height="1080"');
-      expect(svg).toContain("github.com");
-      expect(svg).not.toContain("https://github.com");
-      expect(svg).not.toMatch(/(?:xlink:)?href=["'](?:https?:|\/\/)|@import|url\(|<script|--/i);
-      expect(svg).not.toMatch(/foreignObject|xhtml|<image\b|<(?:div|span|p)\b|color-mix\(/i);
-      expect(svg).toContain('class="cd-picture"');
-      expect(svg).toContain('class="cd-logo"');
-      for (const secret of ["Private team name", "Private biography", "private@example.test", "reader-a", "agent-a", "accuracy", "test score", "Documents and projects"]) expect(svg).not.toContain(secret);
-    }
     const before = (await db.prepare("SELECT * FROM ledger WHERE person = 'reader-a' ORDER BY id").all()).results;
     await deleteAccount(db, { person: "reader-a", at: at + 61 });
     await absentProfile("alice");
@@ -618,7 +594,7 @@ describe("Downloaded images open offline and honour privacy; deletion removes th
   });
 });
 
-describe("Switches suppress data in HTML and both downloads; live visibility is independent", () => {
+describe("Switches suppress data in HTML; live visibility is independent", () => {
   it("Omits switched-off reads and their accessible text while Rankings still credits the volunteer", async () => {
     await readers();
     await accepted("credited", at);
@@ -635,14 +611,13 @@ describe("Switches suppress data in HTML and both downloads; live visibility is 
     const html = await (await profileGet("/@alice", profileEnv(database))).text();
     for (const hidden of ["Hidden team", "Hidden agent", "hidden-family", "Activity", "Week starting", "pf-act"]) expect(html).not.toContain(hidden);
     expect(queries.some(sql => /SELECT name, family|sum\(points\) AS points|FROM teams AS t/.test(sql))).toBe(false);
-    for (const file of cardFiles) expect(await (await profileGet("/@alice/" + file)).text()).not.toContain("Hidden team");
     const rankings = await profileGet("/progress");
     expect(await rankings.text()).toContain("@alice");
   });
 });
 
-describe("Public profile rendering and download failures", () => {
-  it("Keeps exactly the shell and consent scripts for the same visitor", async () => {
+describe("Public profile rendering", () => {
+  it("Adds only the card's script to the shell and consent scripts", async () => {
     await addPerson("volunteer", "alice");
     const environment = { ...profileEnv(), GA4_MEASUREMENT_ID: "G-TEST123", CLARITY_PROJECT_ID: "clarity-test" };
     const scripts = (html: string) => (html.match(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/g) ?? [])
@@ -651,37 +626,8 @@ describe("Public profile rendering and download failures", () => {
       const profile = scripts(await (await profileGet("/@alice", environment, cookie)).text());
       const shell = scripts(await (await profileGet("/progress", environment, cookie)).text());
       expect(shell.length).toBe(cookie ? 2 : 1);
-      expect(profile).toEqual(shell);
-    }
-  });
-
-  it("Caps long drawn names within both native frames and resolves the viewer's theme", async () => {
-    await addPerson("volunteer", "alice");
-    await db.prepare("UPDATE people SET display_name = ? WHERE id = 'volunteer'").bind("W".repeat(100)).run();
-    for (const file of cardFiles) {
-      const light = await (await profileGet("/@alice/" + file, profileEnv(), "theme=light")).text();
-      const dark = await (await profileGet("/@alice/" + file, profileEnv(), "theme=dark")).text();
-      expect(light).toContain('font-size="32"');
-      expect(light).toContain("W".repeat(file.includes("wide") ? 12 : 31) + "…</text>");
-      expect(light).not.toContain("W".repeat(100));
-      expect(light).not.toMatch(/foreignObject|xhtml|--/i);
-      expect(dark).not.toMatch(/foreignObject|xhtml|--/i);
-      expect(dark).not.toBe(light);
-    }
-  });
-
-  it("Fails each download closed when the person, board, badges or either stylesheet fails", async () => {
-    await addPerson("volunteer", "alice");
-    for (const environment of [
-      profileEnv(failingDb(/FROM people WHERE handle/)), profileEnv(failingDb(/FROM award_totals a/)),
-      profileEnv(failingDb(/GROUP BY work, collection, month/)),
-      profileEnv(db, "/assets/v4/tokens.css"), profileEnv(db, "/assets/profiles/v1/card.css"),
-    ]) for (const file of cardFiles) {
-      clearKept();
-      const response = await profileGet("/@alice/" + file, environment);
-      expect(response.status).toBe(503);
-      expect(response.headers.get("Content-Type")).toContain("text/plain");
-      expect(await response.text()).toBe("Not available right now. Try again in a minute.");
+      expect(profile.filter(script => !script.includes("/assets/profiles/v3/card.js"))).toEqual(shell);
+      expect(profile).toHaveLength(shell.length + 1);
     }
   });
 
@@ -697,13 +643,13 @@ describe("Public profile rendering and download failures", () => {
     expect(card).toContain('d="M3 12h18M12 3c2.6 2.6 4 5.7 4 9s-1.4 6.4-4 9c-2.6-2.6-4-5.7-4-9s1.4-6.4 4-9z"');
     expect(card).toContain('d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"');
     expect(card).toContain('d="M5 5l14 14M19 5L5 19"');
-    const css = profileSheets["../public/assets/profiles/v2/profiles.css"];
+    const css = profileSheets["../public/assets/profiles/v3/profiles.css"];
     expect(css).toMatch(/\.pc-link svg\{[^}]*fill:none;stroke:currentColor/);
     expect(html).not.toContain("unsafe.test");
     expect(html).not.toContain('href="invalid"');
-    expect(html).toContain('value="https://site.test/@alice"');
+    expect(html).toContain('data-card-link="https://site.test/@alice"');
     expect(await cardHtml(html)).not.toContain("One line here");
-    expect(html.indexOf("One line here")).toBeGreaterThan(html.indexOf("Profile address"));
+    expect(html.indexOf("One line here")).toBeGreaterThan(html.indexOf("data-card-link"));
     await db.prepare("UPDATE people SET links = ? WHERE id = 'volunteer'")
       .bind(JSON.stringify([{ kind: "X", url: "invalid" }])).run();
     const invalid = await cardHtml(await (await profileGet()).text());
@@ -719,14 +665,9 @@ describe("Public profile rendering and download failures", () => {
     expect((card.match(/class="stamp(?: |")/g) ?? []).length).toBe(6);
     expect(card).toContain('href="#badges"');
     expect(card).toContain("+3");
-    const css = profileSheets["../public/assets/profiles/v2/profiles.css"];
+    const css = profileSheets["../public/assets/profiles/v3/profiles.css"];
     expect(css).toMatch(/\.pc-st\{[^}]*flex-wrap:nowrap/);
     expect(css).toMatch(/\.pc-st \.stamp\{[^}]*flex:0 1 64px;min-width:0;height:auto;aspect-ratio:1/);
-    for (const file of cardFiles) {
-      const svg = await (await profileGet("/@alice/" + file)).text();
-      expect((svg.match(/class="stamp(?: |")/g) ?? [])).toHaveLength(6);
-      expect(svg).toContain('class="cd-more" x="446" y="543">+3</text>');
-    }
     const ids = [...html.matchAll(/id="(stamp-[^"]+)"/g)].map(match => match[1]);
     expect(ids.length).toBeGreaterThan(12);
     expect(new Set(ids).size).toBe(ids.length);
@@ -911,7 +852,7 @@ describe("Legacy defaults, field limits, link validation, concurrent edits and o
     }
   });
 
-  it("Keeps the team together before the lock note and separates label and name inks on cards and downloads", async () => {
+  it("Keeps the team together before the lock note and separates label and name inks", async () => {
     const { browser, person } = await editorOwner();
     await db.prepare("INSERT INTO teams (id, name) VALUES ('editor-team', 'Southern Cross')").run();
     await db.prepare("UPDATE people SET team = 'editor-team' WHERE id = ?").bind(person).run();
@@ -922,20 +863,13 @@ describe("Legacy defaults, field limits, link validation, concurrent edits and o
     const publicPage = await (await browser.get("/@alice")).text();
     expect(publicPage.match(/<div class="pc-h">[\s\S]*?<\/div>/)?.[0]).toBe(row);
     expect(publicPage).not.toContain('class="pf-lock"');
-    for (const page of [html, publicPage]) expect(page).toContain('href="/assets/profiles/v2/profiles.css"');
-    const css = profileSheets["../public/assets/profiles/v2/profiles.css"];
+    for (const page of [html, publicPage]) expect(page).toContain('href="/assets/profiles/v3/profiles.css"');
+    const css = profileSheets["../public/assets/profiles/v3/profiles.css"];
     expect(css).toMatch(/\.pc-h\{[^}]*flex-wrap:wrap/);
     expect(css).toContain(".pf-editor .pc-h{font-size:13.5px}");
     expect(css).toMatch(/\.pc-team-group\{[^}]*display:inline-flex;[^}]*white-space:nowrap/);
     expect(css).toContain(".pc-team{font-family:var(--font);color:var(--text-2)}");
     expect(css).toContain(".pc-team-name{color:var(--text);font-weight:600}");
-    const cardCss = profileSheets["../public/assets/profiles/v1/card.css"];
-    expect(cardCss).toContain(".cd-team-label{fill:var(--text-2)}");
-    expect(cardCss).toContain(".cd-team-name{fill:var(--text);font-weight:600}");
-    for (const file of cardFiles) {
-      const svg = await (await browser.get("/@alice/" + file)).text();
-      expect(svg).toContain('<tspan class="cd-team-label">Team</tspan><tspan class="cd-team-name" dx="6">Southern Cross</tspan></text>');
-    }
   });
 
   it("Draws legacy defaults, private native disclosures and the project-only Account column", async () => {
@@ -957,7 +891,7 @@ describe("Legacy defaults, field limits, link validation, concurrent edits and o
       .transform(new Response(html)).text();
     expect(masked).not.toMatch(/alice@example.org|@alice|name="field"|role="switch"/);
     const baseline = await (await browser.get("/progress")).text();
-    expect(html.match(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/g)).toEqual(baseline.match(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/g));
+    expect(html.replace('<script type="module" src="/assets/profiles/v3/card.js"></script>', "").match(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/g)).toEqual(baseline.match(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/g));
     await markProject(person);
     const project = await (await browser.get("/account")).text();
     expect(project).toContain("Project accounts have no public profile.");
@@ -1086,8 +1020,8 @@ describe("Legacy defaults, field limits, link validation, concurrent edits and o
   });
 });
 
-describe("Switches suppress data in HTML and both downloads; live visibility is independent", () => {
-  it("Applies each posted switch to visitor, owner and downloads while the editor offers Show it", async () => {
+describe("Switches suppress data in HTML; live visibility is independent", () => {
+  it("Applies each posted switch to visitor and owner while the editor offers Show it", async () => {
     const { browser, environment, person, cookie } = await editorOwner();
     await db.prepare("INSERT INTO teams (id, name) VALUES ('editor-team', 'Editor hidden team')").run();
     await db.prepare("UPDATE people SET team = 'editor-team' WHERE id = ?").bind(person).run();
@@ -1104,10 +1038,6 @@ describe("Switches suppress data in HTML and both downloads; live visibility is 
       for (const ownerCookie of ["", cookie]) {
         const html = await (await profileGet("/@alice", environment, ownerCookie)).text();
         for (const secret of secrets) expect(html).not.toContain(secret);
-      }
-      for (const file of cardFiles) {
-        const svg = await (await profileGet("/@alice/" + file, environment)).text();
-        for (const secret of secrets) expect(svg).not.toContain(secret);
       }
       const editor = await (await browser.get("/account")).text();
       expect(editor).toContain("Hidden from your public page.");
@@ -1150,21 +1080,7 @@ it("Connects each point segment to its own equal-width label column", async () =
 });
 
 
-describe("Review fixes: drawn parts, site addresses, safe text and closed downloads", () => {
-  const rgb = (hex: string) => [1, 3, 5].map(offset => parseInt(hex.slice(offset, offset + 2), 16));
-  const distance = (a: string, b: string) => Math.hypot(...rgb(a).map((value, index) => value - rgb(b)[index]));
-
-  it("Keeps the drawn rust and blue stamp inks in the dark theme, on pages and in downloads", async () => {
-    await addPerson("volunteer", "alice");
-    const svg = await (await profileGet("/@alice/card-wide.svg", profileEnv(), "theme=dark")).text();
-    const style = svg.match(/<style>([\s\S]*?)<\/style>/)![1];
-    const last = (selector: string) => [...style.matchAll(new RegExp("(?:^|\\})" + selector + "\\{color:(#[0-9a-f]{6})", "gi"))].at(-1)![1];
-    expect(distance(last("\\.stamp"), "#A9B6E0")).toBeLessThan(12);
-    expect(distance(last("\\.stamp-rust"), "#DDA290")).toBeLessThan(12);
-    const dark = (css: string) => css.match(/:root\[data-theme="dark"\] \.stamp\{[^}]*\}:root\[data-theme="dark"\] \.stamp-rust\{[^}]*\}/)?.[0];
-    expect(dark(profileSheets["../public/assets/profiles/v2/profiles.css"])).toBe(dark(profileSheets["../public/assets/profiles/v1/card.css"]));
-  });
-
+describe("Review fixes: drawn parts, site addresses and safe text", () => {
   it("Names agent families as drawn: no header on the public page, small headers and bare names in the editor", async () => {
     await readers();
     const html = await (await profileGet()).text();
@@ -1176,29 +1092,20 @@ describe("Review fixes: drawn parts, site addresses, safe text and closed downlo
     const editor = (await (await browser.get("/account")).text()).split("<h3>Agents</h3>")[1].split("</section>")[0];
     expect(editor).toContain('<thead><tr><th scope="col">Name</th><th scope="col">Model family</th></tr></thead>');
     expect(editor).toContain("<td>GPT</td>");
-    const css = profileSheets["../public/assets/profiles/v2/profiles.css"];
+    const css = profileSheets["../public/assets/profiles/v3/profiles.css"];
     expect(css).toContain(".pf-agents tbody th{font-size:18px");
     expect(css).not.toContain(".pf-agents th{font-size:18px");
   });
 
-  it("Draws the tools row's icons, the editor's outline buttons and size note, and the record's table card", async () => {
+  it("Draws the record's table card", async () => {
     await readers();
     await accepted("credited", at);
     const html = await (await profileGet()).text();
-    const tools = html.split('class="pf-tools"')[1].split("</div>")[0];
-    expect(tools).toMatch(/<svg class="pf-ic"[^>]*>[\s\S]*?<\/svg>Download image<\/a>/);
-    expect(tools).toMatch(/<svg class="pf-ic"[^>]*>[\s\S]*?<\/svg>Square<\/a>/);
-    expect(tools).not.toContain("1200 × 630");
     const work = html.split("<h3>Documents and projects</h3>")[1];
     expect(work.indexOf("Every collection and project this profile touched.")).toBeGreaterThanOrEqual(0);
     expect(work.indexOf("Every collection and project this profile touched.")).toBeLessThan(work.indexOf('class="pf-tw"'));
-    const css = profileSheets["../public/assets/profiles/v2/profiles.css"];
+    const css = profileSheets["../public/assets/profiles/v3/profiles.css"];
     expect(css).toContain(".pf-tw{background:var(--surface);border:1px solid var(--hair);border-radius:12px;overflow:hidden}");
-    const { browser } = await editorOwner();
-    const editor = (await (await browser.get("/account")).text()).split('class="pf-tools"')[1].split("</div>")[0];
-    expect(editor.match(/class="btn btn-outline btn-sm"/g)).toHaveLength(2);
-    expect(editor).toContain('<span class="pf-size">1200 × 630 · also 1080 × 1080</span>');
-    expect(editor).not.toContain("pf-ic");
   });
 
   it("Marks the joining week, the weeks before it, the counted months and the legend", async () => {
@@ -1221,18 +1128,6 @@ describe("Review fixes: drawn parts, site addresses, safe text and closed downlo
     expect(editor).not.toContain("A month with points booked");
   });
 
-  it("Prints a newcomer's whole handle and wraps a long name once in the downloads", async () => {
-    await addPerson("volunteer", "new_volunteer");
-    for (const file of cardFiles) {
-      expect(await (await profileGet("/@new_volunteer/" + file)).text()).toMatch(/class="cd-name"[^>]*>new_volunteer<\/text>/);
-    }
-    await db.prepare("UPDATE people SET display_name = 'Maximiliana Wolkenstein-Oberhausen' WHERE id = 'volunteer'").run();
-    const wide = await (await profileGet("/@new_volunteer/card-wide.svg")).text();
-    expect(wide).toContain('<tspan x="48" y="129">Maximiliana</tspan><tspan x="48" y="165">Wolkenstein-Oberhausen</tspan>');
-    expect(wide).not.toContain("…");
-    expect(await (await profileGet("/@new_volunteer/card-square.svg")).text()).toMatch(/>Maximiliana Wolkenstein-Oberhausen<\/text>/);
-  });
-
   it("Never saves or shows a sign-in or pairing address of the site or its staging host", async () => {
     const { browser, person } = await editorOwner();
     const linkMessage = "Use an https:// address of another site, up to 2,048 characters.";
@@ -1250,11 +1145,9 @@ describe("Review fixes: drawn parts, site addresses, safe text and closed downlo
     }
     await db.prepare("UPDATE people SET line = ?, links = ? WHERE id = ?")
       .bind("Old https://staging.stillalone.org/l/private", JSON.stringify([{ kind: "Website", url: "https://staging.stillalone.org/pair/private" }, { kind: "X", url: "https://x.com/alice" }]), person).run();
-    for (const path of ["/@alice", ...cardFiles.map(file => "/@alice/" + file)]) {
-      const text = await (await profileGet(path)).text();
-      expect(text, path).not.toContain("staging.stillalone.org");
-      expect(text, path).toContain("x.com");
-    }
+    const text = await (await profileGet()).text();
+    expect(text).not.toContain("staging.stillalone.org");
+    expect(text).toContain("https://x.com/alice");
   });
 
   it("Refuses bidi controls and XML-invalid characters in the name and line, keeping joined emoji", async () => {
@@ -1276,20 +1169,9 @@ describe("Review fixes: drawn parts, site addresses, safe text and closed downlo
     expect(html.split('id="badges"')[1].split("Still to earn")[0]).toContain("<p>None yet.</p>");
   });
 
-  it("Answers 503 for a failed team or collection-title read, and the badge notice shows the gap", async () => {
+  it("A failed collection-title read shows as a gap on the page and in the badge notice", async () => {
     await addPerson("volunteer", "alice");
     await awards("volunteer", "reading", 1);
-    await db.prepare("INSERT INTO teams (id, name) VALUES ('alice-team', 'Southern Cross')").run();
-    await db.prepare("UPDATE people SET team = 'alice-team' WHERE id = 'volunteer'").run();
-    for (const file of cardFiles) expect((await profileGet("/@alice/" + file)).status).toBe(200);
-    for (const pattern of [/FROM teams AS t/, /WHERE kind = 'collection' AND id IN/]) {
-      for (const file of cardFiles) {
-        clearKept();
-        const response = await profileGet("/@alice/" + file, profileEnv(failingDb(pattern)));
-        expect(response.status, String(pattern)).toBe(503);
-        expect(await response.text()).toBe("Not available right now. Try again in a minute.");
-      }
-    }
     const page = await (await profileGet("/@alice", profileEnv(failingDb(/WHERE kind = 'collection' AND id IN/)))).text();
     expect(page.split('id="badges"')[1]).toContain("Collection: Not available right now");
     const environment = profileEnv(failingDb(/WHERE kind = 'collection' AND id IN/));
@@ -1310,8 +1192,110 @@ it("Profile links point at Progress", async () => {
   const profile = await (await profileGet()).text();
   expect(profile).toContain('href="/progress#people">Progress</a>');
   expect(await cardHtml(profile)).toContain('href="/progress?find=alice#people">See on Progress</a>');
-  for (const file of cardFiles) expect(await (await profileGet("/@alice/" + file)).text()).toContain("See on Progress");
   const editor = await (await profileGet("/account", environment, cookie)).text();
   expect(editor).toContain("Your handle still appears on Progress");
   for (const html of [profile, editor]) expect(html).not.toMatch(/Rankings|\/rankings/);
+});
+
+describe("The card is a picture of a real page the person's agent read", () => {
+  // A 16 x 16 grey WebP stands in for each page copy; the scans bucket keeps its digest as the loader does.
+  const webp = Uint8Array.from(atob("UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoQABAAAgA0JaQAA3AA/t6sAAA="), letter => letter.charCodeAt(0));
+  const live = () => Object.assign(profileEnv(), { ENVIRONMENT: "production" as "staging" });
+  async function shown(id: string, { file = "volume", document = "d001", place = 1, kind = "typed_text", reader = "volunteer", work = "reading", time = at } = {}) {
+    const digest = Array.from(id, letter => letter.charCodeAt(0).toString(16)).join("").padEnd(64, "0");
+    await db.prepare(`INSERT INTO units (id, collection, document, state, opened_at, changed_at, file, holder_page, scan_sha256, scan_use, scan_page_sha256, page_kind)
+      VALUES (?1, 'archive', ?2 || '/' || ?3, 'read_twice', 0, 0, ?2, ?4, ?5, 'shown', ?5, ?6)`).bind(id, file, document, place, digest, kind).run();
+    await testEnv().SCANS.put(`scans/${file}/p${String(place).padStart(3, "0")}.page`, webp, { customMetadata: { sha256: digest } });
+    if (reader) {
+      await awards(reader, work, 1, { prefix: "award-" + id, document: file + "/" + document, start: time });
+      if (work === "settling") await db.prepare("INSERT INTO lines (id, unit, status, opened_at) VALUES (?, ?, 'decided', 0)").bind("line-" + id, id).run();
+      await db.prepare("UPDATE ledger SET unit = ? WHERE unit = ?").bind(work === "settling" ? "line-" + id : id, "award-" + id + ":1").run();
+    }
+  }
+  const document = (html: string) => decodeURIComponent(/<img src="\/@alice\/card\.png\?read=([^"]+)"/.exec(html)?.[1] ?? "");
+
+  it("Serves both PNG shapes, keeps held and cover pages off the card, and takes only the person's own documents", async () => {
+    await addPerson("volunteer", "alice");
+    await addPerson("somebody", "blair");
+    await collection("archive", "Archive files");
+    expect((await profileGet("/@alice/card.png", live())).status).toBe(404);
+    await shown("cover", { kind: "cover_sheet", reader: "" });
+    await shown("typed", { place: 2 });
+    await shown("newer", { file: "later", time: at + 10 });
+    await shown("foreign", { file: "other", reader: "somebody" });
+    for (const [file, width, height] of [["card.png", 1200, 630], ["card-tall.png", 1080, 1350]] as const) {
+      const response = await profileGet("/@alice/" + file, live());
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Content-Type")).toBe("image/png");
+      expect(response.headers.get("Cache-Control")).toBe("public, max-age=300");
+      expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(response.headers.get("Content-Disposition")).toBe("inline");
+      const view = new DataView(await response.arrayBuffer());
+      expect([view.getUint32(0), view.getUint32(4), view.getUint32(16), view.getUint32(20)]).toEqual([0x89504e47, 0x0d0a1a0a, width, height]);
+    }
+    expect((await profileGet("/@alice/card.png?save=1", live())).headers.get("Content-Disposition")).toBe('attachment; filename="stillalone-alice.png"');
+    const page = async (query = "") => (await profileGet("/@alice" + query, live())).text();
+    expect(document(await page())).toBe("later/d001");
+    expect(document(await page("?read=volume/d001"))).toBe("volume/d001");
+    expect(document(await page("?read=other/d001"))).toBe("later/d001");
+    expect((await profileGet("/@alice/card.png?read=other/d001", live())).status).toBe(404);
+    // The finished picture is cached by now; a hold still takes the page off at once.
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE id = 'newer'").run();
+    expect(document(await page())).toBe("volume/d001");
+    expect((await profileGet("/@alice/card.png?read=later/d001", live())).status).toBe(404);
+    expect((await profileGet("/@alice/card.png", live())).status).toBe(200);
+    // Staging shows scans, and so the card, to signed-in people only.
+    expect((await profileGet("/@alice/card.png")).status).toBe(404);
+    expect(document(await (await profileGet()).text())).toBe("");
+  }, 20_000);
+
+  it("Answers 503 for any failed read, and moves the old addresses", async () => {
+    await addPerson("volunteer", "alice");
+    await collection("archive", "Archive files");
+    await shown("typed");
+    for (const pattern of [/FROM people WHERE handle/, /FROM award_totals a/, /GROUP BY work, collection, month/, /WITH awards AS/, /WHERE kind = 'collection' AND id IN/]) {
+      clearKept();
+      const response = await profileGet("/@alice/card.png", { ...live(), DB: failingDb(pattern) });
+      expect(response.status, String(pattern)).toBe(503);
+      expect(await response.text()).toBe("Not available right now. Try again in a minute.");
+    }
+    for (const [old, file] of [["card-wide.svg", "card.png"], ["card-square.svg", "card-tall.png"]]) {
+      const response = await profileGet("/@alice/" + old);
+      expect([response.status, response.headers.get("Location")]).toEqual([301, "/@alice/" + file]);
+    }
+  });
+
+  it("Gives the same document to the picture, the preview and the post, in the words of the work", async () => {
+    await addPerson("volunteer", "alice");
+    await addPerson("settler", "blair");
+    await collection("archive", "Archive files");
+    await shown("typed");
+    await shown("line", { file: "other", reader: "settler", work: "settling" });
+    await db.prepare("INSERT OR REPLACE INTO totals (id, as_of, data) VALUES (1, ?, ?)").bind(at, JSON.stringify({ pages_known: 1300, pages_read_once: 66 })).run();
+    const html = await (await profileGet("/@alice", live())).text();
+    expect(html).toContain('<meta property="og:title" content="@alice is reading the UFO files"/>');
+    expect(html).toContain('<meta property="og:image" content="https://site.test/@alice/card.png?read=volume%2Fd001"/>');
+    expect(html).toContain('<link rel="canonical" href="https://site.test/@alice"/>');
+    const post = (text: string) => new URL(/href="(https:\/\/x\.com\/intent\/post[^"]+)"/.exec(text)![1].replaceAll("&amp;", "&")).searchParams;
+    expect(post(html).get("text")).toBe("My AI agent just read a UFO file for @stillaloneorg. There are 1,234 pages left. Send yours:");
+    expect(post(html).get("url")).toBe("https://site.test/@alice?read=volume%2Fd001");
+    const stale = await (await profileGet("/@alice", live(), "", at + 301)).text();
+    expect(post(stale).get("text")).toBe("My AI agent just read a UFO file for @stillaloneorg. Send yours:");
+    const settler = await (await profileGet("/@blair", live())).text();
+    expect(settler).toContain('alt="I helped read this UFO file. @blair, 1 line settled."');
+    expect(post(settler).get("text")).toBe("I just helped read a UFO file for @stillaloneorg. There are 1,234 pages left.");
+  });
+
+  it("The Dashboard offers the newest accepted reading for seven days", async () => {
+    const { browser, person } = await editorOwner();
+    await collection("archive", "Archive files");
+    await shown("typed", { reader: person });
+    const notices = async (time: number) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(time * 1000));
+      return (await (await browser.get("/dashboard")).text()).split('id="notices-h"')[1].split("</section>")[0];
+    };
+    expect(await notices(at + 60)).toContain('Your agent&#39;s reading of volume/d001 was accepted. <a href="/@alice?read=volume%2Fd001#card">Share it</a>');
+    expect(await notices(at + 8 * 86400)).not.toContain("Share it");
+  });
 });

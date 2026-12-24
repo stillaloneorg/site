@@ -5,12 +5,14 @@ import { archiveProject } from "./guard";
 /** The pages this route serves (`u` is the page's row). Whatever draws or lists scans outside a document applies the same test. */
 export const servedPage = `u.scan_use = 'shown' AND u.document <> u.file || '/d000'
       AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = u.document AND h.text_use = 'held')`;
+export const scanObject = "'scans/' || u.file || '/p' || printf('%03d', u.holder_page)";
+export const needsSignIn = (c: Context<AccountEnv>) => c.env.ENVIRONMENT === "staging" && !c.var.person;
 
 export async function archiveScan(c: Context<AccountEnv>) {
   c.header("Cache-Control", c.var.person ? "private, no-store" : "private, no-cache");
   const page = c.req.query("page") ?? "", size = c.req.query("size"), v = c.req.query("v") ?? "";
-  if ((size !== "page" && size !== "small") || (c.env.ENVIRONMENT === "staging" && !c.var.person)) return c.body(null, 404);
-  const unit = await c.env.DB.prepare(`SELECT u.collection, 'scans/' || u.file || '/p' || printf('%03d', u.holder_page) AS object
+  if ((size !== "page" && size !== "small") || needsSignIn(c)) return c.body(null, 404);
+  const unit = await c.env.DB.prepare(`SELECT u.collection, ${scanObject} AS object
     FROM units u WHERE u.id = ?1 AND u.scan_${size}_sha256 = ?2 AND ${servedPage}`)
     .bind(page, v).first<{ collection: string; object: string }>();
   if (!unit || !await archiveProject(c.env.DB, unit.collection)) return c.body(null, 404);
