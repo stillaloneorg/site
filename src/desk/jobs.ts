@@ -1,7 +1,12 @@
 export async function runJob(db: D1Database, job: "totals" | "export" | "registry" | "leases" | "publication" | "science" | "stamps" | "collections" | "hours" | "copies" | "discovery" | "contests" | "pairs", at: number, work: () => Promise<number>) {
-  await db.prepare(`INSERT INTO job_runs (job, last_attempt) VALUES (?, ?)
-    ON CONFLICT(job) DO UPDATE SET last_attempt = excluded.last_attempt, outcome = NULL, items_changed = NULL, note = NULL`)
-    .bind(job, at).run();
+  // A registry run is skipped while the one before it still works: overlapping runs of a large index merge
+  // overloaded D1 on 22 December 2026. A run that left no outcome stops counting after 15 minutes, a cron's limit.
+  const started = await db.prepare(`INSERT INTO job_runs (job, last_attempt) VALUES (?1, ?2)
+    ON CONFLICT(job) DO UPDATE SET last_attempt = excluded.last_attempt, outcome = NULL, items_changed = NULL, note = NULL
+      WHERE excluded.job <> 'registry' OR job_runs.outcome IS NOT NULL OR job_runs.last_attempt NOT BETWEEN ?2 - 899 AND ?2 - 1
+    RETURNING job`)
+    .bind(job, at).first();
+  if (!started) return;
 
   try {
     const changed = await work();

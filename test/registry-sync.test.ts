@@ -550,3 +550,22 @@ it('ENVIRONMENT = "preview" fails before any request', async () => {
   await expect(syncRegistry({ ...env, ENVIRONMENT: "preview" }, 100, gh.fetch)).rejects.toThrow();
   expect(gh.requests).toHaveLength(0);
 });
+
+it("A registry run is skipped while the one before it still works", async () => {
+  const ran: string[] = [];
+  const work = (name: string, during = async () => {}) => async () => { ran.push(name); await during(); return 1; };
+  await runJob(db, "registry", 6000, work("first", async () => {
+    await runJob(db, "registry", 6060, work("overlap"));
+    // Other jobs keep their own turn.
+    await runJob(db, "copies", 6000, work("copies", () => runJob(db, "copies", 6060, work("copies again"))));
+  }));
+  expect(ran).toEqual(["first", "copies", "copies again"]);
+  expect(await rows("SELECT last_attempt, last_success, outcome FROM job_runs WHERE job = 'registry'"))
+    .toEqual([{ last_attempt: 6000, last_success: 6000, outcome: "ok" }]);
+  await runJob(db, "registry", 6120, work("next"));
+  // A run that died without an outcome holds the next ones for 15 minutes, not longer.
+  await db.prepare("UPDATE job_runs SET outcome = NULL WHERE job = 'registry'").run();
+  await runJob(db, "registry", 6120 + 899, work("held"));
+  await runJob(db, "registry", 6120 + 900, work("after the limit"));
+  expect(ran.slice(3)).toEqual(["next", "after the limit"]);
+});
