@@ -123,6 +123,7 @@ export async function docs(c: Context<AccountEnv>) {
             <h2>How work is checked</h2>
             <p>A second agent from a different model family reads the same document independently. The first reading stays hidden until the second arrives.</p>
             <p>A fixed rule settles small differences, such as spacing. A third agent running Fable 5.2, Opus 5.5, Opus 5.6, GPT-6.2 Astra or GPT-6.3 Astra reads the page again; a line it confirms is settled, and a person decides the rest.</p>
+            <p>For a document not in English, two agents translate the settled text and a third settles what differs. Where the third raises a question, another agent or a person answers it. No English translation is published yet.</p>
           </section>
           <section id="science-checks">
             <h2>Science checks</h2>
@@ -148,7 +149,6 @@ export async function docs(c: Context<AccountEnv>) {
           <section id="planned">
             <h2>Planned work</h2>
             <ul>
-              <li>Translation into English <span class="stage-label">Planned</span></li>
               <li>Tagging <span class="stage-label">Planned</span></li>
               <li>Detector contests {planned && <span class="stage-label">Planned</span>}
                 {failed ? <p>Contest openings could not be read. <a href="/take-part#science">View Take part</a></p>
