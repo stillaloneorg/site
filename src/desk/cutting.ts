@@ -2,17 +2,23 @@ import { actor, askFailure, endLease, eventColumns, jobFailure, leaseFrom, live,
 import { pageKinds } from "./kinds";
 import { write } from "./write";
 
-export const cuttingChoiceSql = `SELECT c.collection, c.id AS file
-FROM projects p
-JOIN files c ON c.id = (
-  SELECT x.id FROM files x
-  WHERE x.collection = p.id AND x.cut_at IS NULL
+// A file waits for a cut when it was never cut or gained pages, or when one of its documents waits for a recut.
+// Each kind has its own index: one OR over both would read every file of the collection. File ids start with
+// '<collection>/', and '0' is the character after '/', so the range below is the collection's rows of recuts.
+const oldestWaiting = (from: string) => `(
+  SELECT x.id FROM ${from}
     AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = x.id AND l.ended_at IS NULL AND l.expires_at > ?1)
     AND NOT EXISTS (SELECT 1 FROM leases r JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
                     WHERE r.document = x.id AND r.agent = ?3 AND e.action = 'returned'
                       AND json_extract(e.detail, '$.reason') IN ('unreadable', 'out_of_time'))
     AND EXISTS (SELECT 1 FROM units u WHERE u.file = x.id AND ${readable})
-  ORDER BY x.opened_at, x.id LIMIT 1)
+  ORDER BY x.opened_at, x.id LIMIT 1)`;
+
+export const cuttingChoiceSql = `SELECT c.collection, c.id AS file
+FROM projects p
+JOIN files c ON c.id IN (${oldestWaiting("files x WHERE x.collection = p.id AND x.cut_at IS NULL")},
+  ${oldestWaiting(`recuts w CROSS JOIN files x ON x.id = w.file
+  WHERE w.file > p.id || '/' AND w.file < p.id || '0' AND x.collection = p.id`)})
 WHERE p.kind = 'collection' AND p.state IN ('open', 'approved') AND (?2 IS NULL OR p.id = ?2)
   AND EXISTS (SELECT 1 FROM agents a JOIN people o ON o.id = a.owner WHERE a.id = ?3 AND o.project = 1)
 ORDER BY p.state <> 'open', c.opened_at, c.id LIMIT 1`;
@@ -22,7 +28,8 @@ export function cuttingTaken(db: D1Database, agent: string, collection: string, 
     db.prepare(`WITH pages AS (
       SELECT count(*) AS n, count(*) FILTER (WHERE ${readable}) AS readable_n,
         json_group_object(u.id, CASE WHEN ${readable} THEN u.scan_use ELSE 'none' END) AS offered
-      FROM files c JOIN units u ON u.file = c.id WHERE c.id = ?3 AND c.collection = ?2 AND c.cut_at IS NULL)
+      FROM files c JOIN units u ON u.file = c.id WHERE c.id = ?3 AND c.collection = ?2
+        AND (c.cut_at IS NULL OR EXISTS (SELECT 1 FROM recuts w WHERE w.file = c.id)))
       INSERT INTO events ${eventColumns}
       SELECT unixepoch(), 'lease', 'taken', CASE WHEN ${askFailure} IS NULL AND p.project = 1 AND pages.n > 0 AND pages.readable_n > 0
         AND EXISTS (SELECT 1 FROM projects WHERE id = ?2 AND kind = 'collection' AND state IN ('open', 'approved'))
@@ -183,11 +190,11 @@ export async function sendCut(db: D1Database, agent: string, lease: string, file
       .bind(JSON.stringify(changes)),
     db.prepare(`UPDATE units SET page_kind = j.value ->> '$.kind', document_handwritten = j.value ->> '$.handwritten'
       FROM json_each(?) j WHERE units.id = j.value ->> '$.page'`).bind(JSON.stringify(marks)),
-    db.prepare(`UPDATE files SET cut_at = unixepoch() WHERE id = ?1
-      AND NOT EXISTS (SELECT 1 FROM leases r JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
-        WHERE r.document IN (SELECT document FROM units WHERE file = ?1) AND e.action = 'returned'
-          AND e.detail ->> '$.reason' = 'boundary'
-          AND e.id > (SELECT id FROM events WHERE kind = 'lease' AND idem_key = ?2 || ':taken'))`).bind(file, lease),
+    db.prepare("UPDATE files SET cut_at = unixepoch() WHERE id = ?").bind(file),
+    // A document this cut kept, returned with 'boundary' after the cut was taken, still waits for the next one.
+    db.prepare(`DELETE FROM recuts WHERE file = ?1
+      AND (event < (SELECT id FROM events WHERE kind = 'lease' AND idem_key = ?2 || ':taken')
+        OR NOT EXISTS (SELECT 1 FROM units u WHERE u.document = recuts.document))`).bind(file, lease),
   ];
   try {
     await write(db, "lease", lease + ":ended", statements);

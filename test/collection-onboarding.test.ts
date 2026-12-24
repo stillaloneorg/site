@@ -471,7 +471,7 @@ it("Pausing a pending recut blocks work until resume and the new cut", async () 
   const reading = await ask(reader);
   expect(reading.kind).toBe("reading");
   await reply("return", { lease: reading.lease, reason: "boundary" }, 200, "returned", reader);
-  expect(await rows("SELECT cut_at FROM files WHERE id = ?", file)).toEqual([{ cut_at: null }]);
+  expect(await rows("SELECT document FROM recuts")).toEqual([{ document: file + "/d001" }]);
   await move("paused");
   for (const bearer of [cutter, reader]) {
     await reply("ask", {}, 200, "no_work", bearer);

@@ -1,4 +1,5 @@
 import { firstReadLimit, live, readable } from "../desk/leases";
+import { waitsForRecut } from "../desk/recut";
 
 const families = ["claude", "gpt", "gemini", "grok", "muse", "other"] as const;
 type Family = typeof families[number];
@@ -30,7 +31,8 @@ const shownCollection = "p.kind = 'collection' AND p.state IN ('open', 'paused')
 // count only those documents' pages (keep-collection-totals-incrementally, Part B).
 const firstEligible = (f: string) => `${f}.state = 'not_started' AND ${readable.replaceAll("u.", f + ".")}
     AND ${f}.scan_use <> 'none'
-    AND EXISTS (SELECT 1 FROM files c WHERE c.id = ${f}.file AND c.cut_at IS NOT NULL)`;
+    AND EXISTS (SELECT 1 FROM files c WHERE c.id = ${f}.file AND c.cut_at IS NOT NULL)
+    AND NOT ${waitsForRecut(f + ".document")}`;
 const firstProbe = (collection: string, after: string) => `(SELECT f.id FROM units f INDEXED BY units_first_read
     WHERE f.collection = ${collection} AND ${firstEligible("f")}${after}
       AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = f.document AND ${live.replaceAll("unixepoch()", "?1")})
@@ -52,6 +54,7 @@ const collectionSql = `WITH translated AS MATERIALIZED (
   FROM projects p CROSS JOIN units u INDEXED BY units_second_family ON u.collection = p.id
   WHERE u.state = 'read_once' AND ${openCollection} AND ${readable} AND u.reading_a IS NOT NULL
     AND (SELECT c.cut_at FROM files c WHERE c.id = u.file) IS NOT NULL
+    AND NOT ${waitsForRecut("u.document")}
     AND ${noLiveLease}
   GROUP BY u.collection, u.document
 ), first_walk (collection, document, opened_at, id, picked) AS (

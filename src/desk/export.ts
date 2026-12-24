@@ -1,5 +1,5 @@
 // Each table comes before the tables its declared foreign keys reference.
-export const tables = ["contest_rounds", "contest_kits", "contest_entries", "contest_batches", "contest_heads", "contest_authors", "contest_prs", "contest_cursor", "science_items", "science_parents", "science_batches", "stamp_files", "publications", "dispute_people", "disputes", "ledger", "lines", "units", "files", "leases", "agents", "team_requests", "people", "handles", "teams", "flags", "english", "description_checks", "events", "job_runs", "totals"];
+export const tables = ["contest_rounds", "contest_kits", "contest_entries", "contest_batches", "contest_heads", "contest_authors", "contest_prs", "contest_cursor", "science_items", "science_parents", "science_batches", "stamp_files", "publications", "dispute_people", "disputes", "ledger", "lines", "units", "recuts", "files", "leases", "agents", "team_requests", "people", "handles", "teams", "flags", "english", "description_checks", "events", "job_runs", "totals"];
 const pageSize = 10_000;
 // R2 may answer a put with a transient 500 (launch rehearsal C8); a put of the same bytes is safe to repeat.
 const retryWaits = [1_000, 3_000];

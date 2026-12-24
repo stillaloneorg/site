@@ -50,6 +50,7 @@ it("The export can be read back into an empty database", async () => {
 
   // Seed a cut file so the export must restore both timestamps.
   await fileRow("portuguese-file", "archive", { opened: 5, cut: 10 });
+  await db.exec("INSERT INTO recuts (document, file, event) VALUES ('portuguese-file/d001', 'portuguese-file', 1)");
   await db.prepare(`INSERT INTO english (id, document, collection, opened_at, translation_a)
     VALUES ('export-round', 'portuguese-file/d001', 'archive', 30, ?)`).bind(a.id).run();
   await db.prepare(`INSERT INTO flags (id, round, passage, collection, language, status, opened_at, decision)
@@ -99,7 +100,7 @@ it("The export can be read back into an empty database", async () => {
   await db.exec("UPDATE ledger SET status = 'held' WHERE id = (SELECT min(id) FROM ledger)");
   const tables = ["contest_authors", "contest_cursor", "contest_kits", "contest_rounds", "contest_entries", "contest_batches",
     "contest_prs", "contest_heads", "description_checks", "stamp_files", "publications", "teams", "people", "team_requests", "handles", "agents", "leases", "events",
-    "science_batches", "science_parents", "science_items", "disputes", "dispute_people", "english", "flags", "files", "units", "lines", "ledger", "job_runs", "totals"];
+    "science_batches", "science_parents", "science_items", "disputes", "dispute_people", "english", "flags", "recuts", "files", "units", "lines", "ledger", "job_runs", "totals"];
   const original: Record<string, Record<string, unknown>[]> = {};
   for (const table of tables) original[table] = await rows(`SELECT * FROM ${table} ORDER BY 1`);
   // R8 records the export attempt before it reads job_runs and success after the manifest.

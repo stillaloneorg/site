@@ -5,6 +5,7 @@ import { current, ruleNamed, type Rule } from "./rules";
 import { actor, askFailure, endLease, eventColumns, jobFailure, leaseFrom, live,
   readable, readingTextSource, refusedGuard, scanChanged } from "./leases";
 import { settlePage } from "./reading";
+import { waitsForRecut } from "./recut";
 import { effectiveTeam } from "./people";
 import { write } from "./write";
 
@@ -135,6 +136,7 @@ const pairedLine = `ln.comparison IS NOT NULL AND ln.a_start IS NOT NULL AND ln.
 const candidate = `u.reading_a IS NOT NULL AND u.reading_b IS NOT NULL AND u.reading_c IS NULL
   AND u.settled_at IS NULL AND ${readable}
   AND EXISTS (SELECT 1 FROM files f WHERE f.id = u.file AND f.cut_at IS NOT NULL)
+  AND NOT ${waitsForRecut("u.document")}
   AND EXISTS (SELECT 1 FROM lines ln WHERE ln.unit = u.id AND ln.status = 'open' AND ln.third IS NULL)
   AND NOT EXISTS (SELECT 1 FROM lines ln WHERE ln.unit = u.id AND ln.status = 'open' AND ln.third IS NULL
     AND NOT (${pairedLine}))
@@ -197,6 +199,7 @@ const pageFailure = `CASE WHEN ${scanChanged} THEN 'scan_changed'
     OR u.reading_c IS NOT NULL OR u.settled_at IS NOT NULL OR u.document IS NOT l.document
     OR u.collection IS NOT l.collection
     OR NOT EXISTS (SELECT 1 FROM files f WHERE f.id = u.file AND f.cut_at IS NOT NULL)
+    OR ${waitsForRecut("u.document")}
     OR json_array_length(input.value -> '$.lines') = 0
     OR (SELECT count(*) FROM lines ln WHERE ln.unit = u.id AND ln.status = 'open' AND ln.third IS NULL)
       <> json_array_length(input.value -> '$.lines')

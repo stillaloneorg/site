@@ -97,6 +97,9 @@ function sendCut(lease: string, ...ends: number[]) {
   return reply("send", { lease, documents }, 200, "received", cutter);
 }
 
+const waitingRecut = () => rows("SELECT document, file FROM recuts ORDER BY document");
+const cutTime = () => db.prepare("SELECT cut_at FROM files WHERE id = ?").bind(file).first<number | null>("cut_at");
+
 async function cut(...ends: number[]) {
   return sendCut((await ask(cutter)).lease, ...ends);
 }
@@ -204,6 +207,7 @@ it("The cutting and first-read choices use an index", async () => {
   const cutting = await explain(cuttingChoiceSql);
   const reading = await explain(queueChoiceSql);
   expect(cutting.some(line => /\bSEARCH\b.*\bfiles_uncut\b/i.test(line))).toBe(true);
+  expect(cutting.some(line => /\bSEARCH\b.*\brecuts_file\b/i.test(line))).toBe(true);
   expect(reading.some(line => /\bSEARCH\b.*\bunits_first_read\b/i.test(line))).toBe(true);
   expect(reading.some(line => /\bSEARCH\b.*\bUSING INDEX sqlite_autoindex_files_1\b/i.test(line)
     || /\bSEARCH (?:c|files) USING (?:INTEGER )?PRIMARY KEY\b/i.test(line))).toBe(true);
@@ -289,6 +293,46 @@ it("A cut sent after the lease expired or after the file grew is refused and wri
   expect(await rows("SELECT cut_at FROM files")).toEqual([{ cut_at: null }, { cut_at: null }]);
 });
 
+it("A boundary return pauses only its document until the recut", async () => {
+  await syncFile(4);
+  await cut(1, 2, 3, 4);
+  const at = await cutTime();
+  await fooFighter("agent-a", "reader", "gpt", "gpt-6.2-astra", "high");
+  await first(now(), shown(3).page);
+  await boundary(reader, (await ask(reader)).lease);
+  expect(await waitingRecut()).toEqual([{ document: file + "/d001", file }]);
+  expect(await cutTime()).toBe(at);
+
+  const offered = [];
+  for (const id of ["one", "two", "three"]) {
+    const job = await ask(await pairedAgent(id));
+    offered.push([job.kind, job.document]);
+  }
+  expect(offered).toEqual([["second_reading", file + "/d003"], ["reading", file + "/d002"], ["reading", file + "/d004"]]);
+  const last = await pairedAgent("last");
+  await reply("ask", {}, 200, "no_work", last);
+
+  const recut = await ask(cutter);
+  expect([recut.kind, recut.file]).toEqual(["cutting", file]);
+  expect(recut.flagged).toEqual([{ document: file + "/d001", first: 1, last: 1 }]);
+  await reply("ask", {}, 200, "no_work", last);
+  await sendCut(recut.lease, 1, 2, 3, 4);
+  expect(await waitingRecut()).toEqual([]);
+  expect((await ask(last)).document).toBe(file + "/d001");
+  await reply("ask", {}, 200, "no_work", await pairedAgent("other", true));
+});
+
+it("The cutting choice takes the oldest file, uncut or waiting for a recut", async () => {
+  await syncFile(1);
+  await cut(1);
+  await boundary(reader, (await ask(reader)).lease);
+  await syncFile(1, { name: "B", at: 5 });
+  await syncFile(1, { name: "C", at: 20 });
+  const files = [];
+  for (const id of ["one", "two", "three"]) files.push((await ask(await pairedAgent(id, true))).file);
+  expect(files).toEqual(["archive/B", file, "archive/C"]);
+});
+
 it("A reader returns a job with boundary and the file is offered for a recut", async () => {
   await syncFile(2);
   await cut(1, 2);
@@ -298,7 +342,7 @@ it("A reader returns a job with boundary and the file is offered for a recut", a
   expect(job.document).toBe(file + "/d002");
   await boundary(reader, job.lease);
   await leaseEvent(job.lease, "returned", { reason: "boundary" });
-  expect(await rows("SELECT cut_at FROM files WHERE id = ?", file)).toEqual([{ cut_at: null }]);
+  expect(await waitingRecut()).toEqual([{ document: file + "/d002", file }]);
   const recut = await ask(cutter);
   expect([recut.kind, recut.file]).toEqual(["cutting", file]);
   expect(recut.flagged).toEqual([{ document: file + "/d002", first: 2, last: 2 }]);
@@ -424,11 +468,12 @@ it("A boundary return on a kept document during a recut is offered to the next c
   await boundary(reader, first.lease);
   await sendCut(recut.lease, 1, 2, 3, 4);
   expect(await pageDocuments()).toEqual([file + "/d001", file + "/d002", file + "/d004", file + "/d005"]);
-  expect(await rows("SELECT cut_at FROM files WHERE id = ?", file)).toEqual([{ cut_at: null }]);
+  expect(await waitingRecut()).toEqual([{ document: file + "/d001", file }]);
   const next = await ask(cutter);
   expect([next.kind, next.file]).toEqual(["cutting", file]);
   expect(next.flagged).toEqual([{ document: file + "/d001", first: 1, last: 1 }]);
   await sendCut(next.lease, 1, 2, 3, 4);
+  expect(await waitingRecut()).toEqual([]);
   const later = await pairedAgent("later");
   const job = await ask(later);
   expect(job.document).toBe(file + "/d001");
@@ -451,14 +496,14 @@ it("A recut of a settled page is refused", async () => {
   await sendCut(lease, 1, 2, 3);
 });
 
-async function expectCutUnwritten(lease: string, documents: string[]) {
+async function expectCutUnwritten(lease: string, documents: string[], cutAt: number | null) {
   expect(await rows(`SELECT id FROM events WHERE (kind = 'lease' AND action = 'submitted' AND ref = ?)
     OR (kind = 'work' AND action = 'cutting' AND idem_key = ?)`, lease, "cut:" + lease)).toEqual([]);
   expect(await rows(`SELECT l.id FROM leases l JOIN events e ON e.ref = l.id
     WHERE l.kind = 'reading' AND e.kind = 'lease' AND e.action = 'returned' AND e.detail ->> '$.reason' = 'recut'`)).toEqual([]);
   expect(await rows("SELECT ended_at FROM leases WHERE id = ?", lease)).toEqual([{ ended_at: null }]);
   expect(await pageDocuments()).toEqual(documents);
-  expect(await rows("SELECT cut_at FROM files WHERE id = ?", file)).toEqual([{ cut_at: null }]);
+  expect(await cutTime()).toBe(cutAt);
 }
 
 it("A page added during a cut send is refused scan_changed inside the batch", async () => {
@@ -475,12 +520,13 @@ it("A page added during a cut send is refused scan_changed inside the batch", as
   expect(spy).toHaveBeenCalled();
   expect(refused.page).toBe(file + "/p003");
   expect(await rows("SELECT id FROM events ORDER BY id")).toEqual(before!);
-  await expectCutUnwritten(lease, Array(3).fill(file + "/d000"));
+  await expectCutUnwritten(lease, Array(3).fill(file + "/d000"), null);
 });
 
 it("A page settled during a cut send is refused page_settled inside the batch", async () => {
   await syncFile(3);
   await cut(1, 3);
+  const cutAt = await cutTime();
   const first = await ask(reader);
   await ask(await pairedAgent("other")); // Keep a reading lease on d002 that a successful recut would end.
   await boundary(reader, first.lease);
@@ -496,7 +542,8 @@ it("A page settled during a cut send is refused page_settled inside the batch", 
   expect(spy).toHaveBeenCalledOnce();
   expect([refused.page, refused.document, refused.first, refused.last]).toEqual([file + "/p001", file + "/d001", 1, 1]);
   expect(await rows("SELECT id FROM events ORDER BY id")).toEqual(before);
-  await expectCutUnwritten(lease, [file + "/d001", file + "/d002", file + "/d002"]);
+  await expectCutUnwritten(lease, [file + "/d001", file + "/d002", file + "/d002"], cutAt);
+  expect(await waitingRecut()).toEqual([{ document: file + "/d001", file }]);
 });
 
 // route-pages-by-kind: the cut send names the kind of every page it was given an image or link for.
@@ -523,7 +570,7 @@ async function refusedKinds(lease: string, ends: number[], kinds: unknown) {
 }
 
 async function uncut() {
-  // Stand in for a boundary return that sends the file back to the cutting choice.
+  // Send the file back to the cutting choice, as pages added to it do.
   await db.prepare("UPDATE files SET cut_at = NULL WHERE id = ?").bind(file).run();
 }
 

@@ -2,6 +2,7 @@ import { descriptionFile, settleDescription, siteOrigin, validDescription } from
 import { hash } from "../accounts/session";
 import { installationToken, repositoryFor } from "../registry/github";
 import { needsEnglish as englishLanguageSql } from "./reading";
+import { waitsForRecut } from "./recut";
 import { settledDocument } from "./settle";
 import { write } from "./write";
 import { englishDocument, readSource, readTranslation } from "./translation";
@@ -34,7 +35,7 @@ export function needsEnglish(language: string | null): boolean {
   return value !== "en" && !value.startsWith("en-");
 }
 
-const readySql = `u.document <> u.file || '/d000' AND f.cut_at IS NOT NULL
+const readySql = `u.document <> u.file || '/d000' AND f.cut_at IS NOT NULL AND NOT ${waitsForRecut("u.document")}
   AND p.kind = 'collection' AND p.state = 'open'
   AND NOT EXISTS (SELECT 1 FROM units g INDEXED BY units_document WHERE g.document = u.document
     AND (g.settled_at IS NULL OR g.text_use IS NOT 'publish' OR g.state = 'finished'
@@ -892,7 +893,8 @@ export async function publicationState(db: D1Database, document: string): Promis
   if (!times) return null;
   // readySql skips a document with an unsent check; the page still says it waits to be published.
   if (await db.prepare(`SELECT 1 FROM description_checks WHERE document = ?1 AND ready_at IS NULL AND EXISTS (SELECT 1 FROM units u
-    JOIN projects p ON p.id = u.collection JOIN files f ON f.id = u.file WHERE u.document = ?1 AND p.state = 'open' AND f.cut_at IS NOT NULL)`)
+    JOIN projects p ON p.id = u.collection JOIN files f ON f.id = u.file WHERE u.document = ?1 AND p.state = 'open' AND f.cut_at IS NOT NULL
+      AND NOT ${waitsForRecut("?1")})`)
     .bind(document).first()) {
     return { state: "queued", since: times.since };
   }

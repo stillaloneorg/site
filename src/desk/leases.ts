@@ -10,6 +10,7 @@ import { readingNotes } from "./notes";
 import { key, partners, projectWinners } from "./pairs";
 import { effectiveTeam } from "./people";
 import { readingStatements } from "./reading";
+import { waitsForRecut } from "./recut";
 import { englishChoiceSql, englishPassages, englishSourceUnchanged, englishTaken, prepareEnglish, sendEnglish, type EnglishChoice, type EnglishPin } from "./translation";
 import { write } from "./write";
 
@@ -23,7 +24,7 @@ function firstReadAllowed(collection: "p.id" | "?2") {
 }
 
 // route-pages-by-kind D-4: the skip choice adds one test of the candidate's own row before the file, lease and
-// return subqueries; queueChoiceSql is the same text as before, byte for byte.
+// return subqueries; without that line it is queueChoiceSql, byte for byte.
 const firstChoice = (skip: boolean) => `SELECT u.collection, u.document
 FROM projects p
 JOIN units u ON u.id = (
@@ -31,6 +32,7 @@ JOIN units u ON u.id = (
   WHERE f.collection = p.id AND f.state = 'not_started' AND f.text_use = 'publish' AND f.scan_use <> 'none'
     AND (f.scan_use = 'shown' OR f.holder_url IS NOT NULL)${skip ? "\n    AND f.document_handwritten = 0" : ""}
     AND EXISTS (SELECT 1 FROM files c WHERE c.id = f.file AND c.cut_at IS NOT NULL)
+    AND NOT ${waitsForRecut("f.document")}
     AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = f.document
                     AND l.ended_at IS NULL AND l.expires_at > ?1)
     AND NOT EXISTS (SELECT 1 FROM leases r
@@ -69,6 +71,7 @@ JOIN units u ON u.id = (
     AND f.a_at <= ?7 AND f.reading_a IS NOT NULL AND ${readable.replaceAll("u.", "f.")}
     -- A scalar test, not EXISTS: SQLite would run EXISTS last, after the per-document scan below.
     AND (SELECT c.cut_at FROM files c WHERE c.id = f.file) IS NOT NULL
+    AND NOT ${waitsForRecut("f.document")}
     AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = f.document
                     AND l.ended_at IS NULL AND l.expires_at > ?1)
     AND NOT EXISTS (SELECT 1 FROM leases r JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
@@ -97,7 +100,8 @@ export function secondTaken(db: D1Database, agent: string, collection: string, d
             OR u.a_pair NOT IN (SELECT value FROM json_each(?6))))) AS barred
       FROM units u JOIN events ga ON ga.id = u.reading_a JOIN agents a ON a.id = ?1 JOIN people p ON p.id = a.owner
       WHERE u.collection = ?2 AND u.document = ?3 AND u.state = 'read_once' AND ${readable}
-        AND EXISTS (SELECT 1 FROM files c WHERE c.id = u.file AND c.cut_at IS NOT NULL))
+        AND EXISTS (SELECT 1 FROM files c WHERE c.id = u.file AND c.cut_at IS NOT NULL)
+        AND NOT ${waitsForRecut("u.document")})
       INSERT INTO events ${eventColumns}
       SELECT unixepoch(), 'lease', 'taken', CASE WHEN ${askFailure} IS NULL AND pages.n > 0 AND pages.barred = 0
         AND EXISTS (SELECT 1 FROM projects WHERE id = ?2 AND state = 'open' AND kind = 'collection')
@@ -339,7 +343,8 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
         : description ? descriptionTaken(db, agent, description, id) : [
         db.prepare(`WITH pages AS (SELECT json_group_object(u.id, u.scan_use) AS offered, count(*) AS n
           FROM units u WHERE u.collection = ?2 AND u.document = ?3 AND u.state = 'not_started' AND ${readable}
-            AND EXISTS (SELECT 1 FROM files c WHERE c.id = u.file AND c.cut_at IS NOT NULL))
+            AND EXISTS (SELECT 1 FROM files c WHERE c.id = u.file AND c.cut_at IS NOT NULL)
+            AND NOT ${waitsForRecut("u.document")})
           INSERT INTO events ${eventColumns}
           SELECT unixepoch(), 'lease', 'taken', CASE WHEN ${askFailure} IS NULL AND pages.n > 0
             AND EXISTS (SELECT 1 FROM projects WHERE id = ?2 AND state = 'open' AND kind = 'collection')
@@ -421,9 +426,10 @@ export async function returnLease(db: D1Database, agent: string, lease: string, 
         p.id, ${actor}, l.collection, l.document, l.id, json_object('reason', ?3)
       ${leaseFrom} RETURNING id, at`).bind(lease, agent, reason),
     db.prepare(endLease).bind(lease),
-    ...(reason === "boundary" ? [db.prepare(`UPDATE files SET cut_at = NULL WHERE id = (
-      SELECT u.file FROM events t JOIN json_each(t.detail, '$.pages') page JOIN units u ON u.id = page.key
-      WHERE t.kind = 'lease' AND t.idem_key = ? || ':taken' LIMIT 1)`).bind(lease)] : []),
+    ...(reason === "boundary" ? [db.prepare(`INSERT INTO recuts (document, file, event)
+      SELECT u.document, u.file, e.id FROM events e JOIN units u ON u.document = e.document
+      WHERE e.kind = 'lease' AND e.idem_key = ? || ':ended' LIMIT 1
+      ON CONFLICT (document) DO UPDATE SET event = excluded.event`).bind(lease)] : []),
   ];
   let receipt;
   try {
