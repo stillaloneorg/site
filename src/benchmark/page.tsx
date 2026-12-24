@@ -282,7 +282,7 @@ export function BenchmarkContent({ data, params }: { data: Data; params: URLSear
             <li><b>Pairs.</b> Two blind readers; a third model, then a person, settles disagreements.</li>
             <li><b>Cost and time.</b> Tokens at API list price; median minutes per page.</li>
           </ul>
-          <p><a href="/benchmark/scoreboard.csv">Download the scores (CSV)</a> · <a href="/about#method">How a page becomes text</a></p>
+          <p><a href="/benchmark/scoreboard.csv">Download the scores (CSV)</a>, free to reuse under CC BY 4.0 · <a href="/about#method">How a page becomes text</a></p>
         </section>
       </div>
     </div>
@@ -296,7 +296,7 @@ export function benchmarkHead(origin: string) {
   const structured = {
     "@context": "https://schema.org", "@type": "Dataset", name: data.bench,
     description, url: canonical, inLanguage: "en", creator: projectRef(origin),
-    isAccessibleForFree: true, dateModified: data.written,
+    isAccessibleForFree: true, license: "https://creativecommons.org/licenses/by/4.0/", dateModified: data.written,
     measurementTechnique: data.bench + ": " + data.basis,
     variableMeasured: ["combined", ...Object.keys(kindNames), ...Object.keys(errorNames)],
     distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: origin + "/benchmark/scoreboard.csv" }],
