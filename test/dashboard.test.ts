@@ -271,8 +271,8 @@ it("A team request answered appears as a notice", async () => {
     const client = device({ ...env, DB: counted.db }, browser.cookie("__Host-sa_session"));
     const html = await get(dashboard, client);
     // The session lookup and existing batch cost two calls, the badge producer three (owner, groups,
-    // thresholds), row 18's My reports and dispute notices two; this producer adds exactly one.
-    expect(counted.count()).toBe(2 + 3 + 2 + 1);
+    // thresholds), row 18's My reports and dispute notices two, published documents one; this producer adds exactly one.
+    expect(counted.count()).toBe(2 + 3 + 2 + 1 + 1);
     const [panel] = await elements(html, 'section[aria-labelledby="notices-h"]');
     const entry = await row(panel.html, sentence);
     expect(entry.text).toContain(`${day} December 2026`);
@@ -844,4 +844,153 @@ it("Project accounts skip badges and a failed badge producer leaves the other Da
   const projectHtml = await get(dashboard, failing);
   expect((await elements(projectHtml, 'section[aria-labelledby="notices-h"]'))[0].text).toBe("Notices No notices yet");
   expect(badgeReads).toBe(1);
+});
+
+// Published documents in Notices (add-dashboard-notices).
+const noticesPanel = async (client = browser, path = dashboard) =>
+  (await elements(await get(path, client), 'section[aria-labelledby="notices-h"]'))[0];
+const publishedLines = async (client = browser) =>
+  (await elements((await noticesPanel(client)).html, "li")).map(entry => entry.text).filter(text => text.includes("is published:"));
+
+async function openCollection(id = "paper", state = "open", kind = "collection") {
+  await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at) VALUES (?, ?, ?, '{"title":"Paper"}', 'sample', 0)`)
+    .bind(id, kind, state).run();
+}
+
+/** A document of two pages, `<document>/p1` and `/p2`, with its `finished` event unless `at` is null. */
+async function publishedDocument(document: string, at: number | null, { title, held = false }: { title?: string; held?: boolean } = {}) {
+  const collection = document.split("/")[0];
+  for (const n of [1, 2]) await db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, state, text_use, opened_at, changed_at)
+    VALUES (?, ?, ?, ?, ?, 'finished', ?, 0, 0)`).bind(`${document}/p${n}`, collection, document, document.slice(0, document.lastIndexOf("/")), n,
+    held && n === 2 ? "held" : "publish").run();
+  if (at === null) return;
+  const event = await db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, document, ref, detail)
+    VALUES (?, 'finished', 'finished', ?, ?, ?, 'commit-' || ?, '{"pr":90817,"repository":"made-up/repository"}') RETURNING id`)
+    .bind(at, `publication:${document}:1`, collection, document, document).first<number>("id");
+  if (title) await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at, "commit", title)
+    VALUES (?, 1, ?, 'ready', 0, 'commit-' || ?, ?)`).bind(document, event, document, title).run();
+}
+
+/** One accepted award, as the desk writes it: `unit` is a page, line, flag or document by the kind of work. */
+async function credit(person: string, work: string, unit: string, status = "counted") {
+  const source = await db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, collection, item)
+    VALUES (1, 'work', ?, ?, ?, 'paper', ?) RETURNING id`).bind(work, [person, work, unit].join(" "), person, unit).first<number>("id");
+  await db.prepare(`INSERT INTO ledger (event, source, person, work, collection, unit, points, month, at, status)
+    VALUES (?1, ?1, ?2, ?3, 'paper', ?4, 1, '1970-01', 1, ?5)`).bind(source, person, work, unit, status).run();
+}
+const settledLine = (id: string, unit: string) => db.prepare(`INSERT INTO lines (id, unit, status, opened_at, collection)
+  VALUES (?, ?, 'decided', 0, 'paper')`).bind(id, unit).run();
+async function decidedFlag(id: string, document: string) {
+  await db.prepare("INSERT INTO english (id, document, collection, opened_at) VALUES (?, ?, 'paper', 0)").bind("round-" + id, document).run();
+  await db.prepare(`INSERT INTO flags (id, round, passage, collection, language, status, opened_at)
+    VALUES (?, ?, 'passage', 'paper', 'pt', 'decided', 0)`).bind(id, "round-" + id).run();
+}
+
+it("A published document the person's agent read is a notice, and the other person sees none", async () => {
+  const id = await owner(), other = device(env);
+  await signedInPerson(env, { email: "other@example.org", handle: "other_reader" }, other);
+  await openCollection();
+  await publishedDocument("paper/f1/d001", Date.UTC(2026, 11, 4, 9, 12) / 1000, { title: "A light over the harbour" });
+  await credit(id, "reading", "paper/f1/d001/p1");
+  const panel = await noticesPanel();
+  expect(await publishedLines()).toEqual([
+    "It's out there now: a document you worked on is published: A light over the harbour · 2026-12-04 09:12 UTC"]);
+  expect((await elements(panel.html, 'a[href="/archive/paper/f1/d001"]')).map(link => link.text)).toEqual(["A light over the harbour"]);
+  expect(panel.text).not.toContain("No notices yet");
+  for (const detail of ["commit-", "90817", "made-up/repository"]) expect(panel.html).not.toContain(detail);
+  expect((await noticesPanel(other)).text).toBe("Notices No notices yet");
+});
+
+it("Every kind of accepted work on a document lists it once", async () => {
+  const id = await owner();
+  await openCollection();
+  const kinds = [["settling", "a-line"], ["translation", "paper/f1/d002/p1"], ["arbitration", "paper/f1/d003/p1"],
+    ["bilingual_passage", "a-flag"], ["flag_check", "checked-flag"], ["description_check", "paper/f1/d006"]] as const;
+  for (const n of [1, 2, 3, 4, 5, 6]) await publishedDocument("paper/f1/d00" + n, null);
+  await settledLine("a-line", "paper/f1/d001/p1");
+  await decidedFlag("a-flag", "paper/f1/d004");
+  await decidedFlag("checked-flag", "paper/f1/d005");
+  for (const [i, [work, unit]] of kinds.entries()) {
+    await credit(id, work, unit);
+    // Publish the documents one by one, so each kind of work is the newest line in turn.
+    const document = "paper/f1/d00" + (i + 1);
+    await db.prepare("INSERT INTO events (at, kind, action, idem_key, collection, document, ref) VALUES (?, 'finished', 'finished', ?, 'paper', ?, 'c')")
+      .bind(86400 * (i + 1), `publication:${document}:1`, document).run();
+    expect((await publishedLines())[0], work).toContain(`is published: ${document} · `);
+  }
+  // The same document through a second page, a line and a flag stays one line.
+  await settledLine("last-line", "paper/f1/d006/p2");
+  await decidedFlag("last-flag", "paper/f1/d006");
+  for (const [work, unit] of [["reading", "paper/f1/d006/p1"], ["reading", "paper/f1/d006/p2"], ["settling", "last-line"], ["bilingual_passage", "last-flag"]]) {
+    await credit(id, work, unit);
+  }
+  expect((await publishedLines()).filter(text => text.includes("d006"))).toHaveLength(1);
+});
+
+it("At most three published documents, newest first, the opening once, and the other notices keep their places", async () => {
+  noticeClock();
+  const id = await owner();
+  await openCollection();
+  for (const day of [16, 13, 15, 14]) {
+    await publishedDocument("paper/f1/d0" + day, noticeDay(day));
+    await credit(id, "reading", `paper/f1/d0${day}/p1`);
+  }
+  for (const day of [3, 4, 17]) await answerTeam(id, "team-" + day, "declined", noticeDay(day));
+  const items = (await elements((await noticesPanel()).html, "li")).map(entry => entry.text);
+  expect(items).toEqual([
+    "17 December 2026 · TEAM-17 declined your request.",
+    "It's out there now: a document you worked on is published: paper/f1/d016 · 2026-12-16 12:00 UTC",
+    "A document you worked on is published: paper/f1/d015 · 2026-12-15 12:00 UTC",
+    "A document you worked on is published: paper/f1/d014 · 2026-12-14 12:00 UTC",
+    "4 December 2026 · TEAM-4 declined your request.",
+    "3 December 2026 · TEAM-3 declined your request.",
+  ]);
+});
+
+it("Unpublished, held, withdrawn and closed-collection documents and held work are not listed", async () => {
+  const id = await owner();
+  await openCollection();
+  await openCollection("closed", "approved");
+  await openCollection("resting", "paused");
+  await publishedDocument("paper/f1/d001", null);
+  await publishedDocument("paper/f1/d002", 200, { held: true });
+  // A withdrawal keeps the hold it needed (docs/withdrawals.md).
+  await publishedDocument("paper/f1/d003", 300, { held: true });
+  await db.prepare(`INSERT INTO withdrawals (document, revision, scope, pages, date, at, "commit", pr, files, file_yaml_sha256)
+    VALUES ('paper/f1/d003', 2, 'document', '[]', '1970-01-01', 1, 'c', 1, '{}', 's')`).run();
+  await publishedDocument("closed/f1/d004", 400);
+  await publishedDocument("paper/f1/d005", 500);
+  await publishedDocument("resting/f1/d006", 100);
+  for (const document of ["paper/f1/d001", "paper/f1/d002", "paper/f1/d003", "closed/f1/d004", "resting/f1/d006"]) {
+    await credit(id, "reading", document + "/p1");
+  }
+  await credit(id, "reading", "paper/f1/d005/p1", "held");
+  // The hidden ones do not use up a place or the opening.
+  expect(await publishedLines()).toEqual(["It's out there now: a document you worked on is published: resting/f1/d006 · 1970-01-01 00:01 UTC"]);
+});
+
+it("A page moved by a recut counts for the document it is in now", async () => {
+  const id = await owner();
+  await openCollection();
+  await publishedDocument("paper/f1/d001", 100);
+  await credit(id, "reading", "paper/f1/d001/p1");
+  await db.prepare("UPDATE units SET document = 'paper/f1/d002' WHERE id = 'paper/f1/d001/p1'").run();
+  await publishedDocument("paper/f1/d002", null);
+  await db.prepare("INSERT INTO events (at, kind, action, idem_key, collection, document, ref) VALUES (200, 'finished', 'finished', 'publication:paper/f1/d002:1', 'paper', 'paper/f1/d002', 'c')").run();
+  expect(await publishedLines()).toEqual(["It's out there now: a document you worked on is published: paper/f1/d002 · 1970-01-01 00:03 UTC"]);
+});
+
+it("A failed read of published documents is a gap and the other notices stay", async () => {
+  noticeClock();
+  const id = await owner();
+  await answerTeam(id, "x", "declined", noticeDay(3));
+  const DB = new Proxy(db, { get(target, key: keyof D1Database) {
+    if (key === "prepare") return (sql: string) => {
+      if (sql.includes("'publication:'")) throw new Error("Published documents unavailable");
+      return target.prepare(sql);
+    };
+    return target[key].bind(target);
+  } });
+  const panel = await noticesPanel(device({ ...env, DB }, browser.cookie("__Host-sa_session")));
+  expect(panel.text).toBe("Notices 3 December 2026 · X declined your request. Not available right now");
 });

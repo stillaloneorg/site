@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import { html } from "hono/html";
 import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { AgentLine } from "../agents/line";
+import { path } from "../archive/collection";
 import { familyNames, ownedAgents, ownerView, stateWord, utc, type OwnedAgent } from "../agents/owned";
 import { cookieTheme, Shell } from "../design/shell";
 import { deskPaused } from "../desk/safeguards";
@@ -10,8 +11,9 @@ import { reportRef } from "../disputes/ref";
 import { readBadges } from "../profiles/badges";
 
 // `dated` entries (team answers) show their date before the link, as row 20 drew them;
-// `passage` entries (accepted disputes) keep row 18's drawn icon, passage and time.
-type Notice = { at: number; producer: string; id: string; text: string; href: string; dated?: boolean; passage?: DisputeNotice };
+// `passage` entries (accepted disputes) keep row 18's drawn icon, passage and time;
+// `document` entries (published documents) link the document after the sentence, then the time.
+type Notice = { at: number; producer: string; id: string; text: string; href: string; dated?: boolean; passage?: DisputeNotice; document?: string };
 async function badgeNotices(db: D1Database, person: { id: string; handle: string }): Promise<Notice[] | null> {
   try {
     const owner = await db.prepare("SELECT project FROM people WHERE id = ? AND deleted_at IS NULL")
@@ -82,6 +84,25 @@ async function disputeNotices(db: D1Database, person: string) {
       AND d.state = 'closed' AND d.outcome = 'accepted'
     ORDER BY d.closed_at DESC, d.id ASC LIMIT 3`).bind(person).all<DisputeNotice>()).results;
 }
+
+// The documents behind a person's accepted work, by each award's unit: a page, a line's page (as they are cut now),
+// a flag's English round or, for a description check, the document. Third readings are `reading` rows.
+export const publishedSql = `SELECT f.document, f.at, c.title FROM events f
+JOIN projects p ON p.id = f.collection AND p.kind = 'collection' AND p.state IN ('open', 'paused')
+LEFT JOIN copies c ON c.document = f.document AND c.revision = 1 AND c.state = 'ready' AND c."commit" = f.ref
+WHERE f.kind = 'finished' AND f.idem_key IN (
+  SELECT 'publication:' || CASE g.work WHEN 'description_check' THEN g.unit ELSE coalesce(u.document, e.document) END || ':1'
+  FROM ledger g INDEXED BY ledger_person_status
+  LEFT JOIN lines l ON g.work = 'settling' AND l.id = g.unit
+  LEFT JOIN units u ON u.id = CASE WHEN g.work = 'settling' THEN l.unit
+    WHEN g.work IN ('reading', 'translation', 'arbitration') THEN g.unit END
+  LEFT JOIN flags x ON g.work IN ('bilingual_passage', 'flag_check') AND x.id = g.unit
+  LEFT JOIN english e ON e.id = x.round
+  WHERE g.person = ?1 AND g.status IN ('counted', 'released') AND g.work IN
+    ('reading', 'translation', 'arbitration', 'settling', 'bilingual_passage', 'flag_check', 'description_check'))
+AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = f.document AND h.text_use = 'held')
+ORDER BY f.at DESC, f.document LIMIT 3`;
+type Published = { document: string; at: number; title: string | null };
 
 function MyReports({ rows }: { rows: MyReport[] }) {
   const shown = rows.slice(0, 6), last = shown.at(-1);
@@ -211,12 +232,14 @@ export async function dashboard(c: Context<AccountEnv>) {
   } catch {
     console.error("Dashboard read failed");
   }
-  const [reportsRead, noticesRead] = await Promise.allSettled([
+  const [reportsRead, noticesRead, publishedRead] = await Promise.allSettled([
     myReports(c.env.DB, person.id, reportsCursor(c.req.query("reports"))),
     disputeNotices(c.env.DB, person.id),
+    (async () => (await c.env.DB.prepare(publishedSql).bind(person.id).all<Published>()).results)(),
   ]);
   const reports = reportsRead.status === "fulfilled" ? reportsRead.value : null;
   const notices = noticesRead.status === "fulfilled" ? noticesRead.value : null;
+  const published = publishedRead.status === "fulfilled" ? publishedRead.value : null;
   const badges = await badgeNotices(c.env.DB, person);
   let teamAnswers: TeamAnswer[] | null = null;
   try {
@@ -233,9 +256,14 @@ export async function dashboard(c: Context<AccountEnv>) {
     at: row.closed_at, producer: "dispute", id: reportRef(row.id),
     text: "A dispute on a line your agent read was accepted.", href: "/disputes/" + reportRef(row.id), passage: row,
   }));
-  const shown = [...(badges ?? []), ...teamNotices, ...disputeEntries]
-    .sort((a, b) => b.at - a.at || compare(a.producer, b.producer) || compare(a.id, b.id)).slice(0, 3);
-  const noticeGap = badges === null || teamAnswers === null;
+  const publishedEntries: Notice[] = (published ?? []).map((row, i) => ({
+    at: row.at, producer: "published", id: row.document, href: path(row.document), document: row.title || row.document,
+    text: (i === 0 ? "It's out there now: a" : "A") + " document you worked on is published:",
+  }));
+  const newest = (a: Notice, b: Notice) => b.at - a.at || compare(a.producer, b.producer) || compare(a.id, b.id);
+  // Published documents have their own three places: a busy reader's would push every other notice out.
+  const shown = [...[...(badges ?? []), ...teamNotices, ...disputeEntries].sort(newest).slice(0, 3), ...publishedEntries].sort(newest);
+  const noticeGap = badges === null || teamAnswers === null || published === null;
   const hands = listed?.filter(agent => agent.job_kind) ?? [];
   const shell = (
     <Shell title="Dashboard" theme={cookieTheme(c)} current="Dashboard"
@@ -273,7 +301,7 @@ export async function dashboard(c: Context<AccountEnv>) {
             </section>
             <section aria-labelledby="notices-h">
               <h2 id="notices-h">Notices</h2>
-              {/* D-7: up to three entries, newest first, ties by producer then id. Each producer fails apart.
+              {/* D-7: up to three published documents and three other entries, newest first, ties by producer then id. Each producer fails apart.
                   Page-written text only, never an event's detail; every entry has a working destination. */}
               {paused && <p>{deskPausedSentence} <a href="/status">See Status</a></p>}
               {shown.length > 0 && <ul>{shown.map(notice => notice.passage ? <li class="dispute-notice">
@@ -281,7 +309,7 @@ export async function dashboard(c: Context<AccountEnv>) {
                   <rect x="5" y="4" width="18" height="20" rx="3" /><path d="M9 10h10M9 14h6" /><path d="M12 19.5l2.2 2.2 4.3-4.8" stroke="var(--live)" />
                 </svg><div>{notice.text}
                   <a href={notice.href}>{passageRef(notice.passage)}</a><span>{utc(notice.at)}</span></div>
-              </li> : <li>
+              </li> : notice.document ? <li>{notice.text} <a href={notice.href}>{notice.document}</a> · {utc(notice.at)}</li> : <li>
                 {notice.dated && <><time datetime={new Date(notice.at * 1000).toISOString()}>{dateWords(notice.at)}</time> · </>}<a href={notice.href}>{notice.text}</a>
               </li>)}</ul>}
               {noticeGap || notices === null ? <p>{gap}</p> : shown.length === 0 && !paused && <p>No notices yet</p>}
