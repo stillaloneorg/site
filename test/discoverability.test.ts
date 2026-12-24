@@ -182,6 +182,8 @@ describe("Site discoverability", () => {
             expect(block.description.length).toBeGreaterThanOrEqual(50);
             expect(block.description.length).toBeLessThanOrEqual(5000);
             expect(block.creator).toEqual(projectRef(requestOrigin));
+            expect(block.license).toBe("https://creativecommons.org/licenses/by/4.0/");
+            expect(html).toContain("free to reuse under CC BY 4.0");
             expect(block.measurementTechnique).toBe(data.bench + ": " + data.basis);
             expect(block.variableMeasured).toEqual(["combined", "form", "typed", "teletype", "handwritten", "other",
               "words", "punctuation", "omitted", "added"]);
