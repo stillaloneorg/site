@@ -1,4 +1,4 @@
-import { n } from "../home/shared";
+import { allPage, allSize, allSlice, n } from "../home/shared";
 import { accessOpener, CountryArt, countryOf, onlyEntryOf, pagesOf, rankedCatalogue, sizeWords } from "../archive/browse";
 import { catalogue, shortYears } from "../archive/catalogue";
 import mappings from "../archive/projects.json";
@@ -24,19 +24,11 @@ function stages(row: Figures | undefined, at: number) {
 
 type Row = Collection & { country: string; short: string; figures: ReturnType<typeof stages> };
 
-function description(row: Row) {
-  const f = row.figures;
-  return row.title + " · " + (!f ? gap : n(f.total) + " measured, " + n(f.cumulative[2]) + " read at least twice. " +
-    f.counts.map((count, i) => n(count) + " " + (i === 2 ? "read twice, not settled" : labels[i].toLowerCase())).reverse().join(", "));
-}
-
-// Fill a run in reading order with at most three rectangles, even for a six-figure count.
+// Fill a run in reading order with one outline, even for a six-figure count.
 function run(start: number, end: number, width: number) {
-  const box = (x: number, y: number, w: number, h: number) => w && h ? `M${x} ${y}h${w}v${h}h-${w}Z` : "";
-  const first = Math.floor(start / width), last = Math.floor(end / width);
-  if (first === last) return box(start % width, first, end - start, 1);
-  return box(start % width, first, width - start % width, 1) +
-    box(0, first + 1, width, last - first - 1) + box(0, last, end % width, 1);
+  const first = Math.floor(start / width), last = Math.floor(end / width), from = start % width, to = end % width;
+  if (first === last) return `M${from} ${first}H${to}V${first + 1}H${from}Z`;
+  return `M${from} ${first}H${width}V${last}` + (to ? `H${to}V${last + 1}` : "") + "H0" + (from ? `V${first + 1}H${from}` : "") + "Z";
 }
 
 // One dot is 100 pages. A stage with any page keeps at least one dot, and dots fill from the most advanced stage.
@@ -70,7 +62,7 @@ function Block({ country, first }: { country: Country; first: boolean }) {
     return start > from ? <path fill={`url(#dot-${i})`} d={run(from, start, columns)} /> : null;
   });
   const height = Math.ceil(total / columns);
-  return <div class={first ? "w-c w-big" : "w-c"} title={rows.map(row => row.short).join(" · ")}>{head}
+  return <div class={first ? "w-c w-big" : "w-c"} title={rows.length > 2 ? undefined : rows.map(row => row.short).join(" · ")}>{head}
     <svg viewBox={`0 0 ${columns} ${height}`} width={7 * columns} height={7 * height} aria-hidden="true">{paths}</svg></div>;
 }
 
@@ -84,9 +76,12 @@ function Wall({ rows }: { rows: Row[] }) {
     pages: list.reduce((sum, row) => sum + row.figures!.total, 0),
     cumulative: labels.map((_, i) => list.reduce((sum, row) => sum + row.figures!.cumulative[i], 0)) }))
     .sort((a, b) => b.pages - a.pages);
-  const text = rows.map(description).join(". ");
+  // The drawing in words, by country as it is drawn; each collection's figures are in the list below it.
+  const text = [sums.map((count, i) => n(count) + " " + (i === 2 ? "read twice, not settled" : labels[i].toLowerCase())).reverse().join(", "),
+    ...countries.map(country => `${country.name} ${n(country.pages)} measured, ${n(country.cumulative[2])} read at least twice`)].join(". ");
+  const missing = rows.filter(row => !row.figures);
   return <figure class="wall">
-    {rows.filter(row => !row.figures).map(row => <p class="pn-s">{description(row)}</p>)}
+    {missing.length > 3 ? <p class="pn-s">{n(missing.length)} collections · {gap}</p> : missing.map(row => <p class="pn-s">{row.title} · {gap}</p>)}
     <svg width="0" height="0" class="art-defs" aria-hidden="true"><defs>{labels.map((_, i) => <pattern id={`dot-${i}`} patternUnits="userSpaceOnUse" width="1" height="1">
       <circle cx=".5" cy=".5" r=".37" fill={`var(--s${i})`} /></pattern>)}</defs></svg>
     {countries.length > 0 && <div class="w-plot" role="img" aria-label={text}>
@@ -102,24 +97,37 @@ function Wall({ rows }: { rows: Row[] }) {
   </figure>;
 }
 
+const round = (value: number) => Math.round(value * 10) / 10;
 function River({ values, max, outline }: { values: number[]; max: number; outline?: string }) {
-  const half = values.map(value => 30 * Math.sqrt(value / max));
+  const half = values.map(value => round(30 * Math.sqrt(value / max)));
   const text = outline ?? values.map((v, i) => `${n(v)} ${i ? labels[i].toLowerCase() : "measured"}`).join(", ");
-  return <svg class="rv-svg" viewBox="0 0 640 64" preserveAspectRatio="none" role="img" aria-label={text}>
+  return <svg class="rv-svg" viewBox="0 0 640 64" preserveAspectRatio="none" role="img">
     <title>{text}</title>
-    {outline ? <rect class="o" x="0" y={32 - half[0]} width="612" height={half[0] * 2} rx="2" /> :
+    {outline ? <rect class="o" x="0" y={round(32 - half[0])} width="612" height={round(half[0] * 2)} rx="2" /> :
       half.map((h, i) => {
         const next = half[i + 1] ?? 0;
         return h > 0 && <g transform={`translate(${128 * i} 32)`} fill={`var(--s${i})`}>
-          <rect x="0" y={-h} width="100" height={2 * h} rx="1" />
+          <rect y={-h} width="100" height={round(2 * h)} rx="1" />
           {i < 4 && <path class="c" d={`M100 ${-h}C114 ${-h} 114 ${-next} 128 ${-next}V${next}C114 ${next} 114 ${h} 100 ${h}Z`} />}
         </g>;
       })}
   </svg>;
 }
 
-export function RecordSection({ collections, totals, at }: {
-  collections: Collection[] | null; totals: Figures[] | null; at: number;
+// The full list is a table of the same figures: a river for each of 70 collections would weigh more than the page may.
+function FullList({ rows, link }: { rows: Row[]; link: (id: string) => string }) {
+  return <div class="pn"><table class="ptab">
+    <thead><tr><th scope="col">Collection</th><th scope="col">Measured</th><th scope="col">Read twice</th><th scope="col">Published</th></tr></thead>
+    <tbody>{rows.map(({ id, title, state, figures: f }) => <tr>
+      <th scope="row"><a href={link(id)}>{title}</a>{state === "paused" && " · paused"}</th>
+      {f ? <><td>{n(f.total)}</td><td>{n(f.cumulative[2])}</td><td>{n(f.cumulative[4])}</td></> : <td colspan={3}>{gap}</td>}</tr>)}</tbody>
+  </table></div>;
+}
+
+// The rivers of the largest collections; the rest wait behind a link to the full list.
+const riversFront = 6;
+export function RecordSection({ collections, totals, at, url, boardLink }: {
+  collections: Collection[] | null; totals: Figures[] | null; at: number; url: string; boardLink: (id: string) => string;
 }) {
   const byId = new Map(totals?.map(row => [row.collection, row]));
   const rows = (collections ?? []).map(item => {
@@ -130,19 +138,28 @@ export function RecordSection({ collections, totals, at }: {
   const ids: Record<string, string | string[]> = mappings;
   const matched = new Set(rows.flatMap(row => ids[row.id] ?? []));
   const upcoming = rankedCatalogue(matched).filter(item => pagesOf(item)).slice(0, 4);
+  const all = rows.length > riversFront ? allPage(url, rows.length) : 0;
+  const allLink = (page: number) => {
+    const params = new URL(url).searchParams;
+    params.set("all", String(page));
+    return "/progress?" + params + "#collections";
+  };
   const max = Math.max(1, ...rows.map(row => row.figures?.total ?? 0), ...upcoming.map(item => pagesOf(item)!.value));
   const countries = upcoming.map(item => item.country === "GB" ? "uk" : item.country.toLowerCase());
   return <section class="wrap rec" id="record">
-    <ArtLibrary countries={[...new Set(countries)]} />
+    {!all && <ArtLibrary countries={[...new Set(countries)]} />}
     <div class="wall-h"><h2 class="fig-t">Every page, once</h2>
       <p class="pn-s wall-sub">Every measured page, grouped by country.</p></div>
     {rows.length ? <Wall rows={rows} /> : <p class="pn-s">{collections ? "No collections are open." : gap}</p>}
-    <div class="sec"><div class="sec-h"><div><h2>Collection by collection</h2>
-      <p>One river per collection, from measured scans to published text. Channel height follows the square root of the page count.</p></div></div>
-      <div class="pn rv">
+    <div class="sec" id="collections"><div class="sec-h"><div><h2>Collection by collection</h2>
+      <p>{all ? "Every open or paused collection, the largest first, in pages. Open one to see its boards."
+        : "One river per collection, from measured scans to published text. Channel height follows the square root of the page count."}</p></div></div>
+      {all ? <><FullList rows={allSlice(rows, all)} link={boardLink} />
+        {rows.length > allSize && <p class="pn-s">{all > 1 && <a href={allLink(all - 1)}>Previous page</a>} {all * allSize < rows.length && <a href={allLink(all + 1)}>Next page</a>}</p>}</>
+      : <div class="pn rv">
         <div class="rv-head"><span /><span>Collection</span><div class="rv-st">{["Measured", ...labels.slice(1)].map(label => <span>{label}</span>)}</div></div>
         {!collections && <p class="rv-div">{gap}</p>}
-        {rows.map(({ id, title, country, state, figures: f }) => {
+        {rows.slice(0, riversFront).map(({ id, title, country, state, figures: f }) => {
           const primary = onlyEntryOf(id);
           return <div class="rv-row">
             <span class="cov">{hasArt(id, "card") ? <Art id={id} placement="card" external /> : <CountryArt code={countryOf(id)} />}</span>
@@ -154,6 +171,7 @@ export function RecordSection({ collections, totals, at }: {
             </div></> : <p class="pn-s">{gap}</p>}
           </div>;
         })}
+        {rows.length > riversFront && <div class="rv-div"><a href={allLink(1)}>Show all {n(rows.length)} collections</a></div>}
         {upcoming.length > 0 && <div class="rv-div">Catalogued collections · outlined channels</div>}
         {upcoming.map((item, i) => <div class="rv-row rv-cat">
           <span class="cov"><CataloguePicture code={item.country} nth={countries.slice(0, i).filter(key => key === countries[i]).length} /></span>
@@ -161,7 +179,7 @@ export function RecordSection({ collections, totals, at }: {
             <span class="stamp">Catalogued</span><span class="op">{accessOpener(item.access)}</span></div>
           <River values={[pagesOf(item)!.value]} max={max} outline={sizeWords(item)!} /><p class="rv-f">{sizeWords(item)}</p>
         </div>)}
-      </div>
+      </div>}
     </div>
   </section>;
 }

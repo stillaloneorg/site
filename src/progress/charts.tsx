@@ -2,16 +2,13 @@ import { n } from "../home/shared";
 import { planned, figure, scienceSprite, type PlannedProject, type Denominator } from "../home/coming";
 import type { readHours } from "../home/counts";
 
-function Grid({ id, denominator, feature }: { id: string; denominator: Denominator; feature: boolean }) {
+function Grid({ denominator, feature }: { denominator: Denominator; feature: boolean }) {
   const { value, scale } = denominator;
   const count = Math.ceil(value / scale);
   const columns = Math.ceil(Math.sqrt(count * (feature ? 7 : 4))), rows = Math.ceil(count / columns);
   const last = count - (rows - 1) * columns;
   return <svg class="grid-cells" viewBox={`0 0 ${columns} ${rows}`} aria-hidden="true">
-    <defs><pattern id={`grid-${id}`} width="1" height="1" patternUnits="userSpaceOnUse">
-      <rect x=".04" y=".04" width=".92" height=".92" fill="none" stroke-width=".08" />
-    </pattern></defs>
-    <path d={`M0 0H${columns}V${rows - 1}H${last}V${rows}H0Z`} fill={`url(#grid-${id})`} />
+    <path d={`M0 0H${columns}V${rows - 1}H${last}V${rows}H0Z`} fill="url(#sky-cell)" />
   </svg>;
 }
 
@@ -28,7 +25,7 @@ function Project({ project, feature = false }: { project: PlannedProject; featur
       <div class={feature ? "sf-top" : "sk-t"}><h3>{title}</h3><span class="stamp">{stamp}</span></div>
       {shown && denominator && <>
         <p class={feature ? "sf-fig" : "sk-f"}><b>0</b> of {shown}</p>
-        <Grid id={id} denominator={denominator} feature={feature} />
+        <Grid denominator={denominator} feature={feature} />
         <p class="sk-c">{denominator.scale === 1 ? "one cell per " + denominator.unit.split(" in ")[0].replace(/s$/, "") :
           `1 cell = ${n(denominator.scale)} ${denominator.unit}`}</p>
       </>}
@@ -41,6 +38,8 @@ export function Sky() {
   const [feature, ...checking] = planned.filter(project => project.kind === "checking");
   const contests = planned.filter(project => project.kind === "contest");
   return <section class="sec wrap" id="sky">
+    <svg width="0" height="0" class="art-defs grid-cells" aria-hidden="true"><defs><pattern id="sky-cell" width="1" height="1" patternUnits="userSpaceOnUse">
+      <rect x=".04" y=".04" width=".92" height=".92" fill="none" stroke-width=".08" /></pattern></defs></svg>
     <div class="sec-h"><div><span class="kick">The sky</span><h2>Measured, not yet searched</h2>
       <p>Each planned project sits beside the grid it will fill. The scale is shown below each grid.</p></div></div>
     <Project project={feature} feature />
@@ -72,8 +71,8 @@ function Chart({ samples, daily }: { samples: Sample[]; daily?: boolean }) {
             const x = 10 * i, previous = samples[i - 1]?.value;
             if (value === null) return <path class="gap" d={`M${x + 3} 98l4 -4`}><title>{text[i]}</title></path>;
             return <g><title>{text[i]}</title>{daily ? <>
-              <rect class="b1" x={x + 1} y={y(value)} width="4" height={100 - y(value)} />
-              <rect class="b2" x={x + 5} y={y(decisions!)} width="4" height={100 - y(decisions!)} />
+              <path class="b1" d={`M${x + 1} ${y(value)}h4V100h-4z`} />
+              <path class="b2" d={`M${x + 5} ${y(decisions!)}h4V100h-4z`} />
             </> : <path class="ln" d={previous == null ? `M${x + 4} ${y(value)}h2` : `M${x - 5} ${y(previous)}L${x + 5} ${y(value)}`} />}</g>;
           })}
         </svg></div>

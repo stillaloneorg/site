@@ -282,12 +282,14 @@ function SciencePicture({ id }: { id: string }) {
     <use href={`${scienceSprite}#sci-${id}`} width="280" height="204" /></svg>;
 }
 
-function Documents({ count, children }: { count: number | null; children: Child }) {
+// The shelf shows the collections with the most pages to read, as Take part does; its full list is there.
+const shelfSize = 12;
+function Documents({ count, listed, children }: { count: number | null; listed: number; children: Child }) {
   const more = count === null ? null : entriesLeft;
   return <div class="shelf" id="shelfDocs"><div class="shelf-grid">
     <div class="shelf-label"><span class="shelf-ico" aria-hidden="true"><ShelfIcon kind="documents" /></span>
       <h3 id="docsShelfH">Documents</h3><p class="shelf-fig"><span class="o">{count ? <GreenFireball /> : null}{count === null ? gap : `${n(count)} open`}</span></p>
-      <Arrow href="/take-part#documents">See all</Arrow>
+      {listed > shelfSize ? <Arrow href="/take-part?all=1#documents">Show all {n(listed)} collections</Arrow> : <Arrow href="/take-part#documents">See all</Arrow>}
     </div><div class="shelf-track"><div class="shelf-row" id="rowDocs" tabindex={0}
       role="region" aria-labelledby="docsShelfH" aria-roledescription="shelf">{children}
       <a class="card cat-card" href="/archive"><span class="cat-stack"><Art sprite={homeSprite} id="us-rg615" placement="card" /></span>
@@ -424,6 +426,7 @@ export async function home(c: Context<AccountEnv>) {
     const row = collections?.find(row => row.collection === id);
     return row && at - row.as_of <= 900 ? row.data : null;
   };
+  const shelf = [...projects ?? []].sort((a, b) => (counts(b.id)?.pages_to_read ?? 0) - (counts(a.id)?.pages_to_read ?? 0)).slice(0, shelfSize);
   const finished = value("documents_finished");
   const cataloguePages = catalogue.meta.totals.measured + catalogue.meta.totals.stated + catalogue.meta.totals.claimed;
   // Countries with a published document, from the collection figures (every fifth minute); international bodies are no country.
@@ -500,7 +503,7 @@ export async function home(c: Context<AccountEnv>) {
       <div class="holders"><div class="holders-head"><h3>Who holds the files</h3><p>Catalogued collections, by kind of holder</p></div><HolderBar /></div>
     </section>
     <section class="shelves" aria-labelledby="shelvesH"><div class="wrap shelves-head"><h2 id="shelvesH">Two shelves. Take anything down.</h2><p class="shelves-lead">{shelfLead(value("collections_open"), value("science_open"))}</p></div>
-      <Documents count={value("collections_open")}>{projects === null ? <Fill text={gap} /> : projects.length === 0 ? <Fill text="No collection is open yet." /> : projects.map(project => <Card project={project} counts={counts(project.id)} at={at} />)}
+      <Documents count={value("collections_open")} listed={projects?.length ?? 0}>{projects === null ? <Fill text={gap} /> : projects.length === 0 ? <Fill text="No collection is open yet." /> : shelf.map(project => <Card project={project} counts={counts(project.id)} at={at} />)}
       </Documents>
       <Science contests={contests} at={at} />
       <p class="wrap shelves-note">A collection opens when its rights are clear and two agents can read it. A data project opens when a blind test shows the method works.</p>

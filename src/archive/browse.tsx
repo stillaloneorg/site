@@ -1,7 +1,7 @@
 import { usStates } from "../discovery/places";
 import { currentPublicCopy } from "../discovery/fields";
 import { conclusions, copyFilters } from "../discovery/membership";
-import { isEnglish } from "../home/shared";
+import { allPage, allSize, allSlice, frontOf, isEnglish } from "../home/shared";
 import { Art, hasArt, tileSprite } from "../home/art";
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
@@ -253,6 +253,8 @@ async function browseChoices(db: D1Database, projects: Project[]) {
 }
 type Browse = Awaited<ReturnType<typeof browseChoices>>;
 
+// Two rows of cards, and as many lines in the Collection menu; the rest wait behind a link to the full list.
+const collectionsFront = 10;
 const cataloguePageSize = 20;
 function pageNumber(value: string | null, size: number) {
   const page = Number(value);
@@ -294,13 +296,21 @@ function change(params: URLSearchParams | undefined, field: string, value: strin
   return "/archive" + (next.size ? "?" + next : "");
 }
 
+/** The full list of the collections that the current filters leave; the filters stay in the address. */
+function allCollections(params: URLSearchParams, page: number) {
+  const next = new URLSearchParams(params);
+  next.delete("page");
+  next.set("all", String(page));
+  return "/archive?" + next + "#results";
+}
+
 // An open collection whose every page is held counts no page: nothing is missing, there is only the holder to go to.
 export const linksOnly = "Links only. Read these files at the holder.";
 
 function Gauge({ totals }: { totals?: Progress }) {
   const known = totals?.pages_known, published = totals?.pages_finished;
   if (!known || published === undefined) return <span class="g-t">— Collection progress unavailable.</span>;
-  return <span class="gauge"><span class="g-line" aria-hidden="true"><i style={{ width: Math.min(100, published / known * 100) + "%" }} /></span>
+  return <span class="gauge"><span class="g-line" aria-hidden="true"><i style={{ width: Math.min(100, Math.round(published / known * 1000) / 10) + "%" }} /></span>
     <span class="g-t mono"><b>{number(published)}</b> of {number(known)} pages published</span></span>;
 }
 const openers = {
@@ -317,7 +327,8 @@ function Filters({ params, browse, totals, today }: { params: URLSearchParams; b
   const { options, failed } = browse;
   const menu = (field: Field) => <>
     <p class="fp-h">{labels[field]}</p>
-    {options[field].length ? options[field].map(({ label, value, n }) => {
+    {options[field].length ? (field === "collection" ? frontOf(options.collection, collectionsFront, options.collection.find(o => o.value === params.get("collection")))
+      : options[field]).map(({ label, value, n }) => {
       const on = params.get(field) === value;
       return <a class={"ck" + (on ? " on" : "")} rel="nofollow" aria-current={on ? "true" : undefined}
         href={change(params, field, on ? "" : value)}><span class={field === "case" ? "case-name" : undefined}>{label}</span>
@@ -326,6 +337,8 @@ function Filters({ params, browse, totals, today }: { params: URLSearchParams; b
       : failed ? <p>— Sighting filters unavailable.</p>
       : field === "conclusion" ? <p>No conclusions listed.</p>
       : <div class="soon-mini"><Preparing field={field} totals={totals} /></div>}
+    {field === "collection" && options.collection.length > collectionsFront &&
+      <a class="arrow" href="/archive?all=1#results">Show all {number(options.collection.length)} collections</a>}
   </>;
   const chevron = <svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m2 4 4 4 4-4" /></svg>;
   const q = params.get("q") ?? "";
@@ -420,21 +433,29 @@ function Atlas({ params, projects, failed, options, matches }: { params: URLSear
     </section>;
 }
 
-function Collections({ projects, entries, progress, failed, today, totals, more, paging }: { projects: Project[]; entries: Primary[];
-  progress: Map<string, Progress>; failed: boolean; today: boolean; totals?: Progress; more: number; paging?: { url: string; page: number } }) {
+function Collections({ projects, cards, all, allLink, entries, progress, failed, today, totals, more, paging }: { projects: Project[]; cards: Project[];
+  all: number; allLink: (page: number) => string; entries: Primary[]; progress: Map<string, Progress>; failed: boolean; today: boolean; totals?: Progress; more: number;
+  paging?: { url: string; page: number } }) {
   const end = paging ? paging.page * cataloguePageSize : entries.length;
   const shown = paging ? entries.slice(end - cataloguePageSize, end) : entries;
   return <>
     <div class="sec-head"><div><h2>Collections</h2>{today && <p>Documents appear here as they are published. Search covers collection names, holders and countries until then.</p>}</div>
       {failed ? <p>— Collection status unavailable.</p> : (projects.length || entries.length) ? <span class="sec-count mono"><b>{projects.filter(p => p.state === "open").length}</b> open · <b>{number(entries.length + more)}</b> catalogued</span> : null}</div>
     {!failed && !projects.length && !entries.length && <p>No matching collections.</p>}
-    {projects.length > 0 && <><h3 class="sub-h"><i class="dot" />Open now {totals && <Gauge totals={totals} />}</h3>
-      <div class="grid5">{projects.map(p => <a class="ocard" href={path(p.id)}>
+    {projects.length > 0 && <><h3 class="sub-h"><i class="dot" />{all && !totals ? "Open now, pages published" : "Open now"} {totals && <Gauge totals={totals} />}</h3>
+      {all > 0 ? <div class="all-countries"><div style="grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr))">{cards.map(p => {
+        const row = progress.get(p.id), known = row?.pages_known;
+        return <a href={path(p.id)}>{p.title} <span class="mono">{"\u00a0"}{countryName(countryOf(p.id))}{p.state === "paused" && " · paused"} · {known === undefined || row?.pages_finished === undefined ? "—"
+          : known ? `${number(row.pages_finished)}\u00a0of\u00a0${number(known)}` : "links only"}</span></a>;
+      })}</div></div> : <div class="grid5">{cards.map(p => <a class="ocard" href={path(p.id)}>
         <span class="oc-pic">{hasArt(p.id, "tile") ? <Art id={p.id} placement="tile" external /> : <CountryArt code={countryOf(p.id)} />}{p.state === "open" && <span class="pill-open"><i class="dot" />Open</span>}</span>
         <span class="oc-b"><span class="oc-k mono">{countryName(countryOf(p.id))} · {languageName(p.language)}</span>
           <b class="oc-n">{p.title}</b><span class="oc-h">{[p.holder, shortYears(onlyEntryOf(p.id)?.years)].filter(Boolean).join(" · ")}</span>
           <span>{p.state === "paused" && <span class="chip">Paused</span>} <Tags project={p} /></span>
-          {progress.get(p.id)?.pages_known === 0 ? <span class="g-t">{linksOnly}</span> : <Gauge totals={progress.get(p.id)} />}</span></a>)}</div></>}
+          {progress.get(p.id)?.pages_known === 0 ? <span class="g-t">{linksOnly}</span> : <Gauge totals={progress.get(p.id)} />}</span></a>)}</div>}
+      {projects.length > cards.length && <div class="more-row" style="margin-block:24px 36px">{!all ? <a class="btn btn-quiet" href={allLink(1)}>Show all {number(projects.length)} collections</a> : <>
+        {all > 1 && <a class="btn btn-quiet" href={allLink(all - 1)}>Previous page</a>}
+        {all * allSize < projects.length && <a class="btn btn-quiet" href={allLink(all + 1)}>Next page</a>}</>}</div>}</>}
     {entries.length > 0 && <><h3 class="sub-h">{failed ? "Catalogued" : "Catalogued, not yet open"}</h3>
       <div class="grid5">{shown.map(entry => <a class="ccat" href={entry.landing ?? undefined}>
         <span class="cc-pic"><CountryArt code={entry.country} /><span class="stamp on-art">Catalogued</span></span>
@@ -583,6 +604,8 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
     // Shown pages come from the per-collection figures (one source, no count over units); a gap leaves the tag off.
     for (const project of projects) project.shown = progress.get(project.id)?.pages_scan_shown ?? null;
   }
+  // The largest first, here and in the Collection menu.
+  projects.sort((a, b) => (progress.get(b.id)?.pages_known ?? 0) - (progress.get(a.id)?.pages_known ?? 0));
   const publication = await readPublication(db, ["documents_finished"]), finished = publication.values.documents_finished;
   const snapshot = now(), browse = await browseChoices(db, projects);
   const cataloguePage = pageNumber(url.searchParams.get("catalogue_page"), cataloguePageSize);
@@ -628,6 +651,8 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
   const selected = projects.filter(p => (!country || countryOf(p.id) === country) && (!collection || collection === p.id)
     && (!words || fold(p.title + " " + p.holder + " " + countryName(countryOf(p.id))).includes(words)
       || catalogue.collections.some(e => catalogueIds(p.id).includes(e.id) && matches(e, words))));
+  const all = selected.length > collectionsFront ? allPage(c.req.url, selected.length) : 0;
+  const cards = all ? allSlice(selected, all) : selected.slice(0, collectionsFront);
   const matching = collection ? [] : remaining.filter(e => (!country || e.country.toLowerCase() === country) && (!words || matches(e, words)));
   const entries = country || words ? matching : collection ? [] : rankedCatalogue(mapped).slice(0, 5);
   const result = words && !today ? await searchArchive(db, url, namedCase) : null;
@@ -673,7 +698,7 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
             {(where ? total !== null && total > page * 50 : copies.length === 50) && <a class="btn btn-quiet" rel="nofollow" href={pageLink(c.req.url, "page", page + 1)}>Next page</a>}</div>
         </> : null)}
         {showCollections && (!words || selected.length > 0 || entries.length > 0 || today) &&
-          <Collections projects={selected} progress={progress} entries={entries} failed={registryFailed} today={today}
+          <Collections projects={selected} cards={cards} all={all} allLink={page => allCollections(params, page)} progress={progress} entries={entries} failed={registryFailed} today={today}
             totals={selected.length === projects.length ? totals : undefined} more={matching.length - entries.length}
             paging={country || words ? { url: c.req.url, page: cataloguePage } : undefined} />}
       </section>

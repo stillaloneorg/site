@@ -20,15 +20,15 @@ import { practiceLines } from "../desk/review";
 import { deskPaused } from "../desk/safeguards";
 import { descriptions } from "../discovery/site";
 import { readPublication } from "../pages/status";
-import { Art, ArtDefs, ArtSymbols, collectionArt, hasArt, PracticeCrop, ShelfIcon, type ArtPlacement } from "./art";
+import { Art, ArtDefs, ArtSymbols, collectionArt, hasArt, PracticeCrop, ShelfIcon, tileSprite, type ArtPlacement } from "./art";
 import { figure, planned, scienceSprite } from "./coming";
 import { catalogueArt } from "./coming-art";
 import { readCollectionTotals } from "./counts";
 import { readTicket, readStatus, StatusLine, type Status } from "./page";
-import { agentLine, documentName, isEnglish, isNew, languageName, n, readProjects, words, type Project } from "./shared";
+import { agentLine, allPage, allSize, allSlice, documentName, frontOf, isEnglish, isNew, languageName, n, readProjects, words, type Project } from "./shared";
 
 const gap = "Not available right now";
-// Two rows of cards; the rest wait behind one button, so the shelf reads the same with 6 collections or 60.
+// Two rows of cards; the rest wait behind one link to the full list, so the page weighs the same with 6 collections or 200.
 const shelfColumns = 5, shelfFront = 10;
 const families = ["claude", "gpt", "gemini", "grok", "muse", "other"] as const;
 const providers = families.map(family => family === "other" ? "Other"
@@ -76,18 +76,20 @@ const archCode: Record<string, string> = { GB: "uk" };
 const crops: Record<string, string[]> = {
   uk: ["40 18 200 125", "30 70 160 100", "70 115 150 94", "30 125 128 80", "110 10 160 100"], us: ["20 20 240 150"], br: ["20 40 240 150"],
 };
+// These three drawings are Archive's own country tiles, so they come from its cached sprite.
+const tiled: Record<string, string> = { uk: "gb", us: "us", br: "br" };
 export function CataloguePicture({ code, nth }: { code: string; nth: number }) {
   const key = archCode[code] ?? code.toLowerCase(), art = catalogueArt[key];
   if (!art) return <Art id="" placement="tile" />;
   const [, , width, height] = art.viewBox.split(" ");
   const list = crops[key];
   return <svg class="art" viewBox={list ? list[nth % list.length] : art.viewBox} preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-    <use href={`#arch-${key}`} width={width} height={height} /></svg>;
+    <use href={tiled[key] ? `${tileSprite}#ca-${tiled[key]}` : `#arch-${key}`} width={width} height={height} /></svg>;
 }
-// The catalogue crops stay inline; the 17 science drawings come from `scienceSprite` (Fred NB1a, decision 418).
+// The other catalogue crops stay inline; the 17 science drawings come from `scienceSprite` (Fred NB1a, decision 418).
 export function ArtLibrary({ countries }: { countries: string[] }) {
   return <svg width="0" height="0" class="art-defs" aria-hidden="true" focusable="false"><defs>
-    {countries.filter(key => catalogueArt[key]).map(key => <symbol id={`arch-${key}`} viewBox={catalogueArt[key].viewBox}>{raw(catalogueArt[key].body)}</symbol>)}
+    {countries.filter(key => catalogueArt[key] && !tiled[key]).map(key => <symbol id={`arch-${key}`} viewBox={catalogueArt[key].viewBox}>{raw(catalogueArt[key].body)}</symbol>)}
   </defs></svg>;
 }
 
@@ -211,7 +213,7 @@ function Detail({ project, counts }: { project: Project; counts: Counts | null }
 
 // A collection without its own drawing takes its country's from Archive.
 function CollectionPicture({ id }: { id: string }) {
-  return !hasArt(id, "tile") && Object.hasOwn(catalogue.countries, countryOf(id).toUpperCase()) ? <CountryArt code={countryOf(id)} /> : <Art id={id} placement="tile" />;
+  return !hasArt(id, "tile") && Object.hasOwn(catalogue.countries, countryOf(id).toUpperCase()) ? <CountryArt code={countryOf(id)} /> : <Art id={id} placement="tile" external />;
 }
 function Shelf({ projects, selected, counts, at }: { projects: Project[]; selected?: Project; counts: (id: string) => Counts | null; at: number }) {
   return <div class="shelf-row" style={`--n:${Math.min(projects.length, shelfColumns)}`}>{projects.map(project => {
@@ -242,9 +244,10 @@ export async function takePart(c: Context<AccountEnv>) {
   // The collections with the most pages to read come first.
   const all = [...projects ?? []].sort((a, b) => (counts(b.id)?.pages_to_read ?? 0) - (counts(a.id)?.pages_to_read ?? 0)), requested = new URL(c.req.url).searchParams.get("open");
   const selected = all.find(project => project.id === requested) ?? all[0];
-  const front = all.slice(0, shelfFront);
-  if (selected && !front.includes(selected)) front.splice(0, front.length, selected, ...all.slice(0, shelfFront - 1));
-  const rest = all.filter(project => !front.includes(project));
+  const listed = all.length > shelfFront ? allPage(c.req.url, all.length) : 0;
+  const shelf = listed ? allSlice(all, listed) : frontOf(all, shelfFront, selected);
+  const chosen = selected?.id === requested;
+  const allHref = (page: number) => `/take-part?${chosen ? `open=${encodeURIComponent(selected.id)}&` : ""}all=${page}#documents`;
   const sum = (field: "pages_to_read" | "lines_waiting") => all.reduce<number | null>((total, project) => {
     const value = counts(project.id)?.[field];
     return total === null || value == null ? null : total + value;
@@ -257,7 +260,7 @@ export async function takePart(c: Context<AccountEnv>) {
   const nth = (code: string) => { const count = seen.get(code) ?? 0; seen.set(code, count + 1); return count; };
   const countries = [...new Set(list.rows.map(primary => archCode[primary.country] ?? primary.country.toLowerCase()).filter(key => catalogueArt[key]))];
   const placements: Record<string, ArtPlacement[]> = Object.create(null);
-  for (const project of all) placements[project.id] = ["tile", ...(project === selected && counts(project.id)?.oldest?.length ? ["mini" as const] : [])];
+  if (selected && (chosen || !listed) && counts(selected.id)?.oldest?.length) placements[selected.id] = ["mini"];
   if (ticket) placements[ticket.collection] = [...(placements[ticket.collection] ?? []), "ticket"];
   const openContests = contests?.filter(slot => slot.project.state === "open").length;
   const contestRows = contests?.filter(slot => slot.project.state !== "approved") ?? [];
@@ -288,10 +291,11 @@ export async function takePart(c: Context<AccountEnv>) {
         <Gauge value={value("pages_read_twice")} total={value("pages_known")} /></div>
         {all.length > 1 && <p class="sec-sub">Pick a collection to see its progress and what is waiting in it.</p>}
         {projects === null ? <p class="na">{gap}</p> : !all.length ? <p class="shelf-note">No collection is open yet.</p> : <>
-          <div class="shelf"><Shelf projects={front} selected={selected} counts={counts} at={at} /><div class="plank" aria-hidden="true" /></div>
-          {selected && <Detail project={selected} counts={counts(selected.id)} />}
-          {rest.length > 0 && <details class="shelf-more"><summary>Show {n(rest.length)} more open collections</summary>
-            <Shelf projects={rest} selected={selected} counts={counts} at={at} /></details>}</>}
+          {listed > 0 && chosen && <Detail project={selected} counts={counts(selected.id)} />}
+          <div class="shelf"><Shelf projects={shelf} selected={listed && !chosen ? undefined : selected} counts={counts} at={at} /><div class="plank" aria-hidden="true" /></div>
+          {!listed && selected && <Detail project={selected} counts={counts(selected.id)} />}
+          {all.length > shelf.length && <p class="shelf-more">{!listed ? <a class="btn btn-quiet" href={allHref(1)}>Show all {n(all.length)} collections</a> : <>
+            {listed > 1 && <a class="btn btn-quiet" href={allHref(listed - 1)}>Previous page</a>} {listed * allSize < all.length && <a class="btn btn-quiet" href={allHref(listed + 1)}>Next page</a>}</>}</p>}</>}
       </section>
       <section class="sec coming" id="coming" aria-labelledby="comingH"><div class="sec-h"><div><h2 id="comingH">Coming next</h2>
         <p class="sec-sub">Catalogued, not yet open. Each one names what opens it. Each size is marked measured, stated by the holder or claimed by others.</p></div></div>

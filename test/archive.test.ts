@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { app } from "../src/index";
 import { documentState, fileDocuments } from "../src/archive/state";
 import { pointsPerUnit } from "../src/desk/accept";
 import * as awardRates from "../src/desk/accept";
@@ -19,6 +20,7 @@ import tiles from "../public/assets/archive/art/v4/tiles.svg?raw";
 import { crashTestDummy, db, fooFighter, page, rows, thirdChecked } from "./desk-fixtures";
 import { FakeArchive } from "./archive-github-fake";
 import { registryEnv } from "./registry-github-fake";
+import { seedCollections } from "./fixtures/collections";
 import { translationFixtures } from "./translation-fixtures";
 import { device, signedInPerson, testEnv } from "./helpers/sign-in";
 import * as stamps from "../src/desk/stamps";
@@ -1009,47 +1011,59 @@ describe("Archive Browse and results", () => {
     expect(filters.match(/0 of 12 pages published/g)).toHaveLength(3);
   });
 
-  it("Bounds launch HTML with one, five, six and eight open collections", async () => {
-    await db.prepare("UPDATE projects SET state='draft' WHERE id='br-an'").run();
-    const projects = [
-      ["us-bluebook", "Project Blue Book", "US National Archives", "en", 128730],
-      ["es-defensa", "Expedientes OVNI", "Ministerio de Defensa", "es", 2033],
-      ["us-fbi-vault", "UFO (FBI Records, The Vault)", "Federal Bureau of Investigation", "en", 1616],
-      ["us-pursue", "PURSUE Releases 01–08", "US Department of War", "en", 12856],
-      ["us-rg615", "UAP Records Collection, RG 615", "US National Archives", "en", 9369],
-      ["dk-forsvaret", "Flyvevåbnets UFO-arkiv", "Forsvaret", "da", 308],
-      ["br-an", "Fundo OVNI", "Arquivo Nacional", "pt", 10000],
-      ["uk-tna", "MoD files", "The National Archives", "en", 12000],
-    ] as const;
-    for (const [index, [id, title, holder, language, pages_known]] of projects.entries()) {
-      if (id !== "br-an") await project(id);
-      await db.prepare("UPDATE projects SET state='open', data = ? WHERE id = ?").bind(JSON.stringify({ title, holder, language }), id).run();
-      await db.prepare("INSERT INTO collection_totals (collection, as_of, data) VALUES (?, ?, ?)")
-        .bind(id, at, JSON.stringify({ pages_known, pages_finished: 0, pages_scan_shown: id === "us-pursue" ? 0 : 1 })).run();
-      const count = index + 1;
-      if (![1, 5, 6, 8].includes(count)) continue;
-      const html = await request();
-      expect(html.match(/class="ocard"/g)).toHaveLength(count);
-      expect(html).not.toMatch(/<symbol |id="art-def-/);
-      const refs = [...html.matchAll(/<use href="([^"]+)#(art-tile-[^"]+)"/g)];
-      expect(refs).toHaveLength(count);
-      for (const [, file, symbol] of refs) {
-        expect(file).toBe(tileSprite);
-        expect(symbol).not.toBe("art-tile-fallback");
-        expect(tiles).toContain(`<symbol id="${symbol}"`);
+  it.each([1, 8, 70])("Archive shows at most ten collection cards with %i open", async count => {
+    await db.prepare("DELETE FROM projects WHERE id='br-an'").run();
+    const list = await seedCollections(db, count, at);
+    const html = await request(), shown = Math.min(count, 10);
+    expect([...html.matchAll(/class="ocard" href="\/archive\/([^"]+)"/g)].map(match => match[1])).toEqual(list.slice(0, shown).map(({ id }) => id));
+    expect(html).not.toMatch(/<symbol |id="art-def-/);
+    const refs = [...html.matchAll(/<use href="([^"]+)#((?:art-tile|ca)-[^"]+)"/g)];
+    expect(refs.length).toBeGreaterThanOrEqual(shown);
+    for (const [, file, symbol] of refs) {
+      expect(file).toBe(tileSprite);
+      expect(symbol).not.toBe("art-tile-fallback");
+      expect(tiles).toContain(`<symbol id="${symbol}"`);
+    }
+    for (const [, ref] of html.matchAll(/url\(#([^)]+)\)/g)) expect(html.includes('id="' + ref + '"'), ref).toBe(true);
+    const map = html.split('id="circles"')[1].split("</svg>")[0];
+    expect(map).not.toMatch(/Largest:|Open now|(?:cx|cy|r)="[\d-]+\.\d{2}/);
+    expect(map).toMatch(/catalogued\. \d+ open now\./);
+    expect(text(html)).toContain(`${count} open ·`);
+    expect(html.includes("Show all")).toBe(count > 10);
+  });
+
+  it.each(["out", "in"])("Archive HTML stays under 120 KB with 70 open collections (signed %s)", async signed => {
+    await db.prepare("DELETE FROM projects WHERE id='br-an'").run();
+    const list = await seedCollections(db, 70, at), last = list[69].id;
+    const session = signed === "in" ? (await signedInPerson(testEnv())).cookie : undefined;
+    for (const query of ["", "?all=1", "?q=ufo", "?country=us", "?q=a", "?collection=" + last]) {
+      const response = await app.request("https://site.test/archive" + query, { headers: session ? { Cookie: session } : {} }, testEnv());
+      const html = await response.text();
+      expect(html.includes('action="/sign-out"')).toBe(!!session);
+      expect(new TextEncoder().encode(html).byteLength, query).toBeLessThan(120_000);
+      if (/q=|country/.test(query)) {
+        expect(results(html).match(/class="ccat"/g), query).toHaveLength(20);
+        expect(html).toContain(`rel="nofollow" href="/archive${query}&amp;catalogue_page=2">Next page</a>`);
       }
-      for (const [, ref] of html.matchAll(/url\(#([^)]+)\)/g)) expect(html.includes('id="' + ref + '"'), ref).toBe(true);
-      const map = html.split('id="circles"')[1].split("</svg>")[0];
-      expect(map).not.toMatch(/Largest:|Open now|(?:cx|cy|r)="[\d-]+\.\d{2}/);
-      expect(map).toContain("catalogued. 1 open now.");
-      expect(new TextEncoder().encode(html).byteLength).toBeLessThan(count === 1 ? 110_000 : 120_000);
-      if (count === 6) for (const query of ["?q=ufo", "?country=us", "?q=a"]) {
-        const filtered = await request("/archive" + query);
-        expect(new TextEncoder().encode(filtered).byteLength, query).toBeLessThan(120_000);
-        expect(results(filtered).match(/class="ccat"/g), query).toHaveLength(20);
-        expect(filtered).toContain(`rel="nofollow" href="/archive${query}&amp;catalogue_page=2">Next page</a>`);
+      if (query.startsWith("?collection")) {
+        // Outside the largest: its card, its line in the Collection menu and its option are there.
+        expect(html).toContain(`class="ocard" href="/archive/${last}"`);
+        expect(html).toMatch(new RegExp(`class="ck on" rel="nofollow" aria-current="true"`));
+        expect(html).toContain(`<option value="${last}" selected`);
       }
     }
+  });
+
+  it("Archive links to every collection, with the filters kept", async () => {
+    await db.prepare("DELETE FROM projects WHERE id='br-an'").run();
+    const list = await seedCollections(db, 70, at);
+    expect(await request()).toContain('<a class="btn btn-quiet" href="/archive?all=1#results">Show all 70 collections</a>');
+    const every = results(await request("/archive?all=1"));
+    for (const { id } of list) expect(every).toContain(`href="/archive/${id}"`);
+    // The full list keeps the filters.
+    const us = list.filter(({ id }) => id.startsWith("us-")).length;
+    expect(await request("/archive?country=us")).toContain(`href="/archive?country=us&amp;all=1#results">Show all ${us} collections</a>`);
+    expect(results(await request("/archive?country=us&all=1")).match(/href="\/archive\/us-/g)).toHaveLength(us);
   });
 
   it("Nothing published yet", async () => {
