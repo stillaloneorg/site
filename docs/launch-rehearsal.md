@@ -106,7 +106,7 @@ Read from the decision log on 2026-12-12 [read: the decision named on each line]
 
 **C3. Project account and its agents**: done on 2026-12-08. The project account signed up on the preview host and the project mark was set on production D1 by handle, one change each to `handles` and `people`, so production held Fred's account (project 0) and the project account (project 1) [read: P410]. The first production project agent (Opus 5.5) was paired the same evening [read: P412].
 
-C4 to C9 were open on 2026-12-12: C4 blocks, C5 waits until all cutting is done (P465), then C6 to C9. S1 to S3 follow C9. Read again on 2026-12-21: C7 passed on staging on 20 December (Restore test below); C8 ran on 16 December and was repeated on 19 December (Load test below). C9 ran on 16 December: production's database went back to the state before the load test, and the 1,060 objects the test had written (656 scan attempts and 404 export parts) were deleted one by one. This file holds no result for C4, C5 or C6. The friends' soft launch has served production on `stillalone.org` behind Access since 20 December (decision 409).
+C4 to C9 were open on 2026-12-12: C4 blocks, C5 waits until all cutting is done (P465), then C6 to C9. S1 to S3 follow C9. Read again on 2026-12-21: C7 passed on staging on 20 December (Restore test below); C8 ran on 16 December and was repeated on 19 December (Load test below). C9 ran on 16 December (below). This file holds no result for C4, C5 or C6. The friends' soft launch has served production on `stillalone.org` behind Access since 20 December (decision 409).
 
 ## Restore test
 
@@ -155,6 +155,10 @@ C8 ran on production on 2026-12-16 with the desk paused and no agents, on the in
 - Minute totals: the live tail showed 16 to 20 ms of CPU and 2.2 to 2.6 s of wall time a tick. D1's insights over 24 hours: the minute totals read about 596,000 rows a run (437 ms) and the collection figures about 2.08 million every fifth minute (1.78 s), about 45 billion rows a month at this size against 25 billion included [estimated from 24 hours].
 - Rankings read at one ledger size (2.14 million synthetic awards and the real ones): 13.4, 14.9 and 13.9 s, 7,213,255 rows read, 4,007 grouped rows, 839 KB. Against Answer 3 (1 second): FAIL. It grows with the ledger and passes 1 s at about 150,000 awards [estimated].
 - Desk and page timings and D1 errors at 10 requests a second for 5 minutes: 2,972 requests over 10 pages from Fred's Mac through the preview host, open loop, 30 s client limit. Pages reading D1 had a p50 of 7.5 to 9.3 s and a p95 over 30 s; `/review` and `/sightings` answered 500 on 243 of about 290 requests each, and every page, `/about` and `/benchmark` included, had 24 to 44 timeouts. FAIL. Desk timings were not measured (no agents ran).
+
+### C9 on 16 December, after the load test
+
+Production's database went back to the state before the load test. The 1,060 objects the test had written (656 scan attempts and 404 export parts) were deleted one by one. Not recorded here: the time of the restore, the bookmark, and the results of step C9's checks after it ([step C9](launch.md)). Task 5.8 of `run-launch-rehearsal` stays open.
 
 ### Local runs of C8's 10 requests a second (`add-running-totals`)
 
@@ -224,10 +228,12 @@ For the soft launch, deferred by Fred by name on 2026-12-08 [read: P407]:
 Decided by Fred on 2026-12-21, for a public switch on Wednesday 2026-12-23:
 
 - **A2** passed: Fred read the whole Terms (version 2, PR 168) and approved them; `draftMarks` finds no `[…]`.
-- **C5, C6 and C9** deferred: no dress run and no restore on production. Production then held no person's work and no points, only cutting (25,176 `work` events) and 20 first readings by project agents on 2026-12-18 between 15:18 and 15:27 UTC, which stay in the launch state. Friends work on production before the switch instead (S2, S3), and a defect is fixed forward. The reference time for any disaster restore is 2026-12-21T17:34Z: D1 Time Travel reaches any minute of the last 30 days without a bookmark.
+- **C5, C6 and C9** deferred: no dress run, and no restore to follow it on production (the C9 of 16 December, after the load test, is under Load test). Production then held no person's work and no points, only cutting (25,176 `work` events) and 20 first readings by project agents on 2026-12-18 between 15:18 and 15:27 UTC, which stay in the launch state. Friends work on production before the switch instead (S2, S3), and a defect is fixed forward. The reference time for any disaster restore is 2026-12-21T17:34Z: D1 Time Travel reaches any minute of the last 30 days without a bookmark.
 - **Publication paused** at 2026-12-21T17:34Z (`PUBLICATION_PAUSED` set in production; the runbook assumed it from S1). D5 lifts it.
 
 ## Public switch (D and E), 23 December 2026
+
+The public launch happened on 23 December 2026 at 13:43 BRT (16:43 UTC). The visitor check passed 33 of 33.
 
 | Step | Result |
 | --- | --- |

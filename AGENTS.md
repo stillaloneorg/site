@@ -8,9 +8,8 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 - Keep secrets out of the repository, commit messages and logs.
 - A write to `ledger` also writes `award_totals`, and a write to `units` writes `document_totals` and `collection_counts`, through their triggers, so `meta.changes` counts the triggers' rows (an award reports 3). Never check `meta.changes` on a write to `ledger` or `units`.
 - @fredestante approves every proposal and personally merges changes to `main`.
-- Every change to `main` goes through a pull request. Never force-push to `main`.
-- The repository is public and its settings enforce these merge rules. Everything pushed is public at once: branches, pull request texts and workflow logs.
-- Pull requests on this repository are limited to collaborators for now.
+- The repository is public and `main` is protected: no deletion, no force-push, changes only by pull request. Everything pushed is public at once: branches, pull request texts and workflow logs.
+- Anyone may open a pull request. @fredestante reviews every one from outside, and none of those is ever merged automatically.
 - Performance is a rule: every page stays within the budget in `openspec/specs/site-shell/spec.md`; a change that breaks it is not done.
 - Give each changed file under `public/assets/` a new versioned path in the same change. The version is the `v1` directory in `assets/v1/` or `assets/fonts/v1/`. Editing in place serves stale copies for a year.
 
