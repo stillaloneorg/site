@@ -23,6 +23,7 @@ import { agentLine, documentName, isNew, languageName, n, readProjects, time, wo
 import { descriptions, webSite } from "../discovery/site";
 import { countriesOf, countryCount, entriesLeft, HolderBar, WorldMap } from "../archive/browse";
 import { catalogue } from "../archive/catalogue";
+import { path as archivePath } from "../archive/collection";
 
 const gap = "Not available right now";
 // The paragraph under the headline: one place for its words, laid out for 8 to 26 of them.
@@ -271,7 +272,7 @@ function Card({ project, counts, at }: { project: Project; counts: Counts | null
     <span class="chip"><GreenFireball />Open</span>
     <span class="chip chip-r">{languageName(project.data.language ?? "")}{counts?.pages_known === 0 ? " · links only" : counts?.pages_scan_shown === 0 && " · text only"}</span>
     {isNew(project.opened, at) && <span class="chip chip-new">new</span>}
-  </div><div class="card-body"><h4 class="card-name">{project.data.title ?? project.id}</h4>
+  </div><div class="card-body"><h4 class="card-name"><a href={archivePath(project.id)}>{project.data.title ?? project.id}</a></h4>
     <p class="card-src">{sourceLine(project)}{project.data.holder_units && ` · ${project.data.holder_units}`}</p>
     <div class="card-foot"><p class="card-live">{typeof counts?.lines_waiting === "number" ? <><b>{n(counts.lines_waiting)}</b> {counts.lines_waiting === 1 ? "line waiting" : "lines waiting"}</> : gap}<br />
       {typeof counts?.pages_to_read === "number" ? <><b>{n(counts.pages_to_read)}</b> {counts.pages_to_read === 1 ? "page to read" : "pages to read"}</> : gap}</p>
