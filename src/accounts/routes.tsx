@@ -424,6 +424,7 @@ accounts.post("/sign-out-everywhere", ...postGuards, requirePerson, async c => {
   await db.batch([
     db.prepare("DELETE FROM sessions WHERE person = ?").bind(person),
     db.prepare("DELETE FROM pending_sign_ups WHERE person = ?").bind(person),
+    db.prepare("DELETE FROM sign_in_links WHERE email = (SELECT email FROM people WHERE id = ?)").bind(person),
   ]);
   writeCookie(c, "sa_session", "");
   writeCookie(c, "sa_pair", "");

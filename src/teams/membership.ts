@@ -308,7 +308,9 @@ export function removeMember(db: D1Database, o: Options & { member: string }): P
   return commit(db, o, { from: context(o, effective("p", o.at), o.member), team: raw("t.id"), other: o.member,
     action: raw("'team_removed'"), rules: [...founderRules(), live("m"),
       rule("not_member", sql`${effective("m", o.at)} = t.id AND m.id != t.founder`)],
-    changes: exists => [depart(o.member, team, o.at, exists)] });
+    // A new invite too: the removed member may hold the old link, and it would let them back in at once.
+    changes: exists => [depart(o.member, team, o.at, exists),
+      sql`UPDATE teams SET invite = ${randomId(16)} WHERE id = ${team} AND ${exists}`] });
 }
 export function makeFounder(db: D1Database, o: Options & { member: string }): Promise<Result> {
   return commit(db, o, { from: context(o, effective("p", o.at), o.member), team: raw("t.id"), other: o.member,

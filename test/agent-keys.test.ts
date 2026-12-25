@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { hash, randomId } from "../src/accounts/session";
 import { deleteAccount } from "../src/desk/people";
 import { app } from "../src/index";
-import { device, hidden, origin, redirect, signedInPerson, testEnv, type Device } from "./helpers/sign-in";
+import { ageLinks, device, hidden, origin, redirect, sendLink, signedInPerson, testEnv, type Device } from "./helpers/sign-in";
 
 let env: ReturnType<typeof testEnv>;
 let browser: Device;
@@ -87,6 +87,18 @@ it("An unknown key is told apart from a removed one", async () => {
     await expectStatus(key, 403, "removed", fields);
     await expectStatus(unknown, 401, "unknown_key", fields);
   }
+});
+
+it("Sign out everywhere also ends a sign-in link opened elsewhere and not used yet", async () => {
+  const other = device(env);
+  await ageLinks(env.DB, "marta@example.org");
+  await sendLink(other, "marta@example.org");
+  const confirm = redirect(await other.get(env.EMAIL.lastLink()), "/sign-in/confirm");
+  const email = hidden(await (await other.get(confirm)).text(), "email");
+  redirect(await browser.post("/sign-out-everywhere"), "/sign-in?signed_out=everywhere");
+  await other.post("/sign-in/confirm", { email });
+  expect(() => other.cookie("__Host-sa_session")).toThrow("Missing cookie");
+  expect(await env.DB.prepare("SELECT count(*) AS n FROM sessions").first("n")).toBe(0);
 });
 
 it("A key still works after sign out everywhere", async () => {
