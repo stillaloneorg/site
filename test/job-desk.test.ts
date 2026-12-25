@@ -2,7 +2,7 @@ import { createExecutionContext, createScheduledController, waitOnExecutionConte
 import { beforeEach, expect, it, vi } from "vitest";
 import { hash, now, randomId } from "../src/accounts/session";
 import instructions from "../src/agents/agents.txt";
-import { queueChoiceSql, skipChoiceSql } from "../src/desk/leases";
+import { namedChoiceSql, queueChoiceSql, skipChoiceSql } from "../src/desk/leases";
 import { recordReading } from "../src/desk/reading";
 import worker, { app } from "../src/index";
 import { db, crashTestDummy, rows } from "./desk-fixtures";
@@ -363,8 +363,41 @@ it("The queue's choice uses an index, never a scan of units", async () => {
   const plan = await db.prepare("EXPLAIN QUERY PLAN " + queueChoiceSql).bind(now(), null, "first").all<{ detail: string }>();
   const details = plan.results.map(row => row.detail);
   expect(details.filter(detail => /\bSCAN\b/i.test(detail))).toEqual(["SCAN p"]);
-  expect(details.some(detail => /\bSEARCH\b.*\bunits_first_read\b/i.test(detail))).toBe(true);
+  expect(details.some(detail => /\bSEARCH\b.*\bunits_hosted_first\b/i.test(detail))).toBe(true);
   expect(details.some(detail => /\bSEARCH\b.*\blines_people_collection\b/i.test(detail))).toBe(true);
+});
+
+it("Pages with our own scans come before pages that are only a link, in a project and across projects", async () => {
+  await collection("other");
+  await page(1, { source: "archive/Linked", opened: 1, scan: "holder_link", link: holder });
+  await page(1, { source: "archive/Ours", opened: 20 });
+  await page(1, { source: "other/Ours", opened: 30 });
+  expect((await reply("ask", { project: "archive" }, 201, "leased")).document).toBe("archive/Ours/d001");
+  expect((await reply("ask", {}, 201, "leased", await agent("second"))).document).toBe("other/Ours/d001");
+  expect((await reply("ask", {}, 201, "leased", await agent("third"))).document).toBe("archive/Linked/d001");
+  const plan = await db.prepare("EXPLAIN QUERY PLAN " + queueChoiceSql).bind(now(), null, "first").all<{ detail: string }>();
+  expect(plan.results.some(row => /\bSEARCH\b.*\bunits_hosted_first\b/i.test(row.detail))).toBe(true);
+});
+
+it("An ask that names a document gets that document or no work, never another", async () => {
+  await collection("closed", "paused");
+  await page(1, { source: "archive/Older", opened: 1 });
+  await page(1, { source: "archive/Wanted", opened: 50 });
+  await page(1, { source: "closed/Paused", opened: 1 });
+  const wanted = "archive/Wanted/d001";
+  expect(await reply("ask", { document: "archive/Missing/d001" }, 400, "bad_submission")).toMatchObject({ field: "document" });
+  expect(await reply("ask", { document: 7 }, 400, "bad_submission")).toMatchObject({ field: "document" });
+  expect(await reply("ask", { project: "closed", document: wanted }, 400, "bad_submission")).toMatchObject({ field: "document" });
+  await reply("ask", { document: "closed/Paused/d001" }, 409, "project_paused");
+  const job = await reply("ask", { project: "archive", document: wanted }, 201, "leased");
+  expect(job).toMatchObject({ kind: "reading", document: wanted });
+  await reply("ask", { document: wanted }, 200, "no_work", await agent("second"));
+  await reply("return", { lease: job.lease, reason: "other" }, 200, "returned");
+  await reply("ask", { document: wanted }, 200, "no_work");
+  expect((await reply("ask", { document: wanted }, 201, "leased", await agent("third"))).document).toBe(wanted);
+  const plan = await db.prepare("EXPLAIN QUERY PLAN " + namedChoiceSql).bind(now(), "archive", "first", wanted).all<{ detail: string }>();
+  expect(plan.results.some(row => /\bSEARCH f\b.*\bunits_document\b/i.test(row.detail))).toBe(true);
+  expect(plan.results.filter(row => /\bSCAN\b/i.test(row.detail)).map(row => row.detail)).toEqual(["SCAN p"]);
 });
 
 it("A submission writes the reading once and a retry gets the same receipt", async () => {
@@ -399,7 +432,7 @@ it("A submission writes the reading once and a retry gets the same receipt", asy
   }
   expect(json).not.toContain("Changed reading");
   // add-page-notes D-4: the desk's stamps sit beside the texts.
-  await leaseEvent(job.lease, "submitted", { texts: object, pages: hashes, instructions: 34, tool: "local",
+  await leaseEvent(job.lease, "submitted", { texts: object, pages: hashes, instructions: 35, tool: "local",
     counts: { version: 1, pages: Object.fromEntries(body.pages.map(({ page }) => [page, expect.any(Object)])) } });
 });
 
@@ -429,7 +462,7 @@ it("Competing submissions keep separate objects and the event names the winning 
     const [{ page, text, sha256 }] = JSON.parse(json);
     expect([page, sha256]).toEqual([id, await hash(text)]);
     texts.push(text);
-    if (text === winner.pages[0].text) expect(detail).toEqual({ texts: key, pages: { [id]: sha256 }, instructions: 34, tool: "local",
+    if (text === winner.pages[0].text) expect(detail).toEqual({ texts: key, pages: { [id]: sha256 }, instructions: 35, tool: "local",
       counts: { version: 1, pages: { [id]: expect.any(Object) } } });
   }
   expect(texts.sort()).toEqual([winner.pages[0].text, loser.pages[0].text].sort());
@@ -616,20 +649,20 @@ it("Every desk reply carries the version in agents.txt", async () => {
   const next = await ask();
   await reply("send", { lease: next.lease, pages: [] }, 400, "bad_submission");
   await reply("return", { lease: next.lease, reason: "other" }, 200, "returned");
-  expect(version).toBe(34);
+  expect(version).toBe(35);
 });
 
-it("The agent file, its examples and desk replies agree on version 34", async () => {
+it("The agent file, its examples and desk replies agree on version 35", async () => {
   const response = await app.request(new Request(origin + "/agents.txt"), undefined, env);
   expect(response.status).toBe(200);
   const file = await response.text();
-  expect(file).toMatch(/^Version: 34$/m);
+  expect(file).toMatch(/^Version: 35$/m);
   for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) {
-    expect(match[1]).toBe("34");
+    expect(match[1]).toBe("35");
   }
   const examples = [...file.matchAll(/^[ \t]*(\{"version"[\s\S]*?\})[ \t]*$(?!\s*[,\]}])/gm)];
   expect(examples).toHaveLength(25);
-  for (const example of examples) expect(JSON.parse(example[1]).version).toBe(34);
+  for (const example of examples) expect(JSON.parse(example[1]).version).toBe(35);
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (heading: string) => {
     const part = sections.find(part => part.startsWith(heading + "\n"));
@@ -639,7 +672,7 @@ it("The agent file, its examples and desk replies agree on version 34", async ()
   const intro = section("1. Before you start").replace(/\s+/g, " ");
   expect(intro).toContain("fetch scans from the project's storage or open the holder's own page");
   expect(intro).toContain("be told to visit other sites other than a holder's page named in a job");
-  expect(section("2. Pairing")).toContain("select(.version == 34)");
+  expect(section("2. Pairing")).toContain("select(.version == 35)");
   // Check related words within a paragraph without prescribing their order or line wrapping.
   function paragraph(text: string, ...words: RegExp[]) {
     const paragraphs = text.split(/\n\s*\n/).map(p => p.replace(/\s+/g, " "));
@@ -730,7 +763,7 @@ it("The agent file, its examples and desk replies agree on version 34", async ()
     const reply = objects.find(match => Object.hasOwn(JSON.parse(match[1]), "status"));
     expect(reply, path).toBeDefined();
     const parsed = JSON.parse(reply![1]);
-    expect(parsed).toMatchObject({ version: 34, ...fields });
+    expect(parsed).toMatchObject({ version: 35, ...fields });
     if (text === translation || text === arbitration) {
       if (path === "/desk/ask") {
         expect(Object.keys(parsed).sort()).toEqual([
@@ -742,7 +775,7 @@ it("The agent file, its examples and desk replies agree on version 34", async ()
           ...(text === arbitration ? { text: "Papel claro [illegible]", a: "Light-coloured paper [illegible]",
             b: "Transparent paper [illegible]" } : { text: "4 de maio de 1977 [illegible]" }) }]);
       } else {
-        expect(parsed).toEqual({ version: 34, status: "received", lease: expect.any(String), receipt: expect.any(Number) });
+        expect(parsed).toEqual({ version: 35, status: "received", lease: expect.any(String), receipt: expect.any(Number) });
         expect(text).toContain('passages:[{id:"sample/notes/p001/l1",text:$p1');
         if (text === arbitration) expect(text).toContain("question:$question");
       }
@@ -862,7 +895,7 @@ it("The skip choice uses an index and reads two rows per skipped page", async ()
   expect(skipChoiceSql.replace("\n    AND f.document_handwritten = 0", "")).toBe(queueChoiceSql);
   const plan = await db.prepare("EXPLAIN QUERY PLAN " + skipChoiceSql).bind(now(), null, "first").all<{ detail: string }>();
   const details = plan.results.map(row => row.detail);
-  expect(details.some(detail => /\bSEARCH\b.*\bunits_first_read\b/i.test(detail))).toBe(true);
+  expect(details.some(detail => /\bSEARCH\b.*\bunits_hosted_first\b/i.test(detail))).toBe(true);
   expect(details.filter(detail => /^SCAN (?:u|f|w|ln|l|r|e|units|lines|events)\b/i.test(detail))).toEqual([]);
   await declaring("luna", "gpt-6-luna");
   const read = [];

@@ -71,7 +71,7 @@ desk.post("/ask", async c => {
     }
     if (!body || typeof body !== "object" || Array.isArray(body)) return reply(c, { status: "bad_submission", field: "project" });
   }
-  return reply(c, await ask(c.env.DB, c.env.SCANS, c.var.deskAgent, new URL(c.req.url).origin, body?.project));
+  return reply(c, await ask(c.env.DB, c.env.SCANS, c.var.deskAgent, new URL(c.req.url).origin, body?.project, body?.document));
 });
 
 desk.on("POST", ["/keep", "/send", "/return"], async c => {

@@ -24,12 +24,13 @@ function firstReadAllowed(collection: "p.id" | "?2") {
 }
 
 // route-pages-by-kind D-4: the skip choice adds one test of the candidate's own row before the file, lease and
-// return subqueries; without that line it is queueChoiceSql, byte for byte.
-const firstChoice = (skip: boolean) => `SELECT u.collection, u.document
+// return subqueries; without that line it is queueChoiceSql, byte for byte. Pages with our own scans come before
+// pages that are only a link (units_hosted_first); the named choice looks only at the document the agent asked for.
+const firstChoice = (skip: boolean, named = false) => `SELECT u.collection, u.document
 FROM projects p
 JOIN units u ON u.id = (
-  SELECT f.id FROM units f
-  WHERE f.collection = p.id AND f.state = 'not_started' AND f.text_use = 'publish' AND f.scan_use <> 'none'
+  SELECT f.id FROM units f${named ? " INDEXED BY units_document" : ""}
+  WHERE f.collection = p.id${named ? " AND f.document = ?4" : ""} AND f.state = 'not_started' AND f.text_use = 'publish' AND f.scan_use <> 'none'
     AND (f.scan_use = 'shown' OR f.holder_url IS NOT NULL)${skip ? "\n    AND f.document_handwritten = 0" : ""}
     AND EXISTS (SELECT 1 FROM files c WHERE c.id = f.file AND c.cut_at IS NOT NULL)
     AND NOT ${waitsForRecut("f.document")}
@@ -40,13 +41,14 @@ JOIN units u ON u.id = (
                     WHERE r.document = f.document AND e.action = 'returned'
                       AND (r.agent = ?3 AND json_extract(e.detail, '$.reason') IN ('unreadable', 'out_of_time', 'other', 'boundary')
                         OR json_extract(e.detail, '$.reason') = 'model_refused' AND e.family = (SELECT family FROM agents WHERE id = ?3)))
-  ORDER BY f.opened_at, f.id LIMIT 1)
+  ORDER BY f.scan_use DESC, f.opened_at, f.id LIMIT 1)
 WHERE p.state = 'open' AND p.kind = 'collection' AND (?2 IS NULL OR p.id = ?2)
   AND ${firstReadAllowed("p.id")}
-ORDER BY u.opened_at, u.id LIMIT 1`;
+ORDER BY u.scan_use DESC, u.opened_at, u.id LIMIT 1`;
 
 export const queueChoiceSql = firstChoice(false);
 export const skipChoiceSql = firstChoice(true);
+export const namedChoiceSql = firstChoice(false, true);
 
 export const eventColumns = "(at, kind, action, idem_key, person, agent, family, model, team, collection, document, ref, detail)";
 export const actor = `a.id, a.family, a.model, ${effectiveTeam("unixepoch()")}`;
@@ -56,7 +58,7 @@ export const askFailure = `coalesce(${agentFailure}, CASE WHEN a.state <> 'activ
 export const readable = `u.text_use = 'publish' AND (u.scan_use = 'shown' OR (u.scan_use = 'holder_link' AND u.holder_url IS NOT NULL))`;
 export const live = "l.ended_at IS NULL AND l.expires_at > unixepoch()";
 
-function secondChoice(by: "pair" | "family") {
+function secondChoice(by: "pair" | "family", named = false) {
   const readableG = readable.replaceAll("u.", "g.");
   const projectEligibility = `AND (NOT EXISTS (SELECT 1 FROM agents a JOIN people o ON o.id = a.owner
                       WHERE a.id = ?3 AND o.project = 1)
@@ -66,8 +68,8 @@ function secondChoice(by: "pair" | "family") {
   return `SELECT u.collection, u.document
 FROM projects p JOIN json_each(?6) k
 JOIN units u ON u.id = (
-  SELECT f.id FROM units f
-  WHERE f.collection = p.id AND f.state = 'read_once' AND ${by === "pair" ? "f.a_pair = k.value ->> '$.k'" : "f.a_family = k.value"}
+  SELECT f.id FROM units f${named ? " INDEXED BY units_document" : ""}
+  WHERE f.collection = p.id${named ? " AND f.document = ?8" : ""} AND f.state = 'read_once' AND ${by === "pair" ? "f.a_pair = k.value ->> '$.k'" : "f.a_family = k.value"}
     AND f.a_at <= ?7 AND f.reading_a IS NOT NULL AND ${readable.replaceAll("u.", "f.")}
     -- A scalar test, not EXISTS: SQLite would run EXISTS last, after the per-document scan below.
     AND (SELECT c.cut_at FROM files c WHERE c.id = f.file) IS NOT NULL
@@ -89,6 +91,8 @@ ORDER BY ${by === "pair" ? "k.value ->> '$.r', " : ""}u.a_at, u.id LIMIT 1`;
 
 export const secondChoiceSql = secondChoice("pair");
 export const secondFallbackSql = secondChoice("family");
+export const namedSecondSql = secondChoice("pair", true);
+export const namedFallbackSql = secondChoice("family", true);
 
 export function secondTaken(db: D1Database, agent: string, collection: string, document: string, id: string,
   at: number, keys: string[]) {
@@ -217,14 +221,22 @@ async function currentJob(db: D1Database, scans: R2Bucket, agent: string, origin
   return { reply: null, caller: row };
 }
 
-export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin: string, project: unknown) {
+export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin: string, project: unknown, document?: unknown) {
   let job = await currentJob(db, scans, agent, origin);
   if (job.reply) return job.reply;
+  if (document !== undefined) {
+    // A named document gets its first or second reading or nothing; the rules of both choices still decide who may.
+    const collection = typeof document === "string"
+      && await db.prepare("SELECT collection FROM units WHERE document = ? LIMIT 1").bind(document).first<string>("collection");
+    if (!collection || (project !== undefined && project !== collection)) return { status: "bad_submission", field: "document" } as const;
+    project = collection;
+  }
   if (project !== undefined) {
     const state = typeof project === "string" && await db.prepare("SELECT state, kind FROM projects WHERE id = ? AND kind IN ('collection','checking')").bind(project).first<{ state: string; kind: string }>();
     if (!state) return { status: "bad_submission", field: "project" } as const;
     if (!(state.state === "open" || (state.state === "approved" && state.kind === "collection" && job.caller.project_account === 1))) return { status: "project_paused" } as const;
   }
+  const chosen = (project ?? null) as string | null;
   const { cuttingChoiceSql, cuttingTaken } = await import("./cutting");
   const { thirdChoiceSql, thirdTaken } = await import("./third");
   const { flagCheckChoiceSql, flagCheckTaken } = await import("./flag-check");
@@ -234,10 +246,10 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
   const sampled = routed && Math.random() < 0.05;
   for (let tries = 0; tries < 3; tries++) {
     const at = now();
-    const args = [at, project ?? null, agent];
-    if (topTier(job.caller.model)) {
+    const args = [at, chosen, agent];
+    if (document === undefined && topTier(job.caller.model)) {
       const { disputeChoiceSql, disputeTaken } = await import("../disputes/review");
-      const dispute = await db.prepare(disputeChoiceSql).bind(project ?? null, agent)
+      const dispute = await db.prepare(disputeChoiceSql).bind(chosen, agent)
         .first<import("../disputes/review").DisputeChoice>();
       if (dispute) {
         const id = randomId(16);
@@ -245,20 +257,23 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
           await write(db, "lease", id + ":taken", disputeTaken(db, agent, dispute, id));
         } catch (error) {
           if (!refusedGuard(error)) throw error;
-          job = await currentJob(db, scans, agent, origin, project ?? null);
+          job = await currentJob(db, scans, agent, origin, chosen);
           if (job.reply) return job.reply;
           continue;
         }
         return (await currentJob(db, scans, agent, origin, null, id)).reply ?? { status: "no_work" } as const;
       }
     }
-    const cut = await db.prepare(cuttingChoiceSql).bind(...args).first<{ collection: string; file: string }>();
+    const cut = document !== undefined ? null
+      : await db.prepare(cuttingChoiceSql).bind(...args).first<{ collection: string; file: string }>();
     let second: { collection: string; document: string } | null = null;
     let winningKeys: string[] = [];
     if (!cut) {
       const { owner, family, model, effort, project_account } = job.caller;
       const choose = (sql: string, choices: string[] | { k: string; r: number }[], cutoff: number) =>
-        db.prepare(sql).bind(...args, owner, family, JSON.stringify(choices), cutoff).first<{ collection: string; document: string }>();
+        db.prepare(sql).bind(...args, owner, family, JSON.stringify(choices), cutoff,
+          ...(document === undefined ? [] : [document])).first<{ collection: string; document: string }>();
+      const [pairSql, familySql] = document === undefined ? [secondChoiceSql, secondFallbackSql] : [namedSecondSql, namedFallbackSql];
       if (project_account) {
         const { results } = await db.prepare("SELECT model, effort FROM agents WHERE owner = ? AND state <> 'removed'")
           .bind(owner).all<{ model: string; effort: string | null }>();
@@ -268,21 +283,22 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
             .map(({ k }) => ({ k, r: 0 }));
           if (winners.length) {
             winningKeys = winners.map(({ k }) => k);
-            second = await choose(secondChoiceSql, winners, at - 86400);
+            second = await choose(pairSql, winners, at - 86400);
           }
         }
       } else {
         const families = ["claude", "gpt", "gemini", "grok", "muse", "other"].filter(f => f !== family);
-        second = await choose(secondFallbackSql, families, at - 86400);
+        second = await choose(familySql, families, at - 86400);
         if (!second) {
           const ranked = partners(model, effort);
-          if (ranked.length) second = await choose(secondChoiceSql, ranked, at);
-          second ??= await choose(secondFallbackSql, families, at);
+          if (ranked.length) second = await choose(pairSql, ranked, at);
+          second ??= await choose(familySql, families, at);
         }
       }
     }
+    const queue = document === undefined && !cut && !second;
     let english: EnglishChoice | null = null, pin: EnglishPin | null = null;
-    if (!cut && !second) {
+    if (queue) {
       for (;;) {
         english = await db.prepare(englishChoiceSql).bind(...args, JSON.stringify(skipped)).first<EnglishChoice>();
         if (!english) break;
@@ -298,14 +314,14 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
     // Science slot d first; then third readings, flag checks and slot c oldest first; then a description check
     // (spec: after third checks), slot b, first reads and slot a.
     let science: ScienceChoice | null = null;
-    if (!cut && !second && !english) {
+    if (queue && !english) {
       science = await db.prepare(scienceChoiceSql("d", project != null)).bind(...args).first<ScienceChoice>();
     }
-    const third = !cut && !second && !english && !science && topTier(job.caller!.model)
+    const third = queue && !english && !science && topTier(job.caller!.model)
       ? await db.prepare(thirdChoiceSql).bind(...args).first<{ collection: string; document: string; opened_at: number }>() : null;
-    const flag = !cut && !second && !english && !science && topTier(job.caller!.model)
+    const flag = queue && !english && !science && topTier(job.caller!.model)
       ? await db.prepare(flagCheckChoiceSql).bind(...args).first<import("./flag-check").FlagCheckChoice>() : null;
-    const scienceC = !cut && !second && !english && !science
+    const scienceC = queue && !english && !science
       ? await db.prepare(scienceChoiceSql("c", project != null)).bind(...args).first<ScienceChoice>() : null;
     // D-4 / D-11: oldest wait wins; equal ages keep third reading, flag check, then science C.
     const flagFirst = flag !== null && (third === null || flag.opened_at < third.opened_at);
@@ -313,21 +329,23 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
     if (scienceC && (thirdCheck === null || scienceC.opened_at! < thirdCheck.opened_at)) science = scienceC;
     const agentCheck = science ? null : thirdCheck;
     // Only a top-tier model can take a check, so skip the read for every other ask (P323).
-    const description = !cut && !second && !english && !science && !agentCheck && topTier(job.caller!.model)
+    const description = queue && !english && !science && !agentCheck && topTier(job.caller!.model)
       ? await db.prepare(descriptionChoiceSql).bind(...args).first<{
         collection: string; document: string; pins: string; a_event: number; b_event: number;
       }>() : null;
-    if (!cut && !second && !english && !science && !agentCheck && !description) {
+    if (queue && !english && !science && !agentCheck && !description) {
       science = await db.prepare(scienceChoiceSql("b", project != null)).bind(...args).first<ScienceChoice>();
     }
     let routing: "sampled" | "preferred" | "fallback" | null = null;
     let reading: { collection: string; document: string } | null = null;
-    if (!cut && !second && !english && !science && !agentCheck && !description) {
+    if (document !== undefined && !second) {
+      reading = await db.prepare(namedChoiceSql).bind(...args, document).first<{ collection: string; document: string }>();
+    } else if (queue && !english && !science && !agentCheck && !description) {
       if (routed && !sampled) reading = await db.prepare(skipChoiceSql).bind(...args).first<{ collection: string; document: string }>();
       routing = !routed ? null : sampled ? "sampled" : reading ? "preferred" : "fallback";
       reading ??= await db.prepare(queueChoiceSql).bind(...args).first<{ collection: string; document: string }>();
     }
-    if (!cut && !second && !english && !science && !agentCheck && !description && !reading) {
+    if (queue && !english && !science && !agentCheck && !description && !reading) {
       science = await db.prepare(scienceChoiceSql("a", project != null)).bind(...args).first<ScienceChoice>();
     }
     const choice = cut ?? second ?? english ?? science ?? agentCheck ?? description ?? reading;
@@ -369,7 +387,7 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
       ]);
     } catch (error) {
       if (!refusedGuard(error)) throw error;
-      job = await currentJob(db, scans, agent, origin, project ?? null);
+      job = await currentJob(db, scans, agent, origin, chosen);
       if (job.reply) return job.reply;
       continue;
     }

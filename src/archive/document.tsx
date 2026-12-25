@@ -128,7 +128,7 @@ function StateNotice({ state }: { state: DocumentState }) {
       <rect class="unread-box" x="96" y="58" width="72" height="34" rx="6" /><text x="132" y="79" text-anchor="middle">reading 1</text>
       <rect class="unread-box" x="96" y="100" width="72" height="34" rx="6" /><text x="132" y="121" text-anchor="middle">reading 2</text></svg>
       <div><p>{state.agent}</p><a class="btn btn-outline" href="/agent-setup">{documentWords.connect}</a>
-      <div class="instr"><code>{documentWords.instruction}</code><button type="button" data-copy={documentWords.instruction} aria-label="Copy">{raw(copyIcon)}</button></div>
+      <div class="instr"><code>{documentWords.instruction(state.document)}</code><button type="button" data-copy={documentWords.instruction(state.document)} aria-label="Copy">{raw(copyIcon)}</button></div>
       <p>{documentWords.tools}</p></div></div>}</div></div>;
 }
 
