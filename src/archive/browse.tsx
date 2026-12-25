@@ -61,7 +61,8 @@ export function sizeWords(primary?: Sized) {
   const figure = pagesOf(primary);
   return figure ? `${figure.as_written}${/[\d+]$/.test(figure.as_written) ? " pages" : ""}, ${tierWords[figure.tier]}` : null;
 }
-export const countryOf = (project: string) => primaryOf(project)?.country.toLowerCase() ?? project.split("-")[0];
+/** The country a project's files are held in, "int" for an international body; a prefix with no country of its own, such as "su", stays as written. */
+export const countryOf = (project: string) => primaryOf(project)?.country.toLowerCase() ?? (/^(un|eu|official)-/.test(project) ? "int" : project.split("-")[0]);
 
 function Examples() {
   const examples = checkedCases().slice(0, 4);
@@ -387,11 +388,7 @@ function Filters({ params, browse, totals, today }: { params: URLSearchParams; b
 
 const countries = Object.entries(catalogue.countries).sort(([, a], [, b]) => a.name.localeCompare(b.name));
 const ten = countries.filter(([code]) => code !== "INT").sort(([, a], [, b]) => b.collections - a.collections).slice(0, 10);
-// EU and UN collections have no catalogue entry yet, so their prefix stands for international bodies.
-const artKey = (code: string) => {
-  const key = ["eu", "un"].includes(code.toLowerCase()) ? "int" : code.toLowerCase();
-  return illustrations[key] ? key : "generic";
-};
+const artKey = (code: string) => illustrations[code.toLowerCase()] ? code.toLowerCase() : "generic";
 
 export function CountryArt({ code }: { code: string }) {
   return <svg class="art" viewBox="0 0 280 204" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href={tileSprite + "#ca-" + artKey(code)} width="280" height="204" /></svg>;

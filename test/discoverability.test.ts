@@ -80,6 +80,7 @@ describe("Site discoverability", () => {
       expect(robotsFor(path, ""), path).toBeNull();
       expect(robotsFor(path, "?"), path).toBeNull();
     }
+    expect(robotsFor("/archive/us-records/box/d001", "?page=p003")).toBe("noindex");
     expect(robotsFor("/progress", "?find=x")).toBe("noindex");
     expect(robotsFor("/take-part", "?page=2")).toBe("noindex");
   });

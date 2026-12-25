@@ -1169,7 +1169,9 @@ describe("Archive Browse and results", () => {
       expect(before).toContain("From Air Force case 68, 1968–69");
       expect(scans(before, "page")).toEqual([hero, first, hero]); // The hero leads, then the wall, then its collection's cover.
       expect(scans(before, "small")).toEqual([other, "br-an-ovni/box/p002", other]);
-      expect(before).toContain(`href="/archive/br-an-ovni/box/d003" title="br-an-ovni/box/d003"`);
+      expect(before).toContain(`href="/archive/br-an-ovni/box/d003" title="br-an-ovni/box/d003"`); // p001 opens the file's first document.
+      expect(before).toContain(`href="/archive/br-an-ovni/box/d004?page=p002" title="br-an-ovni/box/d004"`);
+      expect(before).toContain(`href="/archive/${first.slice(0, first.lastIndexOf("/"))}/d002?page=${first.slice(first.lastIndexOf("/") + 1)}"`);
       await db.prepare("UPDATE units SET text_use = 'held' WHERE id IN (?, ?)").bind(hero, other).run();
       const after = await open("/br");
       expect(after).not.toContain('class="cx-art"');
@@ -1241,6 +1243,53 @@ describe("Archive Browse and results", () => {
       const notes: string[] = [], put = vi.fn(async (key: string) => { if (key.includes("/br")) throw new Error("Invented R2 failure"); });
       expect(await writePictures(db, { put } as unknown as R2Bucket, at, notes)).toBe(3); // Uruguay's file and its two lists
       expect(notes).toEqual(["pictures br failed"]);
+    });
+
+    it("Collections past the limits write the same files as whole lists cut at the end", async () => {
+      const ids = ["br-an-ovni", "br-fab-sioani"], pages: { id: string; collection: string; document: string; kind: string }[] = [];
+      const add = (collection: string, kind: string, n: number, perDocument: number) => {
+        for (let i = 0; i < n; i++) {
+          const at = String(pages.length + 1).padStart(6, "0");
+          pages.push({ id: `${collection}/box/p${at}`, collection, document: `${collection}/box/${kind}-${perDocument}-${Math.floor(i / perDocument)}`, kind });
+        }
+      };
+      // Many pages of few documents first, then new documents that push them out; the last kind passes its limit with documents alone.
+      add(ids[0], "photograph", 4800, 40); add(ids[0], "photograph", 400, 1); add(ids[1], "photograph", 30, 3);
+      add(ids[0], "typed_text", 150, 10); add(ids[0], "typed_text", 60, 1); add(ids[1], "typed_text", 200, 1);
+      const reads = { prepare: (sql: string) => ({
+        all: async () => ({ results: ids.map(id => ({ id })) }),
+        bind: (after: string, before: string, limit: number) => ({ all: async () => {
+          expect(sql).toContain("FROM units");
+          return { results: pages.filter(page => page.id > after && page.id < before).slice(0, limit).map(page => ({ ...page, servable: 1 })) };
+        } }),
+      }) } as unknown as D1Database;
+      const written = new Map<string, string>(), notes: string[] = [];
+      await writePictures(reads, { put: async (key: string, value: string) => { written.set(key, value); } } as unknown as R2Bucket, at, notes, 1000);
+      const whole = (kind: string, limit: number) => {
+        const lists = ids.map(id => {
+          const seen = new Set<string>(), first: string[] = [], rest: string[] = [];
+          for (const page of pages) if (page.collection === id && page.kind === kind) { (seen.has(page.document) ? rest : first).push(page.id); seen.add(page.document); }
+          return [...first, ...rest];
+        });
+        return lists[0].flatMap((_, i) => lists.flatMap(list => list[i] ?? [])).slice(0, limit);
+      };
+      expect(notes).toEqual([]);
+      expect([...written]).toEqual([[kindKey("br", "photograph"), JSON.stringify(whole("photograph", 99 * 48))],
+        [picturesKey("br"), JSON.stringify({ as_of: at, counts: { photograph: 5230, typed_text: 410 },
+          covers: { "br-an-ovni": pages[0].id, "br-fab-sioani": pages[5200].id },
+          pages: { photograph: whole("photograph", 120), typed_text: whole("typed_text", 120) } })]]);
+    });
+
+    it("A collection whose code has no place breaks no page, and one of an international body is listed under it", async () => {
+      await here("br-an-ovni", 9); await here("eu-invented", 5); await here("official-invented", 4); await here("un-invented", 3);
+      await here("su-invented", 2); await here("bo-invented", 1);
+      for (const path of ["/br", "/us"]) expect(await open(path)).not.toMatch(/country\/(su|bo|eu)"/);
+      const bodies = await open("/int");
+      for (const id of ["eu-invented", "official-invented", "un-invented"]) expect(bodies).toContain(`href="/archive/${id}"`);
+      expect(text(await open(""))).toContain("International bodies 3 open to read 12 pages here");
+      const archive = await request();
+      expect(archive).toContain('id="worldMap"');
+      expect(archive).toContain('href="/archive/su-invented"');
     });
 
     it("The largest country pages stay under 120 KB with 70 open collections", async () => {
