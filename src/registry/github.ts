@@ -153,6 +153,11 @@ export async function registryClient(env: GitHubEnv, { repository, folder }: { r
       }
       return files;
     },
+    // The files of `files(projectsTree(commit))` in one call, by listing the commit's whole tree.
+    async filesAt(commit: string) {
+      return new Map((await tree(commit, true)).filter(e => e.type === "blob" && e.path.startsWith(folder + "/"))
+        .map(e => [e.path, e.sha]));
+    },
     async blob(sha: string) {
       const data = await (await read("git/blobs/" + encodeURIComponent(sha))).json<{ encoding: string; content: string }>();
       if (data.encoding !== "base64" || typeof data.content !== "string") throw new Error("Invalid GitHub blob");

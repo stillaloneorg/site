@@ -197,6 +197,46 @@ it("Recovery checks each path against the refused commit's first parent", async 
   expect(gh.requests).toHaveLength(2);
 });
 
+it("A late recheck never undoes a hold restored after the refused release", async () => {
+  const env = await registryEnv();
+  const gh = history("open");
+  gh.commit({ "br-an/A.yaml": pages("A", "held") });
+  await syncRegistry(env, 100, gh.fetch);
+  const release = gh.commit({ "br-an/A.yaml": pages("A", "publish") }, null);
+  gh.commit({ "br-an/A.yaml": pages("A", "held") });
+  expect(await syncRegistry(env, 160, gh.fetch)).toBe(0);
+  gh.linkPull(release);
+  gh.requests.length = 0;
+  expect(await syncRegistry(env, 220, gh.fetch)).toBe(0);
+  expect(await rows("SELECT text_use FROM units")).toEqual([{ text_use: "held" }]);
+  expect(await rows(`SELECT action, detail ->> '$.reason' AS reason FROM events WHERE ref = ? ORDER BY id`, release)).toEqual([
+    { action: "refused", reason: "not_approver" }, { action: "refused", reason: "superseded" }, { action: "rechecked", reason: null },
+  ]);
+  expect(gh.requests.filter(r => r.url.pathname.endsWith(`/git/trees/${gh.head}`))).toHaveLength(1);
+  gh.requests.length = 0;
+  expect(await syncRegistry(env, 280, gh.fetch)).toBe(0);
+  expect(gh.requests).toHaveLength(2); // Token and head only.
+});
+
+it("A sync that stops before the head it read is ok and says it is catching up", async () => {
+  const env = await registryEnv();
+  const gh = history("open");
+  const run = (at: number) => runJob(db, "registry", at, () => syncRegistry(env, at, gh.fetch));
+  const state = () => rows("SELECT last_success, outcome, note FROM job_runs WHERE job = 'registry'");
+  await run(100);
+  expect(await state()).toEqual([{ last_success: 100, outcome: "ok", note: null }]);
+  const hold = gh.commit({ "br-an/A.yaml": pages("A", "held") }, null);
+  gh.setCommittedAt(hold, 150);
+  await run(160);
+  expect(await state()).toEqual([{ last_success: 160, outcome: "ok", note: "catching up" }]);
+  gh.linkPull(hold);
+  for (let n = 0; n < 25; n++) gh.commit();
+  await run(220);
+  expect(await state()).toEqual([{ last_success: 220, outcome: "ok", note: "catching up" }]);
+  await run(280);
+  expect(await state()).toEqual([{ last_success: 280, outcome: "ok", note: null }]);
+});
+
 it("Rechecks rotate one commit per tick and expire fourteen days after refusal", async () => {
   const env = await registryEnv();
   const gh = new FakeGitHub();

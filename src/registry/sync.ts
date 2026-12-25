@@ -2,6 +2,7 @@ import { parse } from "yaml";
 import { registryClient, repositoryFor } from "./github";
 import { effectivePage, validatePageList, validateProject, type PageList, type ProjectFile } from "./validate";
 import { validateBatch } from "../science/batch";
+import { catchingUp } from "../desk/jobs";
 
 type Client = Awaited<ReturnType<typeof registryClient>>;
 type SyncEnv = { DB: D1Database; ENVIRONMENT: string; GITHUB_APP_KEY: string };
@@ -31,7 +32,8 @@ export async function firstParents(client: Client, base: string | null, head: st
   return chain.reverse().slice(0, 25);
 }
 
-type Change = { paths: string[]; approval: Awaited<ReturnType<Client["approval"]>>; recheck?: boolean };
+// `recheck` holds the files at the cursor when a refused commit is applied late.
+type Change = { paths: string[]; approval: Awaited<ReturnType<Client["approval"]>>; recheck?: Map<string, string> };
 
 async function applyCommit(db: D1Database, client: Client, commit: string, guard: [string | null, number], at: number,
   before: Map<string, string>, after: Map<string, string>, { paths, approval, recheck }: Change) {
@@ -57,7 +59,7 @@ async function applyCommit(db: D1Database, client: Client, commit: string, guard
     const list = listPath.exec(path);
     const id = project?.[1] ?? list?.[1] ?? /^projects\/([a-z0-9-]+)\//.exec(path)?.[1] ?? null;
     const key = commit + ":" + path;
-    const refuse = (reason: "not_approver" | "base_changed" | "invalid") =>
+    const refuse = (reason: "not_approver" | "superseded" | "base_changed" | "invalid") =>
       decisions.push(event("refused", id, key + (recheck ? ":recheck:refused" : ":refused"), { path, reason }));
 
     if (!approval) {
@@ -69,6 +71,11 @@ async function applyCommit(db: D1Database, client: Client, commit: string, guard
     if (!recheck && blob === last) continue;
     if ((before.get(path) ?? null) !== last) {
       refuse("base_changed");
+      continue;
+    }
+    // A later commit replaced this version, perhaps restoring the mirror's own, which leaves no trace in the mirror.
+    if (recheck && (recheck.get(path) ?? null) !== blob) {
+      refuse("superseded");
       continue;
     }
     if ((!project && !list) || id === null) {
@@ -215,8 +222,9 @@ async function recheckRefusal(db: D1Database, client: Client, cursor: string | n
   const parent = await client.firstParent(ref);
   const before = parent === null ? new Map<string, string>() : await client.files(await client.projectsTree(parent));
   const after = await client.files(await client.projectsTree(ref));
+  const current = cursor === null ? new Map<string, string>() : await client.filesAt(cursor);
   return await applyCommit(db, client, ref, [cursor, lastEvent], at, before, after,
-    { paths: JSON.parse(paths), approval, recheck: true }) ?? 0;
+    { paths: JSON.parse(paths), approval, recheck: current }) ?? 0;
 }
 
 export async function syncRegistry(env: SyncEnv, at: number, fetchFn = fetch): Promise<number> {
@@ -250,6 +258,8 @@ export async function syncRegistry(env: SyncEnv, at: number, fetchFn = fetch): P
     parent = commit;
     parentTree = tree;
   }
+  // The mirror is behind the head it read: the run is ok, but nothing may be published from it (runJob keeps this note).
+  if (parent !== head) await env.DB.prepare("UPDATE job_runs SET note = ? WHERE job = 'registry'").bind(catchingUp).run();
   // A recheck that fails (a commit GitHub no longer serves) must not fail the mirror; it is retried on a later tick.
   const rechecked = await recheckRefusal(env.DB, client, parent, lastEvent, at).catch(error => {
     console.error("registry recheck failed", error instanceof Error ? error.message : String(error));
