@@ -85,6 +85,10 @@ Measured on 2026-12-04 in the local Workers test pool with a throwaway test that
 
 Since row 29 Review offers only lines whose third check is done (`third IS NOT NULL`), through the partial index `lines_people_collection` (migration `0024`). With half of the open lines still waiting for a third check, a signed-in offer over all collections reads 6,553 rows at 1,000 open lines and 64,373 at 10,000, about 13 rows per line waiting for a person as above; signed out the walk reads 621 and 1,741 rows [measured: `docs/third-agent-cost.md`]. Lines waiting for a third check add no rows to these walks.
 
+## Documents waiting for a recut (2026-12-25)
+
+Review offers no line of a document that waits for a recut, and the decision write refuses one as `unavailable`. The check is one search of `recuts` by primary key a line. With 1,000 waiting lines and no document waiting for a recut, it adds no rows read: 13,207 for the signed-in offer, 401 signed out and 4,001 for `personLines`, before and after [measured: throwaway test in the local Workers test pool]. The minute totals (`lines_waiting`) still count these lines.
+
 ## The header's pill at full size (`redesign-site-navigation` D-13)
 
 **Method.** `node scripts/measure/navigation.ts seed <base|worst>` builds a fresh local D1 under `.wrangler/measure/<seed>` from every migration at `64fd47d` and seeds it deterministically: 154,912 pages in five open collections, 63,703 finished documents with current copies, 20,000 decided lines and 500 lines waiting for the third agent. `base` adds 1,000 open lines with a third reading, 300 of them on pages P300's agents read first, placed first in `lines_people_collection`'s order. `worst` instead has 10,000 open lines on pages PW's agents read, first in that order, then 90 lines PW may settle. `run` prints `EXPLAIN QUERY PLAN`, `meta.rows_read` and the median of 5 `meta.duration` (and of the wall time through Wrangler 4.171 platform proxy) of D-3's statement and of `personLines`, with the fragments read from `src/`. Apple M1 under other load (load average 10 to 28) [measured 2026-12-18].

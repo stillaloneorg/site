@@ -166,6 +166,25 @@ it("The public document filter precedes the bounded one-hundred-line walk", asyn
     .toMatchObject({ state: "line", line: { id: sheet.lines[0].id } });
 });
 
+it("A document waiting for a recut is neither offered nor settled until the cut", async () => {
+  const { reviewer } = await desk();
+  const sheet = await addPage(1, one, 1);
+  const decision = { line: sheet.lines[0].id, decision: "during-recut", person: reviewer.person, answer: "a",
+    review: { control: "a", scan: sheet.sha, sitting: 100, served_at: 100, delay: 0 } } as const;
+  await db.prepare("INSERT INTO recuts (document, file, event) VALUES (?, ?, 1)").bind(sheet.document, file).run();
+  expect(await nextLine(db, env.SCANS, reviewer.person, { collection, skip: [] })).toEqual({ state: "empty", withheld: [] });
+  expect(await publicLine(db, env.SCANS, collection, [])).toEqual({ state: "empty", withheld: [] });
+  expect(await personLines(db, reviewer.person, collection)).toEqual({ own: 0, by: {} });
+  expect(await decideLine(db, decision)).toEqual({ status: "refused", reason: "unavailable" });
+  expect(await rows("SELECT settled_at FROM units WHERE id = ?", sheet.page)).toEqual([{ settled_at: null }]);
+  // Another document of the file stays in the queue.
+  const other = await addPage(2, one, 1, { doc: 2 });
+  expect(await nextLine(db, env.SCANS, reviewer.person, { collection, skip: [] }))
+    .toMatchObject({ state: "line", line: { id: other.lines[0].id } });
+  await db.prepare("DELETE FROM recuts").run();
+  expect(await decideLine(db, decision)).toMatchObject({ status: "settled" });
+});
+
 it("Signed-in Review carries a document through the script URLs, submit, pause and resume", async () => {
   const { reviewer } = await desk();
   await addPage(1, one, 1);

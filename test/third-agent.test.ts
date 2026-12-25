@@ -4,7 +4,7 @@ import { topTier, topTierModels, topTierSql } from "../src/science/rule";
 import { counts, crashTestDummy, db, fooFighter, rows, thirdChecked } from "./desk-fixtures";
 import { hash, now, randomId } from "../src/accounts/session";
 import { ask, keep, moonDust, returnLease, scan, send } from "../src/desk/leases";
-import { decideLine, eligible } from "../src/desk/reading";
+import { decideLine, eligible, recordReading } from "../src/desk/reading";
 import { nextLine, personLines, publicLine, publicScanObject, scanObject, settledPage, settledText } from "../src/desk/settle";
 import { bundle } from "../src/desk/publication";
 import { readAudit, readingComparisons } from "../src/archive/record";
@@ -482,6 +482,48 @@ async function changeModel(key: string, model: string) {
 }
 
 describe("third reading", () => {
+  it("A text of only whitespace is refused on all three readings, and an accepted one still gets its receipt", async () => {
+    const s = await setup(), doc = await fixtures.document(s.source, 1, 1), page = doc.pages[0].page;
+    for (const [key, blank, text] of [[s.a, "\t ", aText], [s.b, "\n ", bText], [s.c, " \r\n", bText]]) {
+      const job = await fixtures.deskReply(key);
+      expect(await fixtures.deskReply(key, "send", { lease: job.lease, pages: submission(job, blank) }, 400, "bad_submission"))
+        .toMatchObject({ field: "text" });
+      await fixtures.deskReply(key, "send", { lease: job.lease, pages: submission(job, text) }, 200, "received");
+    }
+    expect(await rows("SELECT settled_at FROM units WHERE id = ?", page)).toEqual([{ settled_at: expect.any(Number) }]);
+    // A send accepted before this rule.
+    await fixtures.document(s.source, 2, 1);
+    const job = await fixtures.deskReply(s.a), sent = job.pages![0].page;
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, ref, agent, person, family, model, collection, document, detail)
+      SELECT unixepoch(), 'lease', 'submitted', ?, ?, id, owner, family, model, ?, ?, ? FROM agents WHERE id = 'reader-a'`)
+      .bind(job.lease + ":ended", job.lease, job.project, job.document,
+        JSON.stringify({ texts: "attempts/old", pages: { [sent]: await hash(" ") } })).run();
+    const { id } = await recordReading(db, { page: sent, attempt: job.lease + ":" + sent, agent: "reader-a", result: "passed_checks" });
+    expect(await fixtures.deskReply(s.a, "send", { lease: job.lease, pages: submission(job, " ") }, 200, "received"))
+      .toMatchObject({ receipts: [{ page: sent, receipt: id }] });
+  });
+
+  it("A storage failure on an earlier text answers a server error, and the same send then succeeds", async ({ onTestFinished }) => {
+    const s = await setup();
+    await fixtures.document(s.source, 1, 1);
+    const first = await fixtures.deskReply(s.a);
+    await fixtures.deskReply(s.a, "send", { lease: first.lease, pages: submission(first, aText) }, 200, "received");
+    const get = vi.spyOn(env.SCANS, "get"), failed = async () => { throw new Error("Storage failed"); };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    onTestFinished(() => get.mockRestore());
+    for (const [key, kind] of [[s.b, "second_reading"], [s.c, "third_reading"]]) {
+      const job = await fixtures.deskReply(key), body = { lease: job.lease, pages: submission(job) };
+      expect(job.kind).toBe(kind);
+      get.mockImplementationOnce(failed);
+      await fixtures.deskReply(key, "send", body, 500, "server_error");
+      // The object is found and its bytes fail on the way.
+      get.mockImplementationOnce(async () => ({ json: failed, text: failed }) as unknown as R2ObjectBody);
+      await fixtures.deskReply(key, "send", body, 500, "server_error");
+      expect(await rows("SELECT ended_at FROM leases WHERE id = ?", job.lease)).toEqual([{ ended_at: null }]);
+      await fixtures.deskReply(key, "send", body, 200, "received");
+    }
+  });
+
   it("A science C check older than a waiting third reading is offered first, and a younger one after it", async () => {
     const s = await setup(), doc = await readPage(s);
     await db.prepare("UPDATE lines SET opened_at = 200 WHERE unit = ?").bind(doc.page.page).run();
@@ -1255,7 +1297,7 @@ describe("flag check", () => {
   });
   it("Flag choice skips held documents, changed sources and disabled translation", async () => {
     const { job, doc } = await flagSetup("Papel", false);
-    const choice = () => db.prepare(flagCheckChoiceSql).bind(now(), job.project, "reader-c").first<FlagCheckChoice>();
+    const choice = () => db.prepare(flagCheckChoiceSql).bind(now(), job.project, "reader-c", "[]").first<FlagCheckChoice>();
     expect(await choice()).toMatchObject({ round: job.round, document: doc.document });
     await db.prepare("UPDATE units SET text_use = 'held' WHERE document = ?").bind(doc.document).run();
     expect(await choice()).toBeNull();
@@ -1265,9 +1307,19 @@ describe("flag check", () => {
     await db.prepare("UPDATE projects SET data = json_set(data, '$.translation', 0) WHERE id = ?").bind(job.project).run();
     expect(await choice()).toBeNull();
   });
+  it("A flag check whose texts cannot be read is skipped before any lease", async () => {
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { s, job } = await flagSetup("Papel", false), doc = await readPage(s);
+    await db.prepare("UPDATE flags SET opened_at = 1 WHERE round = ?").bind(job.round).run();
+    const [{ source }] = await rows("SELECT source FROM english WHERE id = ?", job.round);
+    await env.SCANS.delete(String(source));
+    expect(await fixtures.deskReply(s.c)).toMatchObject({ kind: "third_reading", document: doc.document });
+    expect(warning.mock.calls).toEqual([[job.round]]);
+    expect(await rows("SELECT id FROM leases WHERE kind = 'flag_check'")).toEqual([]);
+  });
   it("The flag take rechecks eligibility and a competing document lease", async () => {
     const { job, s } = await flagSetup("Papel", false);
-    const choice = (await db.prepare(flagCheckChoiceSql).bind(now(), job.project, "reader-c").first<FlagCheckChoice>())!;
+    const choice = (await db.prepare(flagCheckChoiceSql).bind(now(), job.project, "reader-c", "[]").first<FlagCheckChoice>())!;
     const take = () => write(db, "lease", "guarded-check:taken", flagCheckTaken(db, "reader-c", choice, "guarded-check"));
     await changeModel(s.c, "gpt-6.2-sol");
     const before = await counts();
@@ -1277,7 +1329,7 @@ describe("flag check", () => {
     await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, kind)
       VALUES ('competing-check', 'reader-a', ?, ?, unixepoch(), unixepoch() + 1200, 'flag_check')`)
       .bind(choice.collection, choice.document).run();
-    expect(await db.prepare(flagCheckChoiceSql).bind(now(), job.project, "reader-c").first()).toBeNull();
+    expect(await db.prepare(flagCheckChoiceSql).bind(now(), job.project, "reader-c", "[]").first()).toBeNull();
     const snapshot = await counts();
     await expect(take()).rejects.toThrow("NOT NULL constraint failed: events.idem_key");
     expect(await counts()).toEqual(snapshot);

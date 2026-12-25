@@ -180,6 +180,27 @@ it("Two concurrent asks from one agent return the same lease", async () => {
   expect(await held.json()).toMatchObject({ status: "lease_held", lease: job.lease });
 });
 
+it("An ask that finds nothing because the agent's other ask took the document returns that job", async ({ onTestFinished }) => {
+  const document = (await page()).replace("/p001", "/d001");
+  const prepare = env.DB.prepare.bind(env.DB);
+  let taken: Reply | undefined;
+  // The other ask commits after this one found no live lease and before it chooses.
+  const spy = vi.spyOn(env.DB, "prepare").mockImplementation(sql => {
+    const statement = prepare(sql);
+    if (sql !== namedChoiceSql || taken) return statement;
+    return { bind: (...args: unknown[]) => ({ first: async () => {
+      spy.mockRestore();
+      taken = await ask(key, { document });
+      return statement.bind(...args).first();
+    } }) } as unknown as D1PreparedStatement;
+  });
+  onTestFinished(() => spy.mockRestore());
+  const held = await reply("ask", { document }, 409, "lease_held");
+  expect(taken).toBeDefined();
+  expect(held).toEqual({ ...taken, status: "lease_held" });
+  await reply("ask", { document }, 200, "no_work", await agent("second"));
+});
+
 it("A heartbeat moves the expiry and writes no event", async () => {
   await page();
   const { lease } = await ask();

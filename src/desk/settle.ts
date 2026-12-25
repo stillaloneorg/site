@@ -4,6 +4,7 @@ import { settledText } from "./rules";
 import { type pageKinds } from "./kinds";
 import { readable } from "./leases";
 import { eligible } from "./reading";
+import { waitsForRecut } from "./recut";
 
 export { type Closed } from "./compare";
 export { settledText } from "./rules";
@@ -57,6 +58,7 @@ export async function personLines(db: D1Database, person: string, collection: st
       JOIN units u ON u.id = l.unit
       WHERE p.kind = 'collection' AND p.state = 'open'
         AND l.status = 'open' AND l.third IS NOT NULL AND ${readable} AND ${hasPair}
+        AND NOT ${waitsForRecut("u.document")}
     )
     SELECT id, sum(not_own) AS n,
       count(*) FILTER (WHERE NOT not_own AND (?2 IS NULL OR id = ?2) AND (?3 IS NULL OR document = ?3)) AS own
@@ -134,7 +136,7 @@ export async function nextLine(db: D1Database, scans: R2Bucket, person: string,
         AND ${inDocument(document, "?4")}
     ), picks AS (
       SELECT id, remaining, document, holder_page, a_start, min(opened_at) OVER (PARTITION BY document) AS oldest FROM pending
-      WHERE can_read AND paired AND not_own AND id NOT IN (SELECT value FROM json_each(?3))
+      WHERE can_read AND paired AND not_own AND NOT ${waitsForRecut("pending.document")} AND id NOT IN (SELECT value FROM json_each(?3))
     ), tally AS (
       SELECT max(CASE WHEN can_read THEN not_own END) = 0 AS own_work FROM pending
     )
@@ -157,7 +159,7 @@ export async function publicLine(db: D1Database, scans: R2Bucket, collection: st
         AND ${inDocument(document, "?3")}
       ORDER BY p.id, l.unit LIMIT 100
     ) l JOIN units u ON u.id = l.unit
-    WHERE ${hasPair} AND ${readable} AND l.id NOT IN (SELECT value FROM json_each(?2))
+    WHERE ${hasPair} AND ${readable} AND NOT ${waitsForRecut("u.document")} AND l.id NOT IN (SELECT value FROM json_each(?2))
     ORDER BY l.collection, l.unit LIMIT 3`)
     .bind(collection, JSON.stringify(skip.slice(-20)), document).all<{ id: string }>();
   return offerLines(db, scans, results.map(row => row.id));
