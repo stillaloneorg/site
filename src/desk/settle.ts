@@ -114,8 +114,15 @@ async function rawText(scans: R2Bucket, objects: Map<string, Promise<unknown>>, 
   return matches.length === 1 && typeof text === "string" && await hash(text) === digest ? text : null;
 }
 
+// Without the document the walk passes every waiting line of the collection. With it, both columns of
+// lines_people_collection are sought: a document's pages are all in one collection.
+const inDocument = (document: string | null, parameter: string) => document
+  ? `p.id = (SELECT collection FROM units WHERE document = ${parameter} LIMIT 1)
+        AND l.unit IN (SELECT id FROM units WHERE document = ${parameter})` : `${parameter} IS NULL`;
+
 export async function nextLine(db: D1Database, scans: R2Bucket, person: string,
   choice: { collection: string | null; skip: string[]; document?: string }): Promise<Offer> {
+  const document = reviewDocument(choice.document) || null;
   // Count before filtering. The oldest eligible line ranks its entire current document.
   const { results } = await db.prepare(`WITH pending AS (
       SELECT l.id, l.opened_at, l.a_start, u.document, u.holder_page, (${readable}) AS can_read,
@@ -124,7 +131,7 @@ export async function nextLine(db: D1Database, scans: R2Bucket, person: string,
       FROM projects p CROSS JOIN lines l INDEXED BY lines_people_collection ON l.collection = p.id
       JOIN units u ON u.id = l.unit
       WHERE p.kind = 'collection' AND p.state = 'open' AND (?2 IS NULL OR p.id = ?2) AND l.status = 'open' AND l.third IS NOT NULL
-        AND (?4 IS NULL OR u.document = ?4)
+        AND ${inDocument(document, "?4")}
     ), picks AS (
       SELECT id, remaining, document, holder_page, a_start, min(opened_at) OVER (PARTITION BY document) AS oldest FROM pending
       WHERE can_read AND paired AND not_own AND id NOT IN (SELECT value FROM json_each(?3))
@@ -133,7 +140,7 @@ export async function nextLine(db: D1Database, scans: R2Bucket, person: string,
     )
     SELECT id, own_work FROM tally LEFT JOIN picks ON true
     ORDER BY remaining, oldest, document, holder_page, a_start, id LIMIT 3`)
-    .bind(person, choice.collection, JSON.stringify(choice.skip.slice(-20)), reviewDocument(choice.document) || null)
+    .bind(person, choice.collection, JSON.stringify(choice.skip.slice(-20)), document)
     .all<{ id: string | null; own_work: number | null }>();
 
   if (results[0].id === null) return results[0].own_work ? { state: "own_work" } : { state: "empty", withheld: [] };
@@ -141,17 +148,18 @@ export async function nextLine(db: D1Database, scans: R2Bucket, person: string,
 }
 
 export async function publicLine(db: D1Database, scans: R2Bucket, collection: string | null,
-  skip: string[], document?: string): Promise<PublicOffer> {
+  skip: string[], asked?: string): Promise<PublicOffer> {
+  const document = reviewDocument(asked) || null;
   // LIMIT belongs before the rights and pair filters: a public view walks at most 100 open lines.
   const { results } = await db.prepare(`SELECT l.id FROM (
       SELECT l.* FROM projects p CROSS JOIN lines l INDEXED BY lines_people_collection ON l.collection = p.id
       WHERE p.kind = 'collection' AND p.state = 'open' AND (?1 IS NULL OR p.id = ?1) AND l.status = 'open' AND l.third IS NOT NULL
-        AND (?3 IS NULL OR l.unit IN (SELECT id FROM units WHERE document = ?3))
+        AND ${inDocument(document, "?3")}
       ORDER BY p.id, l.unit LIMIT 100
     ) l JOIN units u ON u.id = l.unit
     WHERE ${hasPair} AND ${readable} AND l.id NOT IN (SELECT value FROM json_each(?2))
     ORDER BY l.collection, l.unit LIMIT 3`)
-    .bind(collection, JSON.stringify(skip.slice(-20)), reviewDocument(document) || null).all<{ id: string }>();
+    .bind(collection, JSON.stringify(skip.slice(-20)), document).all<{ id: string }>();
   return offerLines(db, scans, results.map(row => row.id));
 }
 

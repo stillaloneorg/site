@@ -72,6 +72,7 @@ async function filesPage(db: D1Database, collection: string, page: number, dir: 
   try {
     const total = await db.prepare("SELECT count(*) AS n FROM files WHERE collection = ?").bind(collection).first<number>("n");
     if (total === null) return null;
+    if ((page - 1) * 8 >= total) return { total, rows: [] };
     // Limit first. Each document is counted once before any file aggregation;
     // held documents contribute neither figures nor unit change times.
     const { results } = await db.prepare(`WITH selected AS (
@@ -87,8 +88,8 @@ async function filesPage(db: D1Database, collection: string, page: number, dir: 
         coalesce(sum(CASE WHEN d.held = 0 THEN d.started ELSE 0 END), 0) AS started,
         coalesce(sum(CASE WHEN d.held = 0 AND d.document <> f.id || '/d000' THEN d.settled ELSE 0 END), 0) AS settled,
         min(${publishedSql}) FILTER (WHERE d.held = 0 AND d.document <> f.id || '/d000') AS published,
-        max(f.opened_at, coalesce(f.cut_at, (SELECT max(e.at) FROM events e WHERE e.kind = 'work'
-          AND e.document = f.id AND e.idem_key GLOB 'cut:*'), f.opened_at),
+        max(f.opened_at, coalesce(f.cut_at, (SELECT max(e.at) FROM leases k CROSS JOIN events e
+          ON e.kind = 'work' AND e.idem_key = 'cut:' || k.id WHERE k.document = f.id AND k.kind = 'cutting'), f.opened_at),
           coalesce(max(CASE WHEN d.held = 0 THEN d.changed END), f.opened_at)) AS changed
       FROM selected f LEFT JOIN documents d ON d.file = f.id GROUP BY f.id ORDER BY f.id ${dir === "asc" ? "ASC" : "DESC"}`)
       .bind(collection, (page - 1) * 8).all<FileRow>();

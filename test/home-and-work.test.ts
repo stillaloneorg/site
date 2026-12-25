@@ -1090,6 +1090,7 @@ describe("art", () => {
 import { clearKept } from "../src/rankings/board";
 import benchmarkData from "../src/benchmark/data.json";
 import { homeLead } from "../src/home/page";
+import { readProjects } from "../src/home/shared";
 import { seedCollections } from "./fixtures/collections";
 import { queueChoiceSql } from "../src/desk/leases";
 import { signedInPerson, testEnv } from "./helpers/sign-in";
@@ -2716,6 +2717,12 @@ describe("Home fills without a deploy", () => {
     const { html } = await getHome();
     const cards = await homeElements(html, "#shelfDocs .card-open");
     expect((await homeElements(html, "#shelfDocs .card-name")).map(el => el.text)).toEqual(["Earlier A", "Later B", "Tie Z"]);
+    // The first opening comes from the openings alone, not from the registry's whole history.
+    const prepared = vi.spyOn(db, "prepare");
+    await readProjects(db);
+    const sql = prepared.mock.calls[0][0]; prepared.mockRestore();
+    const plan = (await db.prepare("EXPLAIN QUERY PLAN " + sql).all<{ detail: string }>()).results.map(row => row.detail);
+    expect(plan).toContain("SEARCH e USING INDEX events_registry_open (collection=?)");
     expect((await homeElements(html, "#shelfDocs .card-name a")).map(el => el.attrs.href)).toEqual(["/archive/older-z", "/archive/later-b", "/archive/tie-z"]);
     expect(cards[0].text).not.toContain("new");
     expect(cards[1].text).toContain("new");

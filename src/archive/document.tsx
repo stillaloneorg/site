@@ -237,7 +237,7 @@ export async function archiveDocument(c: Context<AccountEnv>) {
     c.env.DB.prepare(`SELECT u.id, u.holder_page, u.scan_use, u.holder_url, u.scan_page_sha256, u.scan_small_sha256,
     ${discoveryColumns.map(column => "c." + column).join(", ")}, c.tags, c.summary_source,
     c.state AS copy_state, c."commit" AS copy_commit, e.ref, e.at, e.detail
-    FROM units u LEFT JOIN copies c ON c.document = u.document AND c.revision = 1
+    FROM units u INDEXED BY units_document LEFT JOIN copies c ON c.document = u.document AND c.revision = 1
     LEFT JOIN events e ON e.kind = 'finished' AND e.idem_key = 'publication:' || u.document || ':1'
     WHERE u.document = ? AND u.file = ? AND u.collection = ?
       AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = u.document AND h.text_use = 'held') ORDER BY u.holder_page`).bind(document, file, id).all<PageRow>(),

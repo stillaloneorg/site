@@ -286,7 +286,12 @@ it("selects only ready claimable documents and applies the English language rule
   expect([null, "pt", "english", "en", "EN-us"].map(needsEnglish)).toEqual([true, true, true, false, false]);
   await sourceDocument();
   expect(await ready(db, document)).toBe(true);
+  const prepared = vi.spyOn(db, "prepare");
   expect(await candidate(db)).toEqual({ document, file, collection });
+  const sql = prepared.mock.calls[0][0]; prepared.mockRestore();
+  // One row a document before the checks that read the whole document.
+  const plan = (await db.prepare("EXPLAIN QUERY PLAN " + sql).all<{ detail: string }>()).results.map(row => row.detail);
+  expect(plan.slice(0, 2)).toEqual(["MATERIALIZE settled", "SCAN units USING INDEX units_publish"]);
   await db.prepare(`INSERT INTO publications (document, revision, file, repository, branch, files, state, opened_at)
     VALUES (?, 1, ?, 'stillaloneorg/archive-staging', 'publish/test', '{}', 'opening', 500)`)
     .bind(file + "/d002", file).run();

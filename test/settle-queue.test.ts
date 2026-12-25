@@ -1533,6 +1533,32 @@ describe("Review reads", () => {
     }
   });
 
+  it("A named document's lines are sought by page, in the order of the whole queue", async () => {
+    const { reviewer } = await desk();
+    await addPage(1, one, 1);
+    const later = await addPage(3, one, 1, { doc: 2, at: 50 }), earlier = await addPage(2, one, 1, { doc: 2 });
+    const document = later.document;
+    const prepared = vi.spyOn(db, "prepare");
+    for (const [skip, page] of [[[], earlier], [[earlier.lines[0].id], later]] as const) {
+      const picked = { state: "line", line: { id: page.lines[0].id, document } };
+      for (const scope of [null, collection]) {
+        expect(await publicLine(db, env.SCANS, scope, [...skip], document)).toMatchObject(picked);
+        expect(await nextLine(db, env.SCANS, reviewer.person, { collection: scope, skip: [...skip], document })).toMatchObject(picked);
+      }
+    }
+    expect(await publicLine(db, env.SCANS, "missing-collection", [], document)).toEqual({ state: "empty", withheld: [] });
+    const queries = new Set(prepared.mock.calls.map(([sql]) => sql).filter(sql => sql.includes("INDEXED BY lines_people_collection")));
+    prepared.mockRestore();
+    expect(queries.size).toBe(2);
+    for (const sql of queries) {
+      const args = sql.includes("WITH pending") ? [reviewer.person, null, "[]", document] : [null, "[]", document];
+      const { results } = await db.prepare("EXPLAIN QUERY PLAN " + sql).bind(...args).all<{ detail: string }>();
+      expect(results.map(row => row.detail)).toContain("SEARCH l USING INDEX lines_people_collection (collection=? AND unit=?)");
+    }
+    await db.prepare("UPDATE projects SET state = 'paused' WHERE id = ?").bind(collection).run();
+    expect(await publicLine(db, env.SCANS, null, [], document)).toEqual({ state: "empty", withheld: [] });
+  });
+
   it("Public scan checks require a current shown paired page with publishable text", async () => {
     const { owners } = await desk();
     const shown = await addPage(1, one, 1);

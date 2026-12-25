@@ -77,8 +77,12 @@ describe("third-agent migration", () => {
       .all<{ name: string; tbl_name: string; sql: string }>();
     expect(results.map(row => ({ ...row, sql: row.sql.replace(/\s+/g, " ") }))).toEqual([
       { name: "flags_third_waiting", tbl_name: "flags", sql: "CREATE INDEX flags_third_waiting ON flags(opened_at, id) WHERE status = 'open' AND third IS NULL" },
-      { name: "lines_third_waiting", tbl_name: "lines", sql: "CREATE INDEX lines_third_waiting ON lines(collection, opened_at) WHERE status = 'open' AND third IS NULL" },
+      { name: "lines_third_waiting", tbl_name: "lines", sql: "CREATE INDEX lines_third_waiting ON lines(collection, opened_at, id) WHERE status = 'open' AND third IS NULL" },
     ]);
+    // The index gives the offer's order, so lines opened together are not sorted: only the outer ORDER BY sorts.
+    const plan = (await db.prepare("EXPLAIN QUERY PLAN " + thirdChoiceSql).bind(1, null, "agent").all<{ detail: string }>()).results;
+    expect(plan.map(row => row.detail)).toContain("SEARCH waiting USING INDEX lines_third_waiting (collection=?)");
+    expect(plan.filter(row => row.detail.includes("USE TEMP B-TREE"))).toHaveLength(1);
   });
 });
 

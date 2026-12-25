@@ -59,10 +59,12 @@ export const readable = `u.text_use = 'publish' AND (u.scan_use = 'shown' OR (u.
 export const live = "l.ended_at IS NULL AND l.expires_at > unixepoch()";
 
 function secondChoice(by: "pair" | "family", named = false) {
+  // A named document is one value, so its pages are checked once and not again for each candidate page.
+  const document = named ? "?8" : "f.document";
   const readableG = readable.replaceAll("u.", "g.");
   const projectEligibility = `AND (NOT EXISTS (SELECT 1 FROM agents a JOIN people o ON o.id = a.owner
                       WHERE a.id = ?3 AND o.project = 1)
-      OR NOT EXISTS (SELECT 1 FROM units g WHERE g.document = f.document AND g.state = 'read_once'
+      OR NOT EXISTS (SELECT 1 FROM units g WHERE g.document = ${document} AND g.state = 'read_once'
         AND ${readableG} AND (g.a_at > ?7 OR g.a_pair IS NULL
           OR g.a_pair NOT IN (SELECT value ->> '$.k' FROM json_each(?6)))))`;
   return `SELECT u.collection, u.document
@@ -81,7 +83,7 @@ JOIN units u ON u.id = (
                       AND (r.agent = ?3 AND json_extract(e.detail, '$.reason') IN ('unreadable', 'out_of_time', 'other', 'boundary')
                         OR json_extract(e.detail, '$.reason') = 'model_refused' AND e.family = (SELECT family FROM agents WHERE id = ?3)))
     AND NOT EXISTS (SELECT 1 FROM units g JOIN events ga ON ga.id = g.reading_a
-                    WHERE g.document = f.document AND g.state = 'read_once' AND ${readableG}
+                    WHERE g.document = ${document} AND g.state = 'read_once' AND ${readableG}
                       AND (ga.person = ?4 OR g.a_family = ?5))
     ${by === "pair" ? projectEligibility : ""}
   ORDER BY f.a_at, f.id LIMIT 1)

@@ -116,6 +116,14 @@ describe("Document page", () => {
       expect(response.status).toBe(404); expect(await response.text()).not.toContain("Écho");
     }
   });
+  it("The document's pages are sought by document, not by walking its file", async () => {
+    await publish();
+    const prepared = vi.spyOn(db, "prepare");
+    expect((await get()).status).toBe(200);
+    const sql = prepared.mock.calls.find(([sql]) => sql.includes("AS copy_state"))![0]; prepared.mockRestore();
+    const { results } = await db.prepare("EXPLAIN QUERY PLAN " + sql).bind(document, file, collection).all<{ detail: string }>();
+    expect(results.map(row => row.detail)).toContain("SEARCH u USING INDEX units_document (document=?)");
+  });
   it("D29 A held document stays a 404 when the first state read fails", async () => {
     await publish(); await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(file + "/p002").run();
     const prepare = db.prepare.bind(db);
@@ -1466,6 +1474,18 @@ describe("Archive Browse and results", () => {
     expect(ids(await request("/archive?place=us-nm&year=1947"))).toEqual(["d001"]);
   });
 
+  // Mutation: readCopies retries each statement by itself while D1 is overloaded.
+  it("A failed batch is read again one by one, but not when D1 is overloaded", async () => {
+    await record(1); await rebuildBrowsePages(db, at);
+    const batch = vi.spyOn(db, "batch");
+    batch.mockRejectedValueOnce(new Error("D1_ERROR: Invented statement failure"));
+    expect(ids(await request("/archive?year=1947"))).toEqual(["d001"]);
+    batch.mockRejectedValueOnce(new Error("D1_ERROR: D1 DB is overloaded. Requests queued for too long."));
+    expect(ids(await request("/archive?year=1947"))).toEqual([]);
+    batch.mockRestore();
+    expect(ids(await request("/archive?year=1947"))).toEqual(["d001"]);
+  });
+
   it("Search finds catalogued collections before publication", async () => {
     const spy = vi.spyOn(db, "prepare");
     const html = await request("/archive?q=Defensa");
@@ -2127,7 +2147,10 @@ describe("Archive collection, file and document states", () => {
     await files(6, "a");
     expect((await line()).line).toBe("All 7 files. Click a heading to sort.");
     await files(2, "b");
+    const prepared = vi.spyOn(db, "prepare");
     const past = await line("?page=3");
+    // The count already proves the page empty, so the files are not walked.
+    expect(prepared.mock.calls.some(([sql]) => sql.includes("WITH selected AS"))).toBe(false); prepared.mockRestore();
     expect(past.line).toBe("No files on this page.");
     expect(past.html).toContain(">Previous</a>");
     await db.prepare("DELETE FROM files WHERE id <> ?").bind(file).run();
@@ -2142,7 +2165,11 @@ describe("Archive collection, file and document states", () => {
     expect(plain(await (await get("/slips")).text())).toContain("Waiting for the file to be divided into documents.");
     await db.prepare("UPDATE units SET document = ?").bind(document).run();
     await db.prepare("UPDATE files SET cut_at = NULL").run();
-    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, document) VALUES (?, 'work', 'cutting', 'cut:invented-lease', ?)`)
+    // As the desk writes a cut: the file is the lease's document and the event's item.
+    await crashTestDummy("cutter"); await fooFighter("cutter", "cutter");
+    await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at, kind)
+      VALUES ('invented-lease', 'cutter', ?, ?, 0, 1, 1, 'cutting')`).bind(collection, file).run();
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, item) VALUES (?, 'work', 'cutting', 'cut:invented-lease', ?)`)
       .bind(at - 86400, file).run();
     expect(plain(await (await get("/slips")).text())).toContain("Waiting for the file to be divided again.");
     expect(await (await get()).text()).toContain("2027-01-14");
