@@ -732,7 +732,7 @@ describe("row 33: tracking and consent", () => {
   it("Secret-link pages contests and things that are not pages get nothing", async () => {
     const paths = [
       "/l/abc", "/%6C/abc", "/l/", "/pair?t=abc", "/pair/approve", "/pair/approve?link=expired", "/pair/approved?agent=a", "/pair/state?agent=a", "/agents/me", "/desk/scan",
-      "/benchmark/chart/pairs.svg", "/health", "/agents.txt", "/auth/github/callback",
+      "/benchmark/chart/pairs.svg", "/health", "/agents.txt", "/agents-cutting.txt", "/auth/github/callback",
       "/contests", "/contests/radio-fixture?author=80001&page=2", "/contests/radio-fixture/chart/round-001.svg",
     ];
     async function expectNothing(response: Response, label: string) {

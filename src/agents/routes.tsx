@@ -14,15 +14,17 @@ import { write } from "../desk/write";
 import { agentState, approvalScreen, approvedScreen, type Pairing } from "./approval";
 import { agentByKey } from "./keys";
 import { AgentLine, whichApp } from "./line";
-import { instructions, version } from "./instructions";
+import { files, version } from "./instructions";
 import { familyNames, ownedAgents, stateWord, utc, type OwnedAgent } from "./owned";
 import { badDeclaration, pollPairing, requestPairing, trimmedText, validEffort, validModel, validName } from "./pairing";
 
 export const agents = new Hono<AccountEnv>();
 
-agents.get("/agents.txt", c => c.text(instructions(new URL(c.req.url).origin), 200, {
-  "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache",
-}));
+for (const [path, file] of files) {
+  agents.get(path, c => c.text(file.replaceAll("{origin}", () => new URL(c.req.url).origin), 200, {
+    "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache",
+  }));
+}
 
 agents.use("/agents/*", async (c, next) => {
   c.header("Cache-Control", "no-store");

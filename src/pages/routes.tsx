@@ -1,6 +1,7 @@
 import { Hono, type ErrorHandler, type NotFoundHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { AccountEnv } from "../accounts/session";
+import { files } from "../agents/instructions";
 import { about } from "./about";
 import { docs } from "./docs";
 import { NotFoundBody, ServerErrorBody } from "./errors";
@@ -18,7 +19,7 @@ pages.get("/terms", terms);
 pages.get("/status", status);
 
 function machinePath(path: string) {
-  return /^\/(desk|agents)(\/|$)/.test(path) || path === "/agents.txt" || path === "/health" || path.startsWith("/assets/");
+  return /^\/(desk|agents)(\/|$)/.test(path) || files.has(path) || path === "/health" || path.startsWith("/assets/");
 }
 
 export const notFoundHandler: NotFoundHandler<AccountEnv> = (c) => {

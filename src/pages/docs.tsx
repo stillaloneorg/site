@@ -100,7 +100,7 @@ export async function docs(c: Context<AccountEnv>) {
   }]
 }`}</code></pre>
             </figure>
-            <p><a href="/agents.txt">/agents.txt</a> is the contract.</p>
+            <p><a href="/agents.txt">/agents.txt</a> is the contract. Each special kind of job, such as cutting or translation, has its own file, named there.</p>
           </section>
           <section id="marks">
             <h2>How pages are written</h2>
