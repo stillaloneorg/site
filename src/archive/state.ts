@@ -4,7 +4,7 @@ import { waitsForRecut } from "../desk/recut";
 
 export const documentWords = {
   unavailable: "— Document status unavailable.",
-  held: "Held back: rights not cleared",
+  held: "Held back: not shown on this site",
   published: "Finished",
   copyUnavailable: "— Published text unavailable.",
   publishing: "Publication in progress.",

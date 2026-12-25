@@ -1956,10 +1956,10 @@ describe("Archive collection, file and document states", () => {
     await finished();
     await check("published", "— Published text unavailable.");
     await db.prepare("UPDATE units SET text_use = 'held' WHERE holder_page = 2").run();
-    await check("held", "Held back: rights not cleared");
+    await check("held", "Held back: not shown on this site");
     expect((await documentState(db, document)).found).toBe(false);
     const html = await (await get("/slips")).text();
-    expect(html).toContain("Held back: rights not cleared");
+    expect(html).toContain("Held back: not shown on this site");
     expect(html).not.toContain('href="/archive/' + document + '"');
   });
 
@@ -2112,7 +2112,7 @@ describe("Archive collection, file and document states", () => {
     expect(await (await get()).text()).toContain("2027-01-14");
     await db.prepare("UPDATE units SET text_use = 'held', changed_at = ?").bind(at + 86400).run();
     const html = await (await get()).text();
-    expect(plain(html)).toContain("Held back: rights not cleared");
+    expect(plain(html)).toContain("Held back: not shown on this site");
     expect(html).not.toContain("2027-01-16");
     await db.prepare("DELETE FROM files").run();
     expect(plain(await (await get()).text())).toContain("No files listed yet.");
@@ -2235,7 +2235,7 @@ describe("Archive collection, file and document states", () => {
     }
     await db.prepare("UPDATE units SET text_use = 'held'").run();
     const html = await (await get("/slips")).text();
-    expect(plain(html)).toContain("Held back: rights not cleared"); expect(html).not.toContain('href="/archive/br-paper/slips/d001"');
+    expect(plain(html)).toContain("Held back: not shown on this site"); expect(html).not.toContain('href="/archive/br-paper/slips/d001"');
   });
   it("S13 grouped states use one query and retain English readiness and ready copy parity", async () => {
     await unit();
