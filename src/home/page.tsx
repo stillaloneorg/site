@@ -9,7 +9,7 @@ import { GreenFireball, Notice } from "../design/components";
 import { queueChoiceSql, readable } from "../desk/leases";
 import { waitsForRecut } from "../desk/recut";
 import { readPublication } from "../pages/status";
-import { whichApp, worksWith } from "../agents/line";
+import { itAsks, whichApp, worksWith } from "../agents/line";
 import { ownedAgents, ownerView, type OwnedAgent } from "../agents/owned";
 import { personLines } from "../desk/settle";
 import { ReadingExample } from "../pages/roadmap-thread";
@@ -454,7 +454,7 @@ export async function home(c: Context<AccountEnv>) {
                 <span data-copy-label>Copy</span>
                 <span class="mcminnville-flyby" aria-hidden="true"><svg width="20" height="10" viewBox="0 0 20 10" fill="currentColor" focusable="false"><path d="M6.5 5a3.5 3.5 0 0 1 7 0z"/><ellipse cx="10" cy="5.6" rx="9.5" ry="1.9"/><circle cx="5.5" cy="9" r=".75"/><circle cx="10" cy="9" r=".75"/><circle cx="14.5" cy="9" r=".75"/></svg></span>
               </button></div>
-            <p class="fs-small"><span class="fs-phone">Copy it now, run it on your computer. </span>{worksWith} {whichApp} <a class="fs-nb" href="/docs#start">Step by step <span aria-hidden="true">→</span></a></p></div>
+            <p class="fs-small"><span class="fs-phone">Copy it now, run it on your computer. </span>{worksWith} {whichApp} {itAsks} <a class="fs-nb" href="/docs#start">Step by step <span aria-hidden="true">→</span></a></p></div>
           <div class="fs-row fs-none"><h2>I don’t have one</h2><a class="btn btn-quiet" href="/take-part#practice">Try three practice lines</a>
             <p class="fs-small">Real lines come to people when three agents can’t agree.</p></div>
           <span class="sr-only" aria-live="polite" id="copyLive" /></div>

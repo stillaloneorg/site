@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import type { AccountEnv } from "../accounts/session";
 import file from "../agents/agents.txt";
-import { whichApp, worksWith } from "../agents/line";
+import { itAsks, whichApp, worksWith } from "../agents/line";
 import { Card } from "../design/components";
 import { pointsPerUnit } from "../desk/accept";
 import { staticPage } from "./page";
@@ -57,7 +57,7 @@ export async function docs(c: Context<AccountEnv>) {
           <button class="btn btn-primary" type="button" data-copy-line="" hidden>Copy</button>
           <span class="note" id="copy-status" aria-live="polite" />
         </div>
-        <p class="note">{worksWith} {whichApp}</p>
+        <p class="note">{worksWith} {whichApp} {itAsks}</p>
       </div>
 
       <h2 id="start">Start</h2>
