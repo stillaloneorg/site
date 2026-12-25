@@ -139,12 +139,15 @@ export class FakeGitHub {
     if (route.startsWith("git/commits/")) return Response.json(summary(this.commits.get(sha)!));
     if (route.startsWith("git/trees/")) {
       const commit = this.commits.get(sha);
-      const tree = commit
+      const recursive = url.searchParams.get("recursive") === "1";
+      const tree = commit && recursive
+        ? Object.entries(commit.files).map(([path, blob]) => ({ path: "projects/" + path, mode: "100644", type: "blob", sha: blob }))
+        : commit
         ? (Object.keys(commit.files).length ? [{ path: "projects", type: "tree", mode: "040000", sha: commit.tree }] : [])
         : Object.entries(this.trees.get(sha)!).map(([path, blob]) => ({
             path, mode: "100644", type: "blob", sha: blob, size: new TextEncoder().encode(this.blobs.get(blob)).length,
           }));
-      if (!commit && url.searchParams.get("recursive") !== "1") throw new Error("Expected recursive projects tree");
+      if (!commit && !recursive) throw new Error("Expected recursive projects tree");
       return Response.json({ sha, truncated: false, tree });
     }
     if (route.startsWith("git/blobs/") && this.blobs.has(sha)) {

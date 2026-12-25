@@ -82,8 +82,9 @@ Set the production vars `MC_ACCESS_TEAM_DOMAIN`, `MC_ACCESS_AUD` and `MC_ACCESS_
 The minute job reads project files and page lists from `index-staging` on staging and `index` in production. The repository names are fixed in code.
 Only a pull request into `main` merged by Fred's account (id `2853530`) can change the mirror.
 If GitHub lists no pull request for a commit less than ten minutes old, the sync waits at that commit until the next run.
-The sync records each refusal in an E11 event with action `refused` and reason `not_approver`, `base_changed` or `invalid`.
-Each run rechecks at most one commit refused as `not_approver` in the last 14 days. Once GitHub confirms Fred's merge, the sync validates each refused path against its first-parent base and records the outcome without moving the cursor.
+A run that stops before the head it read ends `ok` with the note `catching up` in `job_runs`, and no document pull request is opened or merged until a run reaches the head.
+The sync records each refusal in an E11 event with action `refused` and reason `not_approver`, `superseded`, `base_changed` or `invalid`.
+Each run rechecks at most one commit refused as `not_approver` in the last 14 days. Once GitHub confirms Fred's merge, the sync validates each refused path against its first-parent base, refuses as `superseded` a version that is no longer the one at the cursor, and records the outcome without moving the cursor.
 Fred sets the GitHub App private key in PKCS #8 format with `wrangler secret put GITHUB_APP_KEY --env staging`.
 If `main` is rewritten or the gap exceeds 250 commits, Fred resets the cursor by hand. On staging, replace `<sha>` with the commit from which the sync should resume.
 

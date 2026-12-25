@@ -29,6 +29,8 @@ On a run with changes, the reader fetches commit history. The following calls ar
 | Approval lookups | 2 for a merge with one associated pull request |
 | File blobs | 1 per changed file read, plus 1 per changed page list with a last accepted version to read |
 
+A late recheck of a refused commit reads the whole tree at the cursor once, to skip a version replaced since: 1 call more, only when GitHub now confirms the merge.
+
 ## Shared totals
 
 Local D1 (Miniflare) held 50,000 units, 1 in 50 held, and 5,000 open lines. Across three runs for each query, the totals job took 4–6 ms before the held predicate and 10–14 ms after it [measured]. The local runtime did not report rows read. That count is **owed (staging)**.

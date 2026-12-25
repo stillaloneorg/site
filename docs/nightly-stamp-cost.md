@@ -28,7 +28,7 @@ Counted from `src/desk/stamps.ts` and asserted by the test "Idle reads are bound
 | Nothing new | 1 token, 4 reads (+ the `proofs` tree) | the same |
 | Each unconfirmed night | + 1 tree, 1 blob (`status.json`) | — |
 | A night first written | + 1 blob (the manifest) | 1 lookup + 1 batch: 1 event and `ceil(A lines / 25)` inserts of up to 25 rows (75 bound parameters each) |
-| A night confirmed | — | 1 read of its `written` event (skipped when both are written in the same run) + 1 lookup + 1 event |
+| A night confirmed | — | 1 read of its `written` event + 1 lookup + 1 event |
 
 A 1,200-line night is 1 event and 48 inserts in one batch, far under D1's 1,000 queries per invocation and 100 parameters per statement [counted]. Rows written per night: 1 event and one `stamp_files` row per `A` line; 1 more event at confirmation [counted].
 

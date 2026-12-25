@@ -218,6 +218,28 @@ it("Overlapping mirror runs leave one event per key", async () => {
   expect(await rows("SELECT count(*) AS n, count(DISTINCT path) AS paths FROM stamp_files")).toEqual([{ n: 60, paths: 60 }]);
 });
 
+it("An overlapping run never confirms a night against another run's manifest", async () => {
+  const archive = new FakeArchive(), environment = await registryEnv(), date = "2026-12-04";
+  const corrected = await night(date, [{ path: root + "d061.md", sha256: "c".repeat(64) }], 900100);
+  await archive.advance(nightFiles(date, corrected));
+  const manifest = entry(archive, `proofs/${date}/manifest.txt`);
+  let overlapped = false;
+  // The other run read the first manifest and stores it after this run has read the event keys.
+  const overlap: typeof fetch = async (input, init) => {
+    const response = await archive.fetch(input, init);
+    if (!overlapped && new Request(input, init).url.endsWith("/git/blobs/" + manifest)) {
+      overlapped = true;
+      const other = new FakeArchive();
+      await other.advance(nightFiles(date, fixtureNight()));
+      expect(await mirrorStamps(environment, at, other.fetch)).toBe(1);
+    }
+    return response;
+  };
+  await expect(mirrorStamps(environment, at + 1, overlap)).rejects.toThrow(/^stamp manifest$/);
+  expect(overlapped).toBe(true);
+  expect((await events()).map(row => row.action)).toEqual(["written"]);
+});
+
 it("Staging reads only archive-staging and a failure shows in R8", async () => {
   const archive = new FakeArchive();
   await archive.advance();

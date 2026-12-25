@@ -4,6 +4,7 @@ import { installationToken, repositoryFor } from "../registry/github";
 import { needsEnglish as englishLanguageSql } from "./reading";
 import { waitsForRecut } from "./recut";
 import { settledDocument } from "./settle";
+import { catchingUp } from "./jobs";
 import { write } from "./write";
 import { englishDocument, readSource, readTranslation } from "./translation";
 
@@ -671,7 +672,9 @@ export async function publish(env: PublisherEnvironment, at: number, fetchFn = f
       WHERE state IN ('opening', 'open')${paused ? " AND state = 'open'" : ""} AND repository = ? ORDER BY checked_at NULLS FIRST LIMIT 10`).bind(repository).all<Publication>();
     const nextCandidate = paused ? null : await candidate(db);
     if (!live.length && !nextCandidate) return 0;
-    const registry = await db.prepare("SELECT last_success FROM job_runs WHERE job = 'registry'").first<number>("last_success");
+    // A sync that stopped before the head it read may have a hold still to apply.
+    const registry = await db.prepare("SELECT last_success FROM job_runs WHERE job = 'registry' AND note IS NOT ?")
+      .bind(catchingUp).first<number>("last_success");
     if (registry !== at) throw new Error("registry stale");
     let clientPromise: ReturnType<typeof archiveClient> | undefined;
     const client = () => clientPromise ??= archiveClient(env, fetchFn, delay);

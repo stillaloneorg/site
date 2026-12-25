@@ -126,12 +126,11 @@ export async function mirrorStamps(env: Environment, at: number, fetchFn = fetch
       }
       if (status.state === "confirmed") {
         if (!manifest || !proof) throw new Error("stamp manifest");
-        if (!wrote) {
-          const written = await db.prepare(`SELECT detail ->> '$.manifest_sha256' AS digest,
-            detail ->> '$.manifest_blob' AS blob FROM events WHERE kind = 'stamp' AND idem_key = ?`)
-            .bind(night.path + "/written").first<{ digest: string; blob: string }>();
-          if (!written || status.manifest_sha256 !== written.digest || manifest.sha !== written.blob) throw new Error("stamp manifest");
-        }
+        // Also right after the write above: an overlapping run may have stored another manifest first.
+        const written = await db.prepare(`SELECT detail ->> '$.manifest_sha256' AS digest,
+          detail ->> '$.manifest_blob' AS blob FROM events WHERE kind = 'stamp' AND idem_key = ?`)
+          .bind(night.path + "/written").first<{ digest: string; blob: string }>();
+        if (!written || status.manifest_sha256 !== written.digest || manifest.sha !== written.blob) throw new Error("stamp manifest");
         await write(db, "stamp", night.path + "/confirmed", [
           db.prepare(`INSERT INTO events (at, kind, action, idem_key, item, ref, detail)
             VALUES (?, 'stamp', 'confirmed', ?, ?, ?, ?) RETURNING id, at`)

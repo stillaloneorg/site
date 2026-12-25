@@ -1,3 +1,6 @@
+// The registry sync's own note on an ok run that has more commits to read.
+export const catchingUp = "catching up";
+
 export async function runJob(db: D1Database, job: "totals" | "export" | "registry" | "leases" | "publication" | "science" | "stamps" | "collections" | "hours" | "copies" | "discovery" | "contests" | "pairs", at: number, work: () => Promise<number>) {
   // A registry run is skipped while the one before it still works: overlapping runs of a large index merge
   // overloaded D1 on 22 December 2026. A run that left no outcome stops counting after 15 minutes, a cron's limit.
@@ -10,8 +13,8 @@ export async function runJob(db: D1Database, job: "totals" | "export" | "registr
 
   try {
     const changed = await work();
-    await db.prepare(`UPDATE job_runs SET last_success = ?, outcome = 'ok', items_changed = ?, note = NULL
-      WHERE job = ?`).bind(at, changed, job).run();
+    await db.prepare(`UPDATE job_runs SET last_success = ?, outcome = 'ok', items_changed = ?,
+      note = CASE WHEN note = ? THEN note END WHERE job = ?`).bind(at, changed, catchingUp, job).run();
   } catch (error) {
     const note = error instanceof Error && error.message ? error.message.slice(0, 160) : "Job failed";
     await db.prepare(`UPDATE job_runs SET outcome = 'failed', items_changed = NULL, note = ?

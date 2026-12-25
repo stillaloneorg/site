@@ -760,6 +760,20 @@ describe("archive publication ticks", () => {
     expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'publication'").first()).toEqual({ outcome: "failed", note: "registry stale" });
   });
 
+  it("A registry sync that is catching up neither opens nor merges a pull request", async () => {
+    await sourceDocument();
+    const behind = async (at: number) => {
+      await fresh(at);
+      await db.prepare("UPDATE job_runs SET note = 'catching up' WHERE job = 'registry'").run();
+      await expect(runJob(db, "publication", at, () => publish(environment, at, archive.fetch, 0))).rejects.toThrow(/^registry stale$/);
+      await db.prepare("UPDATE job_runs SET note = NULL WHERE job = 'registry'").run();
+    };
+    await behind(500); expect(archive.requests).toHaveLength(0);
+    await tick(501); archive.verify((await row())!.head);
+    await behind(502); expect(archive.mergeBodies).toHaveLength(0);
+    await tick(503); expect(archive.mergeBodies).toHaveLength(1);
+  });
+
   it("First publication writes the cut and retired ids", async () => {
     await sourceDocument();
     for (const [n, retired] of [[2, [file + "/d002"]], [3, [file + "/d004", file + "/d000"]]] as const) {
