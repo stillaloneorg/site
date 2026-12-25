@@ -8,7 +8,7 @@ import * as layout4 from "../src/desk/layout-4";
 import * as layout5 from "../src/desk/layout-5";
 import * as layout6 from "../src/desk/layout-6";
 import { current, ruleNamed, settledText } from "../src/desk/rules";
-import { queueChoiceSql, secondChoiceSql, secondFallbackSql, secondTaken } from "../src/desk/leases";
+import { namedFallbackSql, namedSecondSql, queueChoiceSql, secondChoiceSql, secondFallbackSql, secondTaken } from "../src/desk/leases";
 import { digest, family, key, pairs, partners, projectWinners } from "../src/desk/pairs";
 import { readingStatements, recordReading } from "../src/desk/reading";
 import { write } from "../src/desk/write";
@@ -644,6 +644,12 @@ it("The second-read choice, the throttle and lines per document use indexes", as
   ] as const) {
     const plan = await explain(sql, at, null, "astra", "volunteer", "gpt", JSON.stringify(choices), cutoff);
     expect(plan).toMatch(new RegExp(`\\bSEARCH\\b.*\\b${index}\\b.*\\ba_at<`, "i"));
+  }
+  // A named document's owner-and-family check runs once, not once per candidate page.
+  for (const [sql, choices] of [[namedFallbackSql, families], [namedSecondSql, ranked]] as const) {
+    const plan = await explain(sql, at, null, "astra", "volunteer", "gpt", JSON.stringify(choices), at, documentId(1));
+    expect(plan).toMatch(/(^|\n)SCALAR SUBQUERY \d+\nSEARCH g USING INDEX units_document/);
+    expect(plan).not.toMatch(/CORRELATED SCALAR SUBQUERY \d+\nSEARCH g\b/);
   }
   const document = await explain(`SELECT count(*) FROM units u CROSS JOIN lines l
     WHERE u.document = ? AND l.unit = u.id AND l.status = 'open'`, documentId(1));

@@ -50,13 +50,16 @@ const readySql = `u.document <> u.file || '/d000' AND f.cut_at IS NOT NULL AND N
     AND NOT EXISTS (SELECT 1 FROM english e WHERE e.document = u.document AND e.ready_at IS NULL)))`;
 
 export async function candidate(db: D1Database): Promise<DocumentRow | null> {
-  return db.prepare(`SELECT u.document, u.file, u.collection FROM units u INDEXED BY units_publish
+  // One row a document first: readySql reads every page of its document, so it must not run once a page.
+  return db.prepare(`WITH settled AS MATERIALIZED (
+      SELECT document, file, collection, max(settled_at) AS settled_at FROM units INDEXED BY units_publish
+      WHERE settled_at IS NOT NULL AND state <> 'finished' GROUP BY document, file, collection)
+    SELECT u.document, u.file, u.collection FROM settled u
     JOIN files f ON f.id = u.file JOIN projects p ON p.id = u.collection
-    WHERE u.settled_at IS NOT NULL AND u.state <> 'finished' AND ${readySql}
+    WHERE ${readySql}
       AND NOT EXISTS (SELECT 1 FROM publications r WHERE r.document = u.document AND r.revision = 1)
       AND NOT EXISTS (SELECT 1 FROM publications r WHERE r.file = u.file AND r.state IN ('opening', 'open'))
-    GROUP BY u.document, u.file, u.collection
-    ORDER BY coalesce((SELECT max(e.ready_at) FROM english e WHERE e.document = u.document), max(u.settled_at)), u.document
+    ORDER BY coalesce((SELECT max(e.ready_at) FROM english e WHERE e.document = u.document), u.settled_at), u.document
     LIMIT 1`).first<DocumentRow>();
 }
 

@@ -13,7 +13,7 @@ On 2026-12-02 one collection held a backlog of read-once pages, all first read 2
 
 The first build grew with the square of the document size: SQLite ran the cut check, written as `EXISTS (… files …)`, after the owner-and-family check, which reads every page of the candidate's document, so each page of an uncut file cost two rows per page of its document (127,761 rows per choice at 250 pages per document) [measured: per-statement counts and `EXPLAIN QUERY PLAN` on the migrated schema]. The cut check is now a scalar subquery that the plan runs first, and a stepped-over page costs about 3.5 rows per choice call [measured: 10,571 / 1,000 / 3]. The plans still search `units_second_family` and `units_second_pair` with an `a_at` range and scan no `units`, `lines` or `events` (test "The second-read choice, the throttle and lines per document use indexes").
 
-A page in a document that is not barred, leased, returned or uncut is eligible and ends the walk. The owner-and-family check still reads the pages of a candidate's document until it finds a barred one, so its cost per candidate is at most the document's page count [estimated: `secondChoiceSql`].
+A page in a document that is not barred, leased, returned or uncut is eligible and ends the walk. The owner-and-family check still reads the pages of a candidate's document until it finds a barred one, so its cost per candidate is at most the document's page count [estimated: `secondChoiceSql`]. An ask that names a document runs that check once for the whole document: 80,406 rows became 606 for 200 pages of which only the last is the asker's own [measured: local D1, `namedFallbackSql`].
 
 ## Comparing a page (task 5.2)
 

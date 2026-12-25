@@ -341,4 +341,4 @@ The six open collections held 11,855 files with one page each. In id order they 
 
 The last three reads use separate data. The newest 1,000 of 50,000 ready copies belonged to another collection, and each of 1,000 nights had a written and a confirmed event.
 
-The count still visits every file in the collection and pagination still walks the offset. Partial indexes on `at` alone left both event queries on `events_kind_id` [measured]. Keeping the equality column first let D1 choose the time ranges with the original SQL.
+The count still visits every file in the collection and pagination still walks the offset; a page past the last file stops at the count. Partial indexes on `at` alone left both event queries on `events_kind_id` [measured]. Keeping the equality column first let D1 choose the time ranges with the original SQL.

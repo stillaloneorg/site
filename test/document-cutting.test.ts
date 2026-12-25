@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { hash, now, randomId } from "../src/accounts/session";
 import instructions from "../src/agents/agents.txt";
+import { flagged } from "../src/desk/cutting";
 import { queueChoiceSql } from "../src/desk/leases";
 import { app } from "../src/index";
 import { syncRegistry } from "../src/registry/sync";
@@ -346,6 +347,13 @@ it("A reader returns a job with boundary and the file is offered for a recut", a
   const recut = await ask(cutter);
   expect([recut.kind, recut.file]).toEqual(["cutting", file]);
   expect(recut.flagged).toEqual([{ document: file + "/d002", first: 2, last: 2 }]);
+  // Each document's leases come first; the other order walks every lease event since the last cut.
+  const prepared = vi.spyOn(db, "prepare");
+  await flagged(db, file);
+  const sql = prepared.mock.calls[0][0]; prepared.mockRestore();
+  const plan = (await db.prepare("EXPLAIN QUERY PLAN " + sql).bind(file).all<{ detail: string }>()).results.map(row => row.detail);
+  expect(plan).toContain("SEARCH r USING INDEX leases_document (document=?)");
+  expect(plan.filter(detail => detail.startsWith("SEARCH e "))).toEqual([expect.stringContaining("(kind=? AND idem_key=?")]);
   const refused = await reply("return", { lease: recut.lease, reason: "boundary" }, 400, "bad_submission", cutter);
   expect(refused.field).toBe("reason");
   await sendCut(recut.lease, 1, 2);

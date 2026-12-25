@@ -37,7 +37,7 @@ No scan byte enters Git: `file.yaml` carries each scan's address and SHA-256 onl
 
 [measured, `EXPLAIN QUERY PLAN` in the pool]
 
-- Candidate: `SCAN u USING INDEX units_publish`, then per document `units_document`, `lines_unit_status` (covering), the `publications` primary key and `publications_file`, `projects` and `files` by primary key, `english_document`; a temporary B-tree for the `GROUP BY` and the `ORDER BY`. It reads the settled, unfinished backlog only, never every unit.
+- Candidate: `SCAN units USING INDEX units_publish` grouped into one row a document first (`MATERIALIZE settled`), then per document `units_document`, `lines_unit_status` (covering), the `publications` primary key and `publications_file`, `projects` and `files` by primary key, `english_document`; a temporary B-tree for the `GROUP BY` and the `ORDER BY`. It reads the settled, unfinished backlog only, never every unit.
 - Live rows: `SCAN publications USING INDEX publications_live` (the partial index holds only `opening` and `open` rows).
 - `publicationState` of a published document: `SEARCH events USING INDEX sqlite_autoindex_events_1 (kind=? AND idem_key=?)`.
 

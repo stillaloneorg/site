@@ -33,7 +33,8 @@ const workSql = `WITH awards AS (
   WHERE u.scan_page_sha256 IS NOT NULL AND u.page_kind IS NOT 'cover_sheet' AND ${servedPage}
 )
 SELECT document, read_at, collection, page, object,
-  (SELECT count(*) FROM awards WHERE work = 'reading') AS pages, (SELECT count(*) FROM awards WHERE work = 'settling') AS lines
+  (SELECT coalesce(sum(awards), 0) FROM award_totals WHERE period = 'all' AND person = ?1 AND work = 'reading') AS pages,
+  (SELECT coalesce(sum(awards), 0) FROM award_totals WHERE period = 'all' AND person = ?1 AND work = 'settling') AS lines
 FROM pages WHERE place = 1 ORDER BY last DESC, award DESC`;
 
 // Read live for every picture and page, so a held or withdrawn page leaves the card at once. Throws when a read fails.

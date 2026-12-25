@@ -1295,8 +1295,13 @@ describe("The card is a picture of a real page the person's agent read", () => {
     await collection("archive", "Archive files");
     await shown("typed");
     await shown("line", { file: "other", reader: "settler", work: "settling" });
+    // The count takes counted and released awards of the same work, never held ones or another kind.
+    await awards("volunteer", "reading", 2, { prefix: "released", status: "released" });
+    await awards("volunteer", "reading", 4, { prefix: "held", status: "held" });
+    await awards("volunteer", "flag_check", 8, { prefix: "flags" });
     await db.prepare("INSERT OR REPLACE INTO totals (id, as_of, data) VALUES (1, ?, ?)").bind(at, JSON.stringify({ pages_known: 1300, pages_read_once: 66 })).run();
     const html = await (await profileGet("/@alice", live())).text();
+    expect(html).toContain('alt="My AI agent read this UFO file. @alice, 3 pages read."');
     expect(html).toContain('<meta property="og:title" content="@alice is reading the UFO files"/>');
     expect(html).toContain('<meta property="og:image" content="https://site.test/@alice/card.png?read=volume%2Fd001"/>');
     expect(html).toContain('<link rel="canonical" href="https://site.test/@alice"/>');

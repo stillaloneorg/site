@@ -640,9 +640,10 @@ async function readCopies(db: D1Database, snapshot: number, params: URLSearchPar
       .bind(snapshot, ...bindings, (Number(params.get("page") ?? 1) - 1) * 50));
     if (where) statements.push(db.prepare(`SELECT count(*) AS n FROM copies c WHERE ${predicate}`).bind(snapshot, ...bindings));
   }
-  // D1 rejects the whole batch on one error. Retry separately so a failed list keeps its count and citation.
-  const read = statements.length ? await db.batch(statements).catch(() =>
-    Promise.all(statements.map(statement => statement.all().catch(() => null)))) : [];
+  // D1 rejects the whole batch on one error. Retry separately so a failed list keeps its count and citation,
+  // but never when D1 says it is overloaded: the retries would add load just then.
+  const read = statements.length ? await db.batch(statements).catch(error => /overloaded/i.test(String(error))
+    ? statements.map(() => null) : Promise.all(statements.map(statement => statement.all().catch(() => null)))) : [];
   const [latest, rows, counts] = newest ? [newest, ...read] : read;
   return { latest, rows, counts, where };
 }

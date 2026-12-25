@@ -45,7 +45,7 @@ Home's 282,870 rows, by statement:
 | Feed: "New volunteer" check, seven people | 28 | `ledger_person_status` |
 | `hours` (up to 744) | 718 | `SCAN hours` by its key, newest first |
 | Live line: the newest 200 page readings | 600 | `SCAN events USING INDEX events_page_readings`, people by key |
-| Open collections with their opening date | 18 | `SCAN p`; events by `(kind)` |
+| Open collections with their opening date | 18 | `SCAN p`; events by `(kind)`, since `0032_read_indexes.sql` by `events_registry_open` (the collection's openings only) |
 | `collection_totals` | 6 | its key |
 | `totals` and the totals job's last run | 1 | their keys |
 

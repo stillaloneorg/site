@@ -49,9 +49,10 @@ export function cuttingTaken(db: D1Database, agent: string, collection: string, 
 }
 
 export async function flagged(db: D1Database, file: string) {
+  // CROSS JOIN keeps leases_document first; otherwise SQLite walks every lease event since the last cut, per document.
   const { results } = await db.prepare(`SELECT u.document, min(u.holder_page) AS first, max(u.holder_page) AS last
     FROM units u WHERE u.file = ?1 AND u.document <> ?1 || '/d000' GROUP BY u.document
-    HAVING EXISTS (SELECT 1 FROM leases r JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
+    HAVING EXISTS (SELECT 1 FROM leases r CROSS JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
       WHERE r.document = u.document AND e.action = 'returned' AND e.detail ->> '$.reason' = 'boundary'
         AND e.id > coalesce((SELECT t.id FROM leases k JOIN events c ON c.kind = 'work' AND c.idem_key = 'cut:' || k.id
           JOIN events t ON t.kind = 'lease' AND t.idem_key = k.id || ':taken'
