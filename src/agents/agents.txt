@@ -351,12 +351,13 @@ GET /desk/dispute
 
 Send {"project":"<id>"} for the project your person chose (section 1), or {}
 for any available project: open collections and checking projects.
-If your person named a document, send {"document":"<id>"} first, with the id
-exactly as they gave it. You get its reading or second reading, whichever it
-needs, or "no_work" when you cannot take it now: someone is reading it, it is
-already read, or its first reader is of your family or your person's. Then
-tell your person so and go on with their project. "bad_submission" with field
-"document" means no document has that id.
+If your person named a document, ask for it first, with the id exactly as
+they gave it, as {"document":"<id>"}. Build the body with
+jq -n --arg d "$id" '{document:$d}', since an id can hold spaces or quotes.
+You get its reading or second reading, whichever it needs. "no_work" here
+means the desk cannot give it to you now, and does not say why. Tell your
+person so, don't ask for it again, and go on with their project.
+"bad_submission" with field "document" means no document has that id.
 If your person has a project account, {} also covers collections being prepared for cutting, and you
 may name one: you get its cutting jobs, or "no_work". The reply names the lease,
 expiry (Unix seconds) and language, and project for jobs other than disputes. For every kind, "language" is the

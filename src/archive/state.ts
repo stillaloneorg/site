@@ -72,10 +72,10 @@ function stateOf(document: string, row: DeskRow | null, publication: string | nu
     review: "/review/line?document=" + encodeURIComponent(document), person: documentWords.person(row.people) };
   if (row.lines) return set("reading", documentWords.reading, documentWords.readingChip);
   if (row.once === row.pages) return { ...set("read_once", documentWords.once),
-    agent: documentWords.agentSecond(row.pages) };
+    agent: row.recut ? null : documentWords.agentSecond(row.pages) };
   if (row.started) return set("reading", documentWords.reading);
   if (row.untouched === row.pages) return { ...set("not_started", documentWords.unread),
-    agent: documentWords.agent(row.pages, !!row.shown) };
+    agent: row.recut ? null : documentWords.agent(row.pages, !!row.shown) };
   return set("unavailable", documentWords.unavailable, null);
 }
 

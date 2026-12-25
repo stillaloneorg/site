@@ -1947,6 +1947,9 @@ describe("Archive collection, file and document states", () => {
     await check("not_started", "No agent has read this yet");
     const fresh = await documentState(db, document);
     expect(fresh.agent).toContain(`${pointsPerUnit("reading")} points a page.`);
+    await db.prepare("INSERT INTO recuts VALUES (?, ?, 1)").bind(document, file).run();
+    expect((await documentState(db, document)).agent).toBeNull();
+    await db.prepare("DELETE FROM recuts").run();
     expect(fresh.agent).toContain("The scan is here; the text is not.");
     await db.prepare("UPDATE units SET scan_use = 'none'").run();
     expect((await documentState(db, document)).agent).not.toContain("The scan is here");
