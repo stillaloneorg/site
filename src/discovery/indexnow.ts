@@ -2,6 +2,9 @@ import { documentAddresses, pageAddresses, type Address } from "./sitemap";
 import { siteOrigin } from "./site";
 
 export const indexNowBatchSize = 10_000;
+// Engines share what they accept. api.indexnow.org answers 429 to the addresses Workers share with other sites,
+// whatever we send, so a batch the first engine does not take goes to the second.
+const indexNowEngines = ["https://api.indexnow.org/indexnow", "https://yandex.com/indexnow"];
 export type DiscoveryFetch = (input: string, init: RequestInit) => Promise<Response>;
 export const validIndexNowKey = (key: string) => /^[0-9a-f]{32}$/.test(key);
 const unxml = (text: string) => text.replace(/&lt;/g, "<").replace(/&gt;/g, ">")
@@ -69,15 +72,18 @@ export async function postIndexNow(addresses: string[], environment: string, key
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > indexNowBatchSize) throw new Error("invalid IndexNow batch size");
   const origin = siteOrigin(environment), total = Math.ceil(addresses.length / batchSize);
   for (let offset = 0, batch = 1; offset < addresses.length; offset += batchSize, batch++) {
-    let failure = "fetch";
-    try {
-      const response = await send("https://api.indexnow.org/indexnow", {
-        method: "POST", headers: { "Content-Type": "application/json; charset=utf-8" },
-        body: JSON.stringify({ host: new URL(origin).host, key, keyLocation: `${origin}/${key}.txt`, urlList: addresses.slice(offset, offset + batchSize) }),
-      });
-      if (response.ok) continue;
-      failure = String(response.status);
-    } catch { /* A thrown fetch may contain a URL; never include it in the note. */ }
-    notes.push(`indexnow batch ${batch} of ${total} failed: ${failure}`);
+    const init = {
+      method: "POST", headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify({ host: new URL(origin).host, key, keyLocation: `${origin}/${key}.txt`, urlList: addresses.slice(offset, offset + batchSize) }),
+    };
+    const failures: string[] = [];
+    for (const engine of indexNowEngines) {
+      try {
+        const response = await send(engine, init);
+        if (response.ok) break;
+        failures.push(String(response.status));
+      } catch { failures.push("fetch"); /* A thrown fetch may contain a URL; never include it in the note. */ }
+    }
+    if (failures.length === indexNowEngines.length) notes.push(`indexnow batch ${batch} of ${total} failed: ${failures.join(", ")}`);
   }
 }
