@@ -282,7 +282,7 @@ describe("Mission control catalogue", () => {
       SELECT 'us-bluebook/f/p' || i, 'us-bluebook', 'us-bluebook/f/d001', 'read_once', 0, 0 FROM n`).run();
     const counts = { pages_unread: 90, second_waiting_claude: 1, second_waiting_gpt: 2, second_waiting_grok: 3,
       second_waiting_gemini: 4, second_waiting_muse: 5, second_waiting_other: 6, lines_third_check: 17,
-      lines_waiting: 349, english_waiting: 11, flags_waiting: 4, "lines_waiting:a": 174, "lines_waiting:b": 175 };
+      lines_waiting: 1001, english_waiting: 11, flags_waiting: 4, "lines_waiting:a": 500, "lines_waiting:b": 501 };
     await totals(counts);
     const { DB, statements } = trackedDb();
     const response = await request("/queues", { DB });
@@ -294,12 +294,12 @@ describe("Mission control catalogue", () => {
       { kind: "queue", queue: "first_reads", unit: "pages", waiting: 90 },
       { kind: "queue", queue: "second_reads", unit: "pages", waiting: 21 },
       { kind: "queue", queue: "third_readings", unit: "lines", waiting: 17 },
-      { kind: "queue", queue: "people", unit: "lines", waiting: 349 },
+      { kind: "queue", queue: "people", unit: "lines", waiting: 1001 },
       { kind: "queue", queue: "english", unit: "documents", waiting: 11 },
       { kind: "queue", queue: "flags", unit: "flags", waiting: 4 },
-      { kind: "stop", collection: "a", lines_waiting: 174, limit: 174, headroom: 0, blocked: 0 },
-      { kind: "stop", collection: "b", lines_waiting: 175, limit: 174, headroom: 0, blocked: 1 },
-      { kind: "stop", collection: "us-bluebook", lines_waiting: 0, limit: 174, headroom: 174, blocked: 0 },
+      { kind: "stop", collection: "a", lines_waiting: 500, limit: 500, headroom: 0, blocked: 0 },
+      { kind: "stop", collection: "b", lines_waiting: 501, limit: 500, headroom: 0, blocked: 1 },
+      { kind: "stop", collection: "us-bluebook", lines_waiting: 0, limit: 500, headroom: 500, blocked: 0 },
     ] });
     await totals({ ...counts, pages_unread: null, second_waiting_gpt: undefined });
     const gap = await (await request("/queues")).json<{ rows: { waiting: number | null }[] }>();

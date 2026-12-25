@@ -525,7 +525,7 @@ it("model_refused is refused on other job kinds", async () => {
 });
 
 it("A collection over its limit refuses new first reads and resumes at the limit", async () => {
-  await waiting(Array(175).fill("line"));
+  await waiting(Array(501).fill("line"));
   await page("held");
   await db.exec("UPDATE units SET text_use = 'held' WHERE id = 'held'");
   // A person line on a held page: counted, it would keep the collection over the limit after the decision below.

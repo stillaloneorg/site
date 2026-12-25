@@ -516,7 +516,7 @@ describe("counts", () => {
     await addPage("waiting", { state: "waiting" });
     await addPage("first", { document: "archive/file/d002", opened: 10 });
     await addPage("second", { document: "archive/file/d003", family: "claude", opened: 20 });
-    await db.batch(Array.from({ length: 174 }, (_, n) => db.prepare(`INSERT INTO lines
+    await db.batch(Array.from({ length: 500 }, (_, n) => db.prepare(`INSERT INTO lines
       (id, unit, collection, status, opened_at) VALUES (?, 'waiting', 'archive', 'open', 1)`).bind("line-" + n)));
     await forPerson();
     await writeCollectionTotals(db, at);
@@ -1918,13 +1918,13 @@ describe("The next document job on Take part", () => {
     expect(await homeElements(job.html, "img, a[href], [data-scan], [data-text]")).toHaveLength(0);
   });
 
-  it("The throttle offers 174 person lines and refuses 175", async () => {
+  it("The throttle offers 500 person lines and refuses 501", async () => {
     await homeCollection();
     await addPage("throttled", { collection: "fresh-records", document: "fresh-records/file/d041" });
-    for (let n = 0; n < 174; n++) await line("throttle-" + n, "throttled");
+    for (let n = 0; n < 500; n++) await line("throttle-" + n, "throttled");
     await forPerson();
     expect((await nextJob()).text).toContain("1 page · Spanish");
-    await line("throttle-174", "throttled");
+    await line("throttle-500", "throttled");
     await forPerson();
     await clearHome();
     expect((await nextJob()).text).toBe(noTicket);
