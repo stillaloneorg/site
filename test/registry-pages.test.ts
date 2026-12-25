@@ -150,3 +150,22 @@ it("Changing only page holder fields leaves units unchanged", async () => {
     }
   }
 });
+
+it("A later list cannot reopen a withdrawn page, and an ordinary hold is released", async () => {
+  const env = await registryEnv();
+  const gh = new FakeGitHub();
+  const list = blueBookList();
+  gh.commit({ "us-bluebook.yaml": project("draft", "us-bluebook"), "us-bluebook/28921348.yaml": JSON.stringify(list) });
+  await syncRegistry(env, 100, gh.fetch);
+  const held = { ...list, pages: list.pages.map(({ page, holder_url }) => ({ page, holder_url, scan: "none", text: "held" })), file_sha256: null };
+  gh.commit({ "us-bluebook/28921348.yaml": JSON.stringify(held) });
+  expect(await syncRegistry(env, 160, gh.fetch)).toBe(1);
+  await db.prepare(`INSERT INTO withdrawals (document, revision, scope, pages, date, at, "commit", pr, files, file_yaml_sha256)
+    VALUES ('us-bluebook/28921348/d001', 2, 'pages', '["us-bluebook/28921348/p001"]', '2026-12-25', 170, 'c', 1, '{}', 'f')`).run();
+  gh.commit({ "us-bluebook/28921348.yaml": JSON.stringify(list) });
+  expect(await syncRegistry(env, 220, gh.fetch)).toBe(1);
+  expect(await rows("SELECT holder_page, text_use, scan_use, scan_sha256, scan_read_sha256 FROM units WHERE holder_page < 3 ORDER BY holder_page")).toEqual([
+    { holder_page: 1, text_use: "held", scan_use: "none", scan_sha256: null, scan_read_sha256: null },
+    { holder_page: 2, text_use: "publish", scan_use: "shown", scan_sha256: "e".repeat(64), scan_read_sha256: "f".repeat(64) },
+  ]);
+});

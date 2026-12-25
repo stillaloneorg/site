@@ -3,7 +3,7 @@ import type { Child } from "hono/jsx";
 import { shellUser, now, page, writeCookie, type AccountEnv } from "../accounts/session";
 import { Card } from "../design/components";
 import { cookieTheme, Shell } from "../design/shell";
-import { profileLinks, siteHost, sitePrivatePath } from "./card";
+import { holdsKey, profileLinks, siteHost, sitePrivatePath } from "./card";
 import { ProfilePage, type ProfileEditor } from "./page";
 import type { ProfilePerson } from "./reads";
 import { readProfileValues } from "./routes";
@@ -21,6 +21,8 @@ const switches = {
 type Switch = keyof typeof switches;
 const linkError = "Use an https:// address of another site, up to 2,048 characters.";
 const privateError = "Leave out sign-in and pairing links.";
+const keyError = "Leave out agent keys.";
+const emailError = "Leave out email addresses.";
 // Control, format (bidi overrides; ZWNJ and ZWJ stay for scripts and emoji), line breaks and XML-invalid U+FFFE/U+FFFF.
 const refusedText = /[\p{Cc}\p{Zl}\p{Zp}\uFFFE\uFFFF]|(?![\u200C\u200D])\p{Cf}/u;
 
@@ -148,10 +150,14 @@ export async function saveProfile(c: Context<AccountEnv>) {
     const raw = fields.get("value");
     const value = typeof raw === "string" ? raw.trim() : "";
     const limit = field === "display_name" ? 40 : 140;
+    // Before any other refusal, which would show the key again in the form.
+    if (holdsKey(value)) return editor(c, { field, value: "", message: keyError });
     if (typeof raw !== "string" || fields.getAll("value").length !== 1 || Array.from(value).length > limit || refusedText.test(raw)) {
       return editor(c, { field, value: typeof raw === "string" ? raw : "", message: `Use up to ${limit} characters on one line.` });
     }
     if (sitePrivatePath(value, new URL(c.req.url).hostname)) return editor(c, { field, value: raw, message: privateError });
+    // The name is in the page title, which measurement tools read.
+    if (field === "display_name" && /[^\s@]@[^\s@]+\.[^\s@]/.test(value)) return editor(c, { field, value: raw, message: emailError });
     return save(c, field, value || null);
   }
   if (field !== "links") return editor(c, { message: "That field cannot be changed here." });
@@ -175,6 +181,9 @@ export async function saveProfile(c: Context<AccountEnv>) {
       if (!kinds.includes(row.kind) || address.length > 2048 || url.protocol !== "https:" || url.username || url.password || siteHost(url.hostname, new URL(c.req.url).hostname)) invalid = true;
       else rows.push({ kind: row.kind, url: url.href });
     } catch { invalid = true; }
+  }
+  if (posted.some(row => holdsKey(row.kind) || holdsKey(row.url))) {
+    return editor(c, { field: "links", links: posted.map(row => holdsKey(row.kind) || holdsKey(row.url) ? { kind: "", url: "" } : row), message: keyError });
   }
   if (invalid || rows.length > 5) return editor(c, { field: "links", links: posted, message: linkError });
   return save(c, "links", rows.length ? JSON.stringify(rows) : null);

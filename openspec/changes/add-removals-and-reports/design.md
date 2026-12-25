@@ -84,7 +84,7 @@ Nothing a request or a report sets off holds, hides or removes anything. The onl
 
 A granted request is carried out by a later commit in the environment's archive (row 13 D-10), never by rewriting history (decision 210):
 
-- **Whole document**: the commit deletes `dNNN.md`, `dNNN.en.md`, both raw files and `dNNN.audit.json`.
+- **Whole document**: the commit deletes `dNNN.md`, `dNNN.en.md`, every raw file (`dNNN.raw-3.md` included, when a third agent read a page) and `dNNN.audit.json`.
 - **Pages of a document** (scope "Whole page"): the commit rewrites the document's files without those pages: the text and English without the pages' lines and blocks (an English block that spans a withdrawn page goes with it), the raw files without the pages' readings, and the audit without those pages, their choices and their blocks, with `"revision": N`. Every byte of what stays comes from the published revision; nothing is re-read or re-decided.
 - **No empty document**: a page withdrawal that would leave a document with no page is prepared as a whole-document withdrawal.
 - **The mark in `file.yaml`**: the withdrawn pages' `text` becomes `withdrawn`, and a list `withdrawals: [{document, pages, date, revision}]` grows by one entry (`pages` lists every page for a whole document; `date` is the UTC day; `revision` is the document's new revision, `2` for its first withdrawal). Marks are never removed. `file.yaml` holds no text, so the mark is safe to publish.

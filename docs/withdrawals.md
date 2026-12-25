@@ -26,13 +26,13 @@ The runbook for removal requests, holds, withdrawals and reports (row 27, `add-r
 7. A scan, profile or team-name report never holds or withdraws a page.
 8. Nothing leaves the record: Git history is not rewritten; earlier commits, private readings and events keep the work. Points earned on a withdrawn page stay.
 
-A withdrawal cannot be reversed. A hold can be released.
+A withdrawal cannot be reversed: the registry sync keeps every page in `withdrawals` held with no scan, whatever a later page list says. A hold can be released.
 
 ## Holds
 
 1. `node scripts/withdraw.ts preview <env> <document> [--pages pNNN,…]` prints the current revision with the `file.yaml` SHA-256 to pass as `--expect`, the affected copies, the siblings sharing the holder file’s `file.yaml`, and the exact page-list edit for the hold with the current values (keep them: the release restores them).
 2. Open an index pull request with that edit (`text: held`; scan `none`, or `holder_link` where the index requires it; `sha256`, `page_sha256`, `small_sha256` and `read_sha256` removed, because the registry refuses them on a page whose scan is not shown). The founder merges it. The registry sync applies it at its next successful minute.
-3. `node scripts/withdraw.ts hold-check <env> <document> [--pages …]` must print “Material withheld” before anyone says the material is protected.
+3. `node scripts/withdraw.ts hold-check <env> <document> [--pages …]` must print “Material withheld” before anyone says the material is protected. It asks the site, signed out, for the document, each page’s first line and each stored scan copy (Archive and Review); the scan digests come from the stored copies, because the hold clears them in D1. It prints the first address that does not answer 404. “Hold check incomplete.” with “— Could not check …” lines proves nothing about what it names: on staging the Archive’s scans show only to signed-in people, so open those addresses signed in; each must answer 404.
 
 A held document answers the shared 404. The desk stops offering reads of its pages and Review stops offering its lines. A browser that already loaded a Review scan may keep it for up to a day. No case detail goes into Git, D1 or a log: the founder’s dated instruction lives in his mail thread.
 
@@ -40,9 +40,9 @@ Release: the opposite index pull request, restoring the values `preview` printed
 
 ## Withdrawals
 
-1. The hold is applied and `hold-check` printed “Material withheld”.
+1. The hold is applied and `hold-check` printed “Material withheld” (on staging, or every address it could not check was opened signed in and answered 404).
 2. If a publication pull request of the same holder file is open and the hold turned it red, close it; leave its stopped `publications` row until `finish` has printed “Withdrawal verified”.
-3. `node scripts/withdraw.ts prepare <env> <document> [--pages …] --expect <sha256>` clones the archive, builds the commit (the document’s files without the withdrawn pages, or none of them for a whole document; `file.yaml` marks the pages `withdrawn` and adds a `withdrawals` entry), signs it off, pushes `withdraw/<document>-r<N>` and opens the pull request. It prints “Awaiting approval”. It refuses without the hold, with a stale `--expect` (“Revision changed. Preview again.”) and while a publication of the same file is open. It is safe to repeat.
+3. `node scripts/withdraw.ts prepare <env> <document> [--pages …] --expect <sha256>` clones the archive, builds the commit (the document’s files, the third raw reading included, without the withdrawn pages, or none of them for a whole document; `file.yaml` marks the pages `withdrawn` and adds a `withdrawals` entry), signs it off, pushes `withdraw/<document>-r<N>` and opens the pull request. It prints “Awaiting approval”. It refuses without the hold, with a stale `--expect` (“Revision changed. Preview again.”) and while a publication of the same file is open. It is safe to repeat.
 4. The archive’s verifier runs on the pull request. The founder reads the files changed and merges.
 5. Right after the merge, `node scripts/withdraw.ts finish <env> <document> --pr <n>` (a sibling published between the merge and `finish` carries no mark, and the archive refuses it until its stopped row is cleared) checks the merge (by the founder’s account, the branch `prepare` pushed), the archive’s current files against the bytes `prepare` built, the mark and the hold; writes the `withdrawals` row; deletes the withdrawn pages’ scan objects (the original and the `.page`, `.small` and `.read` copies the bucket has) with your own `wrangler` login; then checks every copy and prints “Withdrawal verified”, or “Withdrawal incomplete. Material remains withheld.” with one “— Could not check {copy}.” line per copy. It reads the seed’s set manifests and prints each `pool/` page record that names a withdrawn page and each set that lists one. Delete each printed key yourself with `npx wrangler r2 object delete stillalone-exports-<env>/<key> --remote` (the seed has no delete command); a set that loses a record no longer passes `pool.ts verify`, so seed the project again afterwards. It is safe to repeat.
 6. Only after “Withdrawal verified”: clear a stopped sibling publication row with the statement in `docs/git-publication-cost.md`, so the next tick publishes the sibling with the mark.

@@ -94,8 +94,8 @@ export const profileCard = (shape: Shape) => async (c: Context<AccountEnv, "/:ha
       }
       return new Response(picture, { headers: {
         "Content-Type": "image/png", "X-Content-Type-Options": "nosniff",
-        // Staging shows scans to signed-in people only, so no shared cache may keep its pictures.
-        "Cache-Control": (c.env.ENVIRONMENT === "staging" ? "private" : "public") + ", max-age=300",
+        // No cache may answer for the Worker: each request checks again that the scan may be shown.
+        "Cache-Control": "private, no-cache",
         "Content-Disposition": c.req.query("save") === "1" ? `attachment; filename="stillalone-${person.handle}.png"` : "inline",
       } });
     }

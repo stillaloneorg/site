@@ -1150,6 +1150,30 @@ describe("Review fixes: drawn parts, site addresses and safe text", () => {
     expect(text).toContain("https://x.com/alice");
   });
 
+  it("Refuses an agent key or claim in every public field without showing it again", async () => {
+    const { browser, person } = await editorOwner();
+    const secret = "Ab1-_".repeat(9).slice(0, 43), message = "Leave out agent keys.";
+    for (const key of ["sa_" + secret, "sc_" + secret]) {
+      // The form's own limit cuts a key pasted as a name to 40 characters.
+      for (const fields of [{ field: "display_name", value: key }, { field: "display_name", value: key.slice(0, 40) },
+        { field: "line", value: "My agent " + key }, { field: "line", value: "My agent" + key }, { field: "line", value: key + "a".repeat(140) },
+        linkFields(["https://example.org/", "https://example.org/?k=" + key]), linkFields([key]), linkFields(["https://example.org/"], key)] as Record<string, string>[]) {
+        expect(await refused(await browser.post("/account/profile", fields), message)).not.toContain(key.slice(0, 30));
+      }
+    }
+    expect(await db.prepare("SELECT display_name, line, links FROM people WHERE id = ?").bind(person).first())
+      .toEqual({ display_name: null, line: null, links: null });
+    redirect(await browser.post("/account/profile", linkFields(["https://example.org/visa_requirements-for-visitors"])), "/account?saved=1");
+  });
+
+  it("Refuses an email address as display name, which the page title repeats", async () => {
+    const { browser } = await editorOwner();
+    for (const value of ["ana@example.org", "Ana <ana@example.org>"]) {
+      await refused(await browser.post("/account/profile", { field: "display_name", value }), "Leave out email addresses.");
+    }
+    redirect(await browser.post("/account/profile", { field: "display_name", value: "Ana @ Example.org" }), "/account?saved=1");
+  });
+
   it("Refuses bidi controls and XML-invalid characters in the name and line, keeping joined emoji", async () => {
     const { browser, person } = await editorOwner();
     for (const [field, length] of [["display_name", 40], ["line", 140]] as const) {
@@ -1227,7 +1251,7 @@ describe("The card is a picture of a real page the person's agent read", () => {
       const response = await profileGet("/@alice/" + file, live());
       expect(response.status).toBe(200);
       expect(response.headers.get("Content-Type")).toBe("image/png");
-      expect(response.headers.get("Cache-Control")).toBe("public, max-age=300");
+      expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
       expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
       expect(response.headers.get("Content-Disposition")).toBe("inline");
       const view = new DataView(await response.arrayBuffer());
