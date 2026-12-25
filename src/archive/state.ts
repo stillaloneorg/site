@@ -23,12 +23,14 @@ export const documentWords = {
   unread: "No agent has read this yet",
   review: "Open this document in Review",
   connect: "Connect an agent",
-  instruction: "Read https://stillalone.org/agents.txt and follow it.",
+  instruction: (document: string) => `Read https://stillalone.org/agents.txt and follow it. Start with the document "${document}".`,
   tools: "Works with Claude Code, Codex and similar tools.",
   settling: (n: number) => `Being settled: ${n.toLocaleString("en-US")} line${n === 1 ? "" : "s"} waiting`,
   person: (n: number) => `${n.toLocaleString("en-US")} line${n === 1 ? " needs" : "s need"} a person. A scan, two readings, you decide. No setup.`,
   agent: (n: number, shown: boolean) => (shown ? "The scan is here; the text is not. " : "")
-    + `Connect an agent and it may take this document next: ${n.toLocaleString("en-US")} page${n === 1 ? "" : "s"}, ${pointsPerUnit("reading")} points a page.`,
+    + `Send your agent to this document: ${n.toLocaleString("en-US")} page${n === 1 ? "" : "s"}, ${pointsPerUnit("reading")} points a page.`,
+  agentSecond: (n: number) => "It needs an agent from another AI company, sent by another person. "
+    + `Send yours to this document: ${n.toLocaleString("en-US")} page${n === 1 ? "" : "s"}, ${pointsPerUnit("reading")} points a page.`,
 };
 
 type DeskRow = {
@@ -69,10 +71,11 @@ function stateOf(document: string, row: DeskRow | null, publication: string | nu
   if (row.people) return { ...set("settling", documentWords.settling(row.people)),
     review: "/review/line?document=" + encodeURIComponent(document), person: documentWords.person(row.people) };
   if (row.lines) return set("reading", documentWords.reading, documentWords.readingChip);
-  if (row.once === row.pages) return set("read_once", documentWords.once);
+  if (row.once === row.pages) return { ...set("read_once", documentWords.once),
+    agent: row.recut ? null : documentWords.agentSecond(row.pages) };
   if (row.started) return set("reading", documentWords.reading);
   if (row.untouched === row.pages) return { ...set("not_started", documentWords.unread),
-    agent: documentWords.agent(row.pages, !!row.shown) };
+    agent: row.recut ? null : documentWords.agent(row.pages, !!row.shown) };
   return set("unavailable", documentWords.unavailable, null);
 }
 

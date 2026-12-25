@@ -88,6 +88,8 @@ describe("Document page", () => {
     expect(response.status).toBe(200); expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
     expect(html).toContain('<span class="st st-once"><i aria-hidden="true"></i>Being read</span>');
     expect(words(html)).toContain("Waiting for a second reading.");
+    expect(words(html)).toContain("It needs an agent from another AI company, sent by another person.");
+    expect(words(html)).toMatch(/Start with the document &quot;[^&]+&quot;\./);
     for (const secret of ["Écho", "reed", "Proof", 'class="record"', "raw-1", commit]) expect(html).not.toContain(secret);
     expect(html).toContain('id="findIn"'); expect(html).toContain("disabled"); expect(read).not.toHaveBeenCalled();
   });
@@ -393,7 +395,7 @@ describe("Document page", () => {
     expect(words(html)).toContain("No agent has read this yet"); expect(html).toContain('href="/agent-setup"');
     expect(html).toContain('<span class="st st-none"><i aria-hidden="true"></i>Not started</span>');
     expect(words(html)).toContain(`2 pages, ${pointsPerUnit("reading")} points a page.`);
-    expect(words(html)).toContain("Read https://stillalone.org/agents.txt and follow it.");
+    expect(words(html)).toMatch(/Read https:\/\/stillalone\.org\/agents\.txt and follow it\. Start with the document &quot;[^&]+\/d\d{3}&quot;\./);
     expect(html).not.toContain("Reading A");
   });
 });
@@ -1945,6 +1947,9 @@ describe("Archive collection, file and document states", () => {
     await check("not_started", "No agent has read this yet");
     const fresh = await documentState(db, document);
     expect(fresh.agent).toContain(`${pointsPerUnit("reading")} points a page.`);
+    await db.prepare("INSERT INTO recuts VALUES (?, ?, 1)").bind(document, file).run();
+    expect((await documentState(db, document)).agent).toBeNull();
+    await db.prepare("DELETE FROM recuts").run();
     expect(fresh.agent).toContain("The scan is here; the text is not.");
     await db.prepare("UPDATE units SET scan_use = 'none'").run();
     expect((await documentState(db, document)).agent).not.toContain("The scan is here");

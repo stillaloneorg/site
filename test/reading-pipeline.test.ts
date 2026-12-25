@@ -125,6 +125,17 @@ function countedGets() {
   return { bindings: { ...bindings, SCANS }, gets };
 }
 
+it("A second reader may ask for one document; its first reader's family and owner may not have it", async () => {
+  const { firstKey, secondKey } = await readingDesk();
+  await shownPage(1, { opened: 0 });
+  await shownPage(2, { opened: 1 });
+  await readOnce(1, "agent-a", now() - 200);
+  await readOnce(2, "agent-a", now() - 100);
+  await reply(firstKey, "ask", { document: documentId(2) }, 200, "no_work");
+  expect(await reply(secondKey, "ask", { document: documentId(2) }, 201, "leased"))
+    .toMatchObject({ kind: "second_reading", document: documentId(2) });
+});
+
 it("Another account in the same family and another family on the same account cannot fill B", async () => {
   await firstReader();
   const a = await first(100);

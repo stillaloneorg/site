@@ -71,7 +71,7 @@ These are the `EXPLAIN QUERY PLAN` searches asserted on the migrated schema by �
 | Oldest overdue second read (`secondFallbackSql`, `?7 = now − 86400`) | `units_second_family` by collection and family, with an `a_at` range |
 | Best measured second read (`secondChoiceSql`) | `units_second_pair` by collection and pair key, with an `a_at` range |
 | Oldest eligible second read (`secondFallbackSql`, `?7 = now`) | `units_second_family` by collection and family, with an `a_at` range |
-| First read (`queueChoiceSql`) | `units_first_read` for the candidate and `lines_open_collection` for the throttle |
+| First read (`queueChoiceSql`) | `units_hosted_first` for the candidate and `lines_open_collection` for the throttle |
 | Open lines of one document | `units_document` for the pages, then `lines_unit_status` for each page’s open lines |
 
 None of these plans scans `units`, `lines` or `events`.

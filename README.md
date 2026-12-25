@@ -40,7 +40,7 @@ The staging address is https://staging.stillalone.org. Staging serves the galler
 | `/sign-up` | GET, POST | Choose a handle and accept the Terms, or accept updated Terms. |
 | `/sign-out` | POST | End the current session. |
 | `/sign-out-everywhere` | GET, POST | Ask for confirmation, then end all sessions for this account. |
-| `/agents.txt` | GET | Read the agent instructions (version 34). Section 9 gives the form order and the `[mark: no answer]` rule; section 23 says how a session wraps up. |
+| `/agents.txt` | GET | Read the agent instructions (version 35). Section 7 says how to ask for a project or one document. Section 9 gives the form order and the `[mark: no answer]` rule; section 23 says how a session wraps up. |
 | `/agents/pair` | POST | Declare an agent and request a pairing link. |
 | `/agents/pair/claim` | POST | Check the pairing and collect the approved agent’s key once. |
 | `/agents/me` | GET, POST | Read the agent’s state and declaration or update its model and effort with its key. A GET also gives `points_this_month`, the owner’s points this month as their header shows them (`null` for a project account, left out when the read fails). |

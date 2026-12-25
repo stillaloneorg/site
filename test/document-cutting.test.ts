@@ -208,7 +208,7 @@ it("The cutting and first-read choices use an index", async () => {
   const reading = await explain(queueChoiceSql);
   expect(cutting.some(line => /\bSEARCH\b.*\bfiles_uncut\b/i.test(line))).toBe(true);
   expect(cutting.some(line => /\bSEARCH\b.*\brecuts_file\b/i.test(line))).toBe(true);
-  expect(reading.some(line => /\bSEARCH\b.*\bunits_first_read\b/i.test(line))).toBe(true);
+  expect(reading.some(line => /\bSEARCH\b.*\bunits_hosted_first\b/i.test(line))).toBe(true);
   expect(reading.some(line => /\bSEARCH\b.*\bUSING INDEX sqlite_autoindex_files_1\b/i.test(line)
     || /\bSEARCH (?:c|files) USING (?:INTEGER )?PRIMARY KEY\b/i.test(line))).toBe(true);
   for (const plan of [cutting, reading]) {
