@@ -43,10 +43,13 @@ async function country(db: D1Database, collections: string[], S: number, readSiz
         counts[kind] = (counts[kind] ?? 0) + 1;
         let kept = own.get(kind);
         if (!kept) own.set(kind, kept = { documents: new Set(), first: [], rest: [] });
-        if (kept.first.length === kindLimit) continue;
-        const list = kept.documents.has(document) ? kept.rest : kept.first;
-        kept.documents.add(document);
-        if (list.length < kindLimit) list.push(id);
+        // No more than the kind's longest file holds: a new document's page takes the place of the last of the rest.
+        const limit = kind in buttons ? kindLimit : mixedLimit;
+        if (kept.first.length === limit) continue;
+        if (!kept.documents.has(document)) {
+          kept.documents.add(document);
+          if (kept.first.push(id) + kept.rest.length > limit) kept.rest.pop();
+        } else if (kept.first.length + kept.rest.length < limit) kept.rest.push(id);
       }
       if (results.length < readSize) break;
       after = results[results.length - 1].id;

@@ -77,11 +77,11 @@ function mixed(pictures: Pictures | null): string[] {
   return Array.from({ length: longest }, (_, i) => lists.flatMap(list => list[i] ? [list[i]] : [])).flat();
 }
 
-/** The nearest countries with pages here; international bodies have no place of their own and are nobody's neighbour. */
+/** The nearest countries with pages here; international bodies and codes without a position are nobody's neighbour. */
 function nearest(code: string, places: string[]) {
   const [lon, lat] = positions[code];
   const distance = ([x, y]: typeof positions[string]) => Math.hypot(Math.min(Math.abs(x - lon), 360 - Math.abs(x - lon)), y - lat);
-  return places.filter(other => other !== code && other !== "INT").sort((a, b) => distance(positions[a]) - distance(positions[b])).slice(0, 4);
+  return places.filter(other => other !== code && other !== "INT" && Object.hasOwn(positions, other)).sort((a, b) => distance(positions[a]) - distance(positions[b])).slice(0, 4);
 }
 
 function structured(origin: string, canonical: string, name: string, description: string,
@@ -93,6 +93,11 @@ function structured(origin: string, canonical: string, name: string, description
       ...(crumb.path ? { item: origin + crumb.path } : {}) })) } };
 }
 
+// Opens the document on the page shown. A file's first page is always its document's first, where the plain address opens.
+const pagePath = (unit: Served) => {
+  const page = unit.id.slice(unit.id.lastIndexOf("/") + 1);
+  return archivePath(unit.document) + (page === "p001" ? "" : "?page=" + page);
+};
 const scan = (page: string, size: "page" | "small", digest: string) => "/archive/_scan?" + new URLSearchParams({ page, size, v: digest });
 
 // The part of the page a pick shows: the whole copy, scaled and shifted inside a box of the pick's ratio.
@@ -203,7 +208,7 @@ export async function countryPage(c: Context<AccountEnv>) {
       {shown.map(value => <a rel="nofollow" href={address + "?kind=" + value} aria-current={kind === value ? "page" : undefined}>{buttons[value]} <small>{number(pictures.counts[value]!)}</small></a>)}</nav>}
     <form action="/archive" role="search" style={{ "--n": String(search.length) }}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
       <input type="search" name="q" required placeholder={search} aria-label={search} /><input type="hidden" name="country" value={written} /></form></div></div>;
-  const grid = tiles.length > 0 && <div class="cx-tiles">{tiles.map((unit, i) => <a href={archivePath(unit.document)} title={unit.document}>
+  const grid = tiles.length > 0 && <div class="cx-tiles">{tiles.map((unit, i) => <a href={pagePath(unit)} title={unit.document}>
     <img src={scan(unit.id, "small", unit.small!)} alt={pageAlt(unit)} width="240" height="320" loading={kind && i < 8 ? undefined : "lazy"} /></a>)}</div>;
 
   if (kind) return render(c, `${buttons[kind]}: ${title}${page > 1 ? `, page ${page}` : ""}`, description, canonical, data, <>
@@ -228,7 +233,7 @@ export async function countryPage(c: Context<AccountEnv>) {
       {!served && <p class="cx-gap">— Pages unavailable.</p>}
       {wall.length > 0 && <div class="cx-wall">{wall.map((row, i) => <div>{row.map(pick => {
         const unit = served!.get(pick.page)!;
-        return <a href={archivePath(unit.document)} style={{ "--r": String(pick.ratio) }}><Crop pick={pick} digest={unit.page!} alt={pick.caption || pageAlt(unit)} first={!i} />
+        return <a href={pagePath(unit)} style={{ "--r": String(pick.ratio) }}><Crop pick={pick} digest={unit.page!} alt={pick.caption || pageAlt(unit)} first={!i} />
           {pick.caption && <span class="cx-cap" aria-hidden="true">{pick.caption}</span>}</a>;
       })}</div>)}</div>}
       {grid}
