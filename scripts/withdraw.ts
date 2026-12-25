@@ -35,7 +35,7 @@ const json = (value: unknown) => JSON.stringify(value, null, 1) + "\n";
 const hash = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 const last = (value: string) => value.slice(value.lastIndexOf("/") + 1);
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-const suffixes = [".md", ".raw-1.md", ".raw-2.md", ".audit.json", ".en.md", ".description.md"];
+const suffixes = [".md", ".raw-1.md", ".raw-2.md", ".raw-3.md", ".audit.json", ".en.md", ".description.md"];
 type Environment = keyof typeof targets;
 type Scope = "document" | "pages";
 type ArchiveFiles = Record<string, Uint8Array>;
@@ -98,14 +98,18 @@ export function buildWithdrawal(files: ArchiveFiles, scope: Scope, pages: string
     const selected = selection(yaml, audit.document, scope, pages, audit.pages.map(p => p.page));
     const withdrawn = new Set(selected.pages);
     const segments: Record<string, Buffer[]> = {};
-    const texts: string[][] = [[], []];
+    const texts: string[][] = [[], [], []];
     const marker = (page: string) => Buffer.from(`=== ${page} ===\n`);
     // The raw byte counts are length frames, not character counts or delimiters.
-    for (const reader of [0, 1]) {
-      const path = `${name}.raw-${reader + 1}.md`, original = Buffer.from(files[path]);
+    // The third file holds only the pages a third agent read (src/desk/publication.ts).
+    for (const reader of [0, 1, 2]) {
+      const path = `${name}.raw-${reader + 1}.md`;
+      if (reader === 2 && !audit.pages.some(page => page.raw[2])) { requireThat(files[path] === undefined); continue; }
+      const original = Buffer.from(files[path]);
       let offset = 0;
       segments[path] = audit.pages.map(page => {
         const start = offset, prefix = marker(page.page), raw = page.raw[reader];
+        if (reader === 2 && !raw) return original.subarray(start, start);
         requireThat(raw && Number.isSafeInteger(raw.bytes) && raw.bytes >= 0);
         requireThat(original.subarray(offset, offset + prefix.length).equals(prefix)); offset += prefix.length;
         const body = original.subarray(offset, offset + raw.bytes);
@@ -151,6 +155,7 @@ export function buildWithdrawal(files: ArchiveFiles, scope: Scope, pages: string
     else {
       for (const [path, parts] of Object.entries(segments)) output[path] = Buffer.concat(parts.filter((_, i) => !withdrawn.has(audit.pages[i].page)));
       audit.pages = audit.pages.filter(p => !withdrawn.has(p.page));
+      if (output[name + ".raw-3.md"]?.length === 0) output[name + ".raw-3.md"] = null;
       if (audit.english) {
         audit.english.source_pages = audit.english.source_pages.filter(p => !withdrawn.has(p.page));
         audit.english.blocks = audit.english.blocks.filter(b => !withdrawn.has(b.id.split("/").at(-2)!));
@@ -270,7 +275,7 @@ function archiveFiles(dir: string, ref: string, document: string): Record<string
   for (const suffix of suffixes) {
     const path = `${folder}/${name}${suffix}`;
     if (available.has(path)) files[name + suffix] = blob(dir, ref, path);
-    else requireThat(suffix === ".en.md" || suffix === ".description.md", mismatch);
+    else requireThat([".raw-3.md", ".en.md", ".description.md"].includes(suffix), mismatch);
   }
   return files;
 }
@@ -563,21 +568,38 @@ async function holdCheck(env: Environment, document: string, requested: string[]
   const rows = units(env, document), selected = requested ? rows.filter(p => requested.includes(last(p.id))) : rows;
   requireThat(selected.length > 0 && (!requested || selected.length === requested.length), "Unknown or duplicate page.");
   const site = loopbackOverride("WITHDRAW_SITE", siteFor(env));
+  for (const page of selected) if (page.text_use !== "held" || page.scan_use === "shown") { console.log(page.id); process.exitCode = 1; return; }
+  const addresses = [site + "/archive/" + document], unchecked: string[] = [];
+  // The hold cleared the digests in units. The stored copies keep the ones their addresses were served with.
+  let stored: Map<string, ListedObject> | undefined;
+  try { stored = new Map((await listObjects(targets[env].scans, "scans/" + rows[0].file + "/")).map(o => [o.key, o])); }
+  catch { unchecked.push("the scan addresses: the stored scans could not be listed"); }
   for (const page of selected) {
-    if (page.text_use !== "held" || page.scan_use === "shown") { console.log(page.id); process.exitCode = 1; return; }
-    const review = "/review/scan?page=" + encodeURIComponent(page.id) + "&v=" + encodeURIComponent(page.scan_sha256 ?? "");
-    for (const path of [review, "/" + document, "/" + page.id + "/l1"]) {
-      const address = site + path;
-      try {
-        const response = await fetch(address, { redirect: "manual", signal: AbortSignal.timeout(30000) });
-        await response.body?.cancel();
-        if (response.status === 404) continue;
-      } catch { /* An unreachable address is not evidence of a hold. */ }
-      console.log(address); process.exitCode = 1; return;
+    addresses.push(site + "/archive/" + page.id + "/l1");
+    const query = "page=" + encodeURIComponent(page.id);
+    for (const [copy, path] of [["", "/review/scan?" + query], [".page", "/review/scan?" + query + "&size=page"],
+      [".page", "/archive/_scan?" + query + "&size=page"], [".small", "/archive/_scan?" + query + "&size=small"]]) {
+      const object = stored?.get("scans/" + page.id + copy);
+      if (!object) continue; // Both routes read the stored copy: without one there is nothing to serve.
+      const digest = object.custom_metadata?.sha256;
+      if (!digest || !/^[a-f0-9]{64}$/.test(digest)) { unchecked.push(site + path + ": the stored copy has no digest"); continue; }
+      const address = site + path + "&v=" + digest;
+      // Staging answers 404 to a signed-out request, held or not (needsSignIn in src/archive/scan.ts).
+      if (env === "staging" && path.startsWith("/archive/")) unchecked.push(address + ": staging shows it only to signed-in people");
+      else addresses.push(address);
     }
-    // TODO(row 27 part 2): check the Document full/page/small scan addresses when row 16 defines their routes.
   }
-  console.log("Material withheld");
+  for (const address of addresses) {
+    try {
+      const response = await fetch(address, { redirect: "manual", signal: AbortSignal.timeout(30000) });
+      await response.body?.cancel();
+      if (response.status === 404) continue;
+    } catch { /* An unreachable address is not evidence of a hold. */ }
+    console.log(address); process.exitCode = 1; return;
+  }
+  if (unchecked.length) {
+    console.log("Hold check incomplete."); for (const what of unchecked) console.log("— Could not check " + what + "."); process.exitCode = 1;
+  } else console.log("Material withheld");
 }
 async function scan(env: Environment, page: string) {
   const rows = query<Unit>(env, `SELECT ${unitColumns} FROM units WHERE id = ?`, [page]);

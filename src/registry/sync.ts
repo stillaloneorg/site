@@ -183,6 +183,11 @@ async function applyCommit(db: D1Database, client: Client, commit: string, guard
               scan === "shown" ? entry.small_sha256 ?? null : null,
               scan, text, scan === "holder_link" ? result.value.holder_url : null, at, at, ...guard));
         }
+        // A withdrawal is final: whatever the list says, its pages stay held with no scan.
+        fields.push(db.prepare(`UPDATE units SET text_use = 'held', scan_use = iif(scan_use = 'shown', 'none', scan_use),
+            scan_sha256 = NULL, scan_read_sha256 = NULL, scan_page_sha256 = NULL, scan_small_sha256 = NULL, changed_at = ?
+          WHERE id IN (SELECT p.value FROM withdrawals w, json_each(w.pages) p WHERE w.document > ? AND w.document < ?)
+            AND (text_use <> 'held' OR scan_use = 'shown') AND ${cursorGuard}`).bind(at, file + "/d", file + "/e", ...guard));
         fields.push(db.prepare(`INSERT INTO files (id, collection, opened_at) SELECT ?, ?, ? WHERE ${cursorGuard}
           ON CONFLICT(id) DO UPDATE SET cut_at = NULL WHERE files.cut_at IS NOT NULL
             AND EXISTS (SELECT 1 FROM units WHERE document = excluded.id || '/d000')`).bind(file, id, at, ...guard));

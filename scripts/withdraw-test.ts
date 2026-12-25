@@ -195,7 +195,7 @@ const r=spawnSync('git',a,{stdio:'pipe'});process.stdout.write(r.stdout??'');pro
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify({ success: true, result: objects, result_info: { is_truncated: false } })); return;
     }
-    res.writeHead(siteStatus.get(url.pathname) ?? 404).end();
+    res.writeHead(siteStatus.get(url.pathname + url.search) ?? 404).end();
   });
   let holderDown = false;
   let holderBody = "holder";
@@ -290,7 +290,7 @@ test("W3 whole document and every-page selection delete every document file", ()
   for (const scope of ["document", "pages"] as const) {
     const result = buildWithdrawal(archiveFiles(), scope, ["p001", "p002", "p003"], 2, date);
     assert.equal(result.scope, "document");
-    assert.deepEqual(Object.keys(result.files).sort(), ["d001.audit.json", "d001.description.md", "d001.en.md", "d001.md", "d001.raw-1.md", "d001.raw-2.md", "file.yaml"]);
+    assert.deepEqual(Object.keys(result.files).sort(), ["d001.audit.json", "d001.description.md", "d001.en.md", "d001.md", "d001.raw-1.md", "d001.raw-2.md", "d001.raw-3.md", "file.yaml"]);
     for (const [name, bytes] of Object.entries(result.files)) if (name !== "file.yaml") assert.equal(bytes, null);
     const yaml = JSON.parse(result.files["file.yaml"]!.toString());
     assert.ok(yaml.pages.slice(0, 3).every((p: any) => p.text === "withdrawn"));
@@ -517,16 +517,25 @@ test("W11 preview prints headings, digest, reversible edits and siblings without
 
 // mutation: accept any response except 200 as protection.
 // mutation: count an unreachable address as 404.
-test("W12 hold-check requires 404 at each route and names the first failed address", async t => {
-  const f = await fixture(t);
+// mutation: ask an address without /archive, or a scan with the digest the hold cleared.
+test("W12 hold-check requires 404 at each public address and names the first failed one", async t => {
+  const f = await fixture(t, "production"), page = document.replace("d001", "p002");
   f.db.exec("UPDATE units SET text_use='publish' WHERE holder_page=2");
-  assert.equal((await f.run("hold-check", ["--pages", "p002"])).stdout.trim(), document.replace("d001", "p002"));
-  f.db.exec("UPDATE units SET text_use='held'");
+  assert.equal((await f.run("hold-check", ["--pages", "p002"])).stdout.trim(), page);
+  f.db.exec("UPDATE units SET text_use='held', scan_sha256=NULL");
+  const objects = JSON.parse(readFileSync(f.statePath, "utf8"));
+  for (const copy of ["page", "small"]) objects[`stillalone-scans-production/scans/${page}.${copy}`] = copy;
+  writeFileSync(f.statePath, JSON.stringify(objects));
   assert.equal((await f.run("hold-check", ["--pages", "p002"])).stdout.trim(), "Material withheld");
-  const path = "/br-test/INVENTED.0.0.1/p002/l1";
-  for (const status of [200, 500]) {
-    f.siteStatus.set(path, status); const result = await f.run("hold-check", ["--pages", "p002"]);
-    assert.ok(result.stdout.includes(f.endpoint + path)); assert.doesNotMatch(result.stdout, /Material withheld/);
+  const query = "page=" + encodeURIComponent(page);
+  for (const path of ["/archive/" + document, "/archive/" + page + "/l1", `/review/scan?${query}&v=${hash("scan")}`,
+    `/review/scan?${query}&size=page&v=${hash("page")}`, `/archive/_scan?${query}&size=page&v=${hash("page")}`,
+    `/archive/_scan?${query}&size=small&v=${hash("small")}`]) {
+    for (const status of [200, 500]) {
+      f.siteStatus.set(path, status); const result = await f.run("hold-check", ["--pages", "p002"]);
+      assert.equal(result.code, 1); assert.equal(result.stdout.trim(), f.endpoint + path);
+    }
+    f.siteStatus.delete(path);
   }
   // A site that refuses the connection proves nothing: its first address is printed.
   const closed = createServer(); closed.listen(0, "127.0.0.1"); await once(closed, "listening");
@@ -534,8 +543,43 @@ test("W12 hold-check requires 404 at each route and names the first failed addre
   await new Promise<void>(resolve => closed.close(() => resolve()));
   const refused = await f.run("hold-check", ["--pages", "p002"], { WITHDRAW_SITE: site });
   assert.equal(refused.code, 1);
-  assert.ok(refused.stdout.startsWith(site + "/review/scan?page="), refused.stdout);
-  assert.doesNotMatch(refused.stdout, /Material withheld/);
+  assert.equal(refused.stdout.trim(), site + "/archive/" + document);
+});
+
+// mutation: print "Material withheld" when an address could not be checked.
+test("W21 hold-check says what it could not check", async t => {
+  const f = await fixture(t), page = document.replace("d001", "p002");
+  const objects = JSON.parse(readFileSync(f.statePath, "utf8"));
+  objects[`stillalone-scans-staging/scans/${page}.small`] = "small";
+  writeFileSync(f.statePath, JSON.stringify(objects));
+  const staging = await f.run("hold-check", ["--pages", "p002"]);
+  assert.equal(staging.code, 1);
+  assert.match(staging.stdout, /^Hold check incomplete\.\n— Could not check \S+\/archive\/_scan\?\S+: staging shows it only to signed-in people\.\n$/);
+  const unlisted = await f.run("hold-check", ["--pages", "p002"], { WITHDRAW_CLOUDFLARE_API: "http://127.0.0.1:1" });
+  assert.equal(unlisted.code, 1);
+  assert.equal(unlisted.stdout, "Hold check incomplete.\n— Could not check the scan addresses: the stored scans could not be listed.\n");
+});
+
+// mutation: leave .raw-3.md out of the withdrawn suffixes.
+test("W22 a withdrawal removes the pages from the third raw reading", async t => {
+  const files = archiveFiles(), audit = JSON.parse(files["d001.audit.json"].toString());
+  const third = { p002: "Página do meio, terceira\n", p003: "=== p002 ===\n" };
+  for (const [page, text] of Object.entries(third)) audit.pages.find((p: any) => p.page === page).raw.push({ reader: "r3", bytes: Buffer.byteLength(text), sha256: hash(text) });
+  files["d001.audit.json"] = Buffer.from(json(audit));
+  files["d001.raw-3.md"] = Buffer.from(`=== p002 ===\n${third.p002}\n=== p003 ===\n${third.p003}\n`);
+  const build = (pages: string[], from = files) => buildWithdrawal(from, "pages", pages, 2, date).files["d001.raw-3.md"];
+  assert.equal(build(["p002"])!.toString(), `=== p003 ===\n${third.p003}\n`);
+  assert.deepEqual(build(["p001"]), files["d001.raw-3.md"]);
+  assert.equal(build(["p002", "p003"]), null);
+  assert.equal(build(["p001", "p002", "p003"]), null);
+  assert.throws(() => build(["p002"], { ...files, "d001.raw-3.md": Buffer.from("=== p002 ===\nother\n") }), /do not match their audit/);
+  const f = await fixture(t);
+  for (const name of ["d001.audit.json", "d001.raw-3.md"]) writeFileSync(join(f.work, folder, name), files[name]);
+  git(f.work, "add", "."); git(f.work, "commit", "-s", "-m", "Invented third reading"); git(f.work, "push", "origin", "main");
+  const commit = await f.merge();
+  assert.doesNotMatch(git(f.archive, "show", `${commit}:${folder}/d001.raw-3.md`), /terceira/);
+  const result = await f.run("finish", ["--pr", "1"]); assert.equal(result.code, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Withdrawal verified/);
 });
 
 // mutation: report a match without checking the holder file.

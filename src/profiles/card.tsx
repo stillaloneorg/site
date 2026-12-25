@@ -25,6 +25,8 @@ export const siteHost = (host: string, own = "") => {
 export function sitePrivatePath(text: string, own = "") {
   return Array.from(text.matchAll(/([a-z0-9.-]+)(?::\d*)?[\/\\]+(?:l[\/\\]|pair)/gi)).some(match => siteHost(match[1], own));
 }
+// An agent key or a pairing claim (src/agents/pairing.ts), also one cut short by a field's length limit.
+export const holdsKey = (text: string) => /s[ac]_[\w-]{43}|(?<![A-Za-z0-9])s[ac]_[\w-]{20,}/.test(text);
 export function profileLinks(raw: string | null): { kind: string; url: string; host: string }[] {
   try {
     const parsed: unknown = JSON.parse(raw ?? "[]");
