@@ -296,7 +296,8 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 
 ## Voice of the copy
 
-Keep copy dry and exact, never cheesy. Give the observed state in plain English.
+Keep Terms, Docs, records and agent instructions dry and exact. Give the observed state in plain English.
+Other public copy invites believers and the curious to join: stories, mystery and hope, always true, never cheesy or invented. Say what the project does and how to give documents, data and time; money comes last.
 Follow the easter-egg list kept by the project. Keep visitor text, public interfaces, stored records and agent instructions plain.
 
 ## Run and verify

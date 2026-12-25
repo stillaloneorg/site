@@ -1335,7 +1335,7 @@ describe("Archive page structured data", () => {
     const path = "/archive/" + file;
     const html = await body(path + "?page=2");
     expect(await elements(html, ".ft tbody tr")).toHaveLength(2);
-    expect(html).toContain("Held back: rights not cleared");
+    expect(html).toContain("Held back: not shown on this site");
     expect(html).not.toContain(document(51));
     expect(structured(html).mainEntity).toEqual({ "@type": "ItemList", numberOfItems: 1,
       itemListElement: [{ "@type": "ListItem", position: 1, url: origin + path + "/d052" }] });
