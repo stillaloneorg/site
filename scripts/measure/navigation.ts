@@ -247,6 +247,7 @@ const personLinesSql = `WITH pending AS MATERIALIZED (
     JOIN units u ON u.id = l.unit
     WHERE p.kind = 'collection' AND p.state = 'open'
       AND l.status = 'open' AND l.third IS NOT NULL AND ${readable} AND ${hasPair}
+      AND NOT EXISTS (SELECT 1 FROM recuts rc WHERE rc.document = u.document)
   )
   SELECT id, sum(not_own) AS n,
     count(*) FILTER (WHERE NOT not_own AND (?2 IS NULL OR id = ?2) AND (?3 IS NULL OR document = ?3)) AS own

@@ -241,7 +241,7 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
   const chosen = (project ?? null) as string | null;
   const { cuttingChoiceSql, cuttingTaken } = await import("./cutting");
   const { thirdChoiceSql, thirdTaken } = await import("./third");
-  const { flagCheckChoiceSql, flagCheckTaken } = await import("./flag-check");
+  const { flagCheckChoiceSql, flagCheckTaken, prepareFlagCheck } = await import("./flag-check");
   const skipped: string[] = [];
   // D-4: one draw per ask, kept across its retries; below 0.05 the ask is in the randomized share.
   const routed = belowHandwrittenBar(job.caller.model);
@@ -321,8 +321,19 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
     }
     const third = queue && !english && !science && topTier(job.caller!.model)
       ? await db.prepare(thirdChoiceSql).bind(...args).first<{ collection: string; document: string; opened_at: number }>() : null;
-    const flag = queue && !english && !science && topTier(job.caller!.model)
-      ? await db.prepare(flagCheckChoiceSql).bind(...args).first<import("./flag-check").FlagCheckChoice>() : null;
+    let flag: import("./flag-check").FlagCheckChoice | null = null;
+    while (queue && !english && !science && topTier(job.caller!.model)) {
+      flag = await db.prepare(flagCheckChoiceSql).bind(...args, JSON.stringify(skipped)).first<import("./flag-check").FlagCheckChoice>();
+      // A flag check that loses to the third reading is not read.
+      if (!flag || (third && third.opened_at <= flag.opened_at)) break;
+      try {
+        await prepareFlagCheck(db, scans, flag);
+        break;
+      } catch {
+        console.warn(flag.round);
+        skipped.push(flag.round);
+      }
+    }
     const scienceC = queue && !english && !science
       ? await db.prepare(scienceChoiceSql("c", project != null)).bind(...args).first<ScienceChoice>() : null;
     // D-4 / D-11: oldest wait wins; equal ages keep third reading, flag check, then science C.
@@ -351,7 +362,8 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
       science = await db.prepare(scienceChoiceSql("a", project != null)).bind(...args).first<ScienceChoice>();
     }
     const choice = cut ?? second ?? english ?? science ?? agentCheck ?? description ?? reading;
-    if (!choice) break;
+    // Another ask of this agent may have taken the job since the first look.
+    if (!choice) return (await currentJob(db, scans, agent, origin, chosen)).reply ?? { status: "no_work" } as const;
     const id = randomId(16);
     try {
       await write(db, "lease", id + ":taken", "file" in choice ? cuttingTaken(db, agent, choice.collection, choice.file, id)
@@ -521,6 +533,16 @@ export function readingTextSource(event: string, page: string) {
     WHERE w.id = ${event} AND w.item = ${page} AND w.kind = 'work' AND w.action = 'reading')`;
 }
 
+// null when the object is missing or is not JSON. A storage failure throws: the desk answers 500 and the send can be repeated.
+export async function storedTexts(bucket: R2Bucket, object: string): Promise<unknown> {
+  const json = await (await bucket.get(object))?.text();
+  try {
+    return json === undefined ? null : JSON.parse(json);
+  } catch {
+    return null;
+  }
+}
+
 async function firstTexts(db: D1Database, bucket: R2Bucket, offered: string) {
   const { results } = await db.prepare(`WITH sources AS (SELECT page.key AS page, u.reading_a AS reading,
       ${readingTextSource("u.reading_a", "u.id")} AS source FROM json_each(?) page LEFT JOIN units u ON u.id = page.key)
@@ -537,19 +559,14 @@ async function firstTexts(db: D1Database, bucket: R2Bucket, offered: string) {
   const first = new Map<string, FirstText>();
   for (const [object, group] of objects) {
     let page = group[0].page;
-    try {
-      const body = await bucket.get(object);
-      const entries = await body?.json<unknown>();
-      if (!Array.isArray(entries) || !entries.every(entry => typeof entry?.page === "string"
-        && typeof entry.text === "string" && typeof entry.sha256 === "string")) return missing(page);
-      for (const source of group) {
-        page = source.page;
-        const matches = entries.filter(entry => entry.page === page);
-        if (matches.length !== 1 || await hash(matches[0].text) !== source.digest) return missing(page);
-        first.set(page, { reading: source.reading, text: matches[0].text });
-      }
-    } catch {
-      return missing(page);
+    const entries = await storedTexts(bucket, object);
+    if (!Array.isArray(entries) || !entries.every(entry => typeof entry?.page === "string"
+      && typeof entry.text === "string" && typeof entry.sha256 === "string")) return missing(page);
+    for (const source of group) {
+      page = source.page;
+      const matches = entries.filter(entry => entry.page === page);
+      if (matches.length !== 1 || await hash(matches[0].text) !== source.digest) return missing(page);
+      first.set(page, { reading: source.reading, text: matches[0].text });
     }
   }
   return first;
@@ -644,7 +661,8 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
   for (const input of pages) {
     const { page, text, scan_sha256, note } = input ?? {};
     if (typeof page !== "string" || !Object.hasOwn(offered, page) || hashes.has(page)) return invalid("page");
-    if (typeof text !== "string" || !text || new TextEncoder().encode(text).length > 65_536) return invalid("text");
+    // An empty page says [blank page]; a retry of whitespace accepted earlier still gets its receipt.
+    if (typeof text !== "string" || !text || (!submitted && !text.trim()) || new TextEncoder().encode(text).length > 65_536) return invalid("text");
     if (!submitted && offered[page] === "shown" && (typeof scan_sha256 !== "string" || !scan_sha256)) {
       const changed = await db.prepare(changedUse).bind(JSON.stringify({ [page]: offered[page] })).first<string>("key");
       if (changed !== null) return { status: "scan_changed", page: changed } as const;

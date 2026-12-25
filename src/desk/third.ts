@@ -3,7 +3,7 @@ import { thirdAgentSql, topTierSql } from "../science/rule";
 import { type Item, type Token } from "./compare";
 import { current, ruleNamed, type Rule } from "./rules";
 import { actor, askFailure, endLease, eventColumns, jobFailure, leaseFrom, live,
-  readable, readingTextSource, refusedGuard, scanChanged } from "./leases";
+  readable, readingTextSource, refusedGuard, scanChanged, storedTexts } from "./leases";
 import { settlePage } from "./reading";
 import { waitsForRecut } from "./recut";
 import { effectiveTeam } from "./people";
@@ -211,17 +211,13 @@ const pageFailure = `CASE WHEN ${scanChanged} THEN 'scan_changed'
 
 async function pinnedText(bucket: R2Bucket, objects: Map<string, unknown>, object: string | null, digest: string | null, page: string) {
   if (!object || !digest) return null;
-  try {
-    if (!objects.has(object)) objects.set(object, await (await bucket.get(object))?.json());
-    const entries = objects.get(object);
-    if (!Array.isArray(entries)) return null;
-    const matching = entries.filter(entry => entry?.page === page);
-    if (matching.length !== 1 || typeof matching[0].text !== "string" || matching[0].sha256 !== digest
-      || await hash(matching[0].text) !== digest) return null;
-    return matching[0].text as string;
-  } catch {
-    return null;
-  }
+  if (!objects.has(object)) objects.set(object, await storedTexts(bucket, object));
+  const entries = objects.get(object);
+  if (!Array.isArray(entries)) return null;
+  const matching = entries.filter(entry => entry?.page === page);
+  if (matching.length !== 1 || typeof matching[0].text !== "string" || matching[0].sha256 !== digest
+    || await hash(matching[0].text) !== digest) return null;
+  return matching[0].text as string;
 }
 
 export async function sendThird(db: D1Database, bucket: R2Bucket, agent: string, lease: string,

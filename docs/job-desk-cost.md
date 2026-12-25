@@ -16,7 +16,7 @@ Row counts are Miniflare’s counts for this small database. Each measured HTTP 
 | return | 5 | 5 including the receipt lookup, batch and outcome read | 6 | 16 | 3 | 0 | 0 |
 | sweep | 3 | 2 writes to `job_runs` by `runJob` + 1 batch | 4 | 12 | 6 | 0 | 0 |
 
-Ask checks for a live lease, chooses a document, checks for a receipt, writes the lease and reads back the job. Naming a project adds a state lookup.
+Ask checks for a live lease, chooses a document, checks for a receipt, writes the lease and reads back the job. Naming a project adds a state lookup. Since 2026-12-25 an ask that finds nothing looks once more for the agent's live job, one call more than the `no_work` figures measured before then.
 
 A successful first send takes 6 D1 binding calls at any page count. Five statements run outside the batch (key read, `last_call` update, lease read, receipt lookup and outcome read). The batch inserts the submitted event, ends the lease, then inserts a reading event and updates the unit for each page. Total statements = 7 + 2 × pages [estimated: `src/desk/leases.ts`, `write.ts` and `reading.ts`], matching 11 for two pages [measured].
 

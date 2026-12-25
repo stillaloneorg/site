@@ -15,6 +15,7 @@ const notReturned = `NOT EXISTS (SELECT 1 FROM leases r JOIN events ended
   WHERE r.document = e.document AND r.agent = a.id AND ended.action = 'returned'
     AND ended.detail ->> '$.reason' IN ('unreadable', 'out_of_time', 'other', 'boundary'))`;
 
+// ?1 = time, ?2 = optional collection, ?3 = agent, ?4 = rounds this ask skips.
 // The waiting index supplies age order across rounds; the third-reading slot compares this age.
 export const flagCheckChoiceSql = `SELECT e.collection, e.document, e.id AS round, f.opened_at
   FROM flags f INDEXED BY flags_third_waiting JOIN english e ON e.id = f.round
@@ -23,7 +24,7 @@ export const flagCheckChoiceSql = `SELECT e.collection, e.document, e.id AS roun
     AND j.state = 'open' AND j.kind = 'collection' AND j.data ->> '$.translation' = 1
     AND (?2 IS NULL OR j.id = ?2) AND NOT (${earlierOwner}) AND ${modelAllowed}
     AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = e.document AND l.ended_at IS NULL AND l.expires_at > ?1)
-    AND ${notReturned}
+    AND ${notReturned} AND e.id NOT IN (SELECT value FROM json_each(?4))
   ORDER BY f.opened_at, f.id LIMIT 1`;
 
 export function flagCheckTaken(db: D1Database, agent: string, choice: FlagCheckChoice, id: string) {
@@ -51,14 +52,26 @@ export function flagCheckTaken(db: D1Database, agent: string, choice: FlagCheckC
   ];
 }
 
+type Pin = { round: string; source: string; flags: string; translation_a: number; translation_b: number; arbitration: number };
+
+// A round whose texts cannot be read throws to the ask's skip loop, before any lease.
+export async function prepareFlagCheck(db: D1Database, scans: R2Bucket, { round }: FlagCheckChoice) {
+  const row = await db.prepare(`SELECT id AS round, source, translation_a, translation_b, arbitration,
+      (SELECT json_group_array(id) FROM flags WHERE round = english.id AND status = 'open' AND third IS NULL) AS flags
+    FROM english WHERE id = ?`).bind(round).first<Pin>();
+  await packet(db, scans, row!);
+}
+
 export async function flagCheckPacket(db: D1Database, scans: R2Bucket, lease: string) {
   const row = await db.prepare(`SELECT e.id AS round, t.detail ->> '$.source' AS source,
       t.detail ->> '$.flags' AS flags, e.translation_a, e.translation_b, t.detail ->> '$.arbitration' AS arbitration
     FROM events t JOIN english e ON e.id = t.detail ->> '$.round'
-    WHERE t.kind = 'lease' AND t.idem_key = ?`).bind(lease + ":taken").first<{
-      round: string; source: string; flags: string; translation_a: number; translation_b: number; arbitration: number;
-    }>();
+    WHERE t.kind = 'lease' AND t.idem_key = ?`).bind(lease + ":taken").first<Pin>();
   if (!row) throw new Error("Missing flag check pin");
+  return packet(db, scans, row);
+}
+
+async function packet(db: D1Database, scans: R2Bucket, row: Pin) {
   const [source, a, b, arbiter] = await Promise.all([
     readSource(scans, row.source), readTranslation(db, scans, row.translation_a, row.round, "translation"),
     readTranslation(db, scans, row.translation_b, row.round, "translation"),

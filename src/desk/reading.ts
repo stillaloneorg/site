@@ -2,6 +2,7 @@ import { acceptance, pointsPerUnit } from "./accept";
 import { type Item } from "./compare";
 import { current } from "./rules";
 import { effectiveTeam } from "./people";
+import { waitsForRecut } from "./recut";
 import { write } from "./write";
 
 export const needsEnglish = `coalesce(lower(p.data ->> '$.language'), '') <> 'en'
@@ -158,7 +159,7 @@ export async function decideLine(db: D1Database, { line, decision, person, answe
     WHEN u.scan_sha256 IS NOT ?3 THEN 'changed'` : "";
   const refusal = `CASE WHEN l.id IS NULL THEN 'unknown_line'
     WHEN l.status <> 'open' THEN 'already_settled'
-    WHEN l.third IS NULL THEN 'unavailable'
+    WHEN l.third IS NULL OR ${waitsForRecut("u.document")} THEN 'unavailable'
     WHEN NOT (${eligible}) THEN 'own_work'
     ${reviewGuards} END`;
   const from = `FROM (SELECT 1) LEFT JOIN lines AS l ON l.id = ?2
