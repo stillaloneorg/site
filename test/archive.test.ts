@@ -24,6 +24,7 @@ import { seedCollections } from "./fixtures/collections";
 import { translationFixtures } from "./translation-fixtures";
 import { device, signedInPerson, testEnv } from "./helpers/sign-in";
 import * as stamps from "../src/desk/stamps";
+import { forgetArchive } from "../src/archive/browse";
 import { forgetKept } from "../src/home/counts";
 import picks from "../src/discovery/picks.json";
 import { kindKey, picturesKey, writePictures, type Pictures } from "../src/discovery/pictures";
@@ -1431,6 +1432,36 @@ describe("Archive Browse and results", () => {
     for (const query of ["case=nonexistent", "place=us-xx", "year=1947x", "language=xx&collection=absent"]) {
       expect(ids(await request("/archive?" + query))).toEqual(["d002", "d001"]);
     }
+  });
+
+  // Mutation: archiveBrowse reads what every search shares again on each combination of filters.
+  it("Combined filters share their common reads for a minute, and a failed read is never kept", async () => {
+    await record(1); await record(2); await rebuildBrowsePages(db, at);
+    await db.prepare(`INSERT INTO collection_totals (collection, as_of, data) VALUES ('br-an', ?, '{"pages_known":3}')
+      ON CONFLICT(collection) DO UPDATE SET as_of = excluded.as_of, data = excluded.data`).bind(Math.floor(Date.now() / 1000)).run();
+    await db.prepare(`INSERT INTO totals (id, as_of, data) VALUES (1, ?, '{"documents_finished":2}')
+      ON CONFLICT(id) DO UPDATE SET as_of = excluded.as_of, data = excluded.data`).bind(Math.floor(Date.now() / 1000)).run();
+    forgetArchive();
+    const first = await request("/archive?place=us-nm&year=1947");
+    const spy = vi.spyOn(db, "prepare");
+    const again = await request("/archive?place=us-nm&year=1947");
+    expect(ids(again)).toEqual(["d002", "d001"]); expect(again).toBe(first);
+    expect(spy.mock.calls).toHaveLength(2);
+    await db.prepare("UPDATE copies SET region = 'US-TX' WHERE document LIKE '%/d002'").run();
+    expect(ids(await request("/archive?place=us-nm&year=1947"))).toEqual(["d001"]);
+    spy.mockClear(); await request("/archive?year=1947");
+    expect(spy.mock.calls.some(([sql]) => sql.includes("FROM browse_pages"))).toBe(true);
+    const later = Date.now() + 61_000; vi.spyOn(Date, "now").mockReturnValue(later);
+    spy.mockClear(); await request("/archive?place=us-nm&year=1947");
+    expect(spy.mock.calls.filter(([sql]) => sql.includes("FROM browse_pages"))).toHaveLength(1);
+    forgetArchive();
+    const prepare = db.prepare.bind(db); spy.mockRestore();
+    const broken = vi.spyOn(db, "prepare").mockImplementation(sql => {
+      if (sql.includes("FROM browse_pages")) throw new Error("Invented database failure");
+      return prepare(sql);
+    });
+    await request("/archive?collection=br-an&language=pt"); broken.mockRestore();
+    expect(ids(await request("/archive?place=us-nm&year=1947"))).toEqual(["d001"]);
   });
 
   it("Search finds catalogued collections before publication", async () => {

@@ -608,9 +608,28 @@ async function readProgress(db: D1Database) {
   return progress;
 }
 
+// What every search reads the same way: the registry, its figures, the filter choices, the newest copy and the band.
+// A signed-out search with two or more filters takes these from the last 60 seconds, so that a crawler walking every
+// combination of filters costs the database only the documents and their count. A failed read is never kept.
+type Shared = { registry: Awaited<ReturnType<typeof readRegistry>>; progress: Awaited<ReturnType<typeof readProgress>>;
+  publication: Awaited<ReturnType<typeof readTotals>>; browse: Browse };
+type Newest = { latest: D1Result<unknown>; band: string };
+let keptShared: { db: D1Database; at: number; value: Shared } | null = null;
+let keptNewest: { db: D1Database; at: number; host: string; value: Newest } | null = null;
+const fresh = (kept: { db: D1Database; at: number } | null, db: D1Database, at: number) =>
+  kept !== null && kept.db === db && at >= kept.at && at - kept.at < 60;
+
+export function forgetArchive() { keptShared = keptNewest = null; }
+
+async function readShared(db: D1Database): Promise<Shared> {
+  const [registry, progress, publication, browse] = await Promise.all([readRegistry(db), readProgress(db),
+    readTotals(db, ["documents_finished"]), browseChoices(db)]);
+  return { registry, progress, publication, browse };
+}
+
 // The newest public copy for the citation and, without a word search, the page of documents and its count.
-async function readCopies(db: D1Database, snapshot: number, params: URLSearchParams, namedCase?: string) {
-  const statements = [db.prepare(`SELECT c.collection, c.document, c."commit", c.revision, c.finished_at
+async function readCopies(db: D1Database, snapshot: number, params: URLSearchParams, namedCase?: string, newest?: D1Result<unknown>) {
+  const statements = newest ? [] : [db.prepare(`SELECT c.collection, c.document, c."commit", c.revision, c.finished_at
     FROM copies c WHERE ${currentPublicCopy} ORDER BY c.finished_at DESC, c.document DESC LIMIT 1`).bind(snapshot)];
   const { where, bindings } = copyFilters(params, namedCase);
   if (!fold(params.get("q") ?? "")) {
@@ -622,8 +641,9 @@ async function readCopies(db: D1Database, snapshot: number, params: URLSearchPar
     if (where) statements.push(db.prepare(`SELECT count(*) AS n FROM copies c WHERE ${predicate}`).bind(snapshot, ...bindings));
   }
   // D1 rejects the whole batch on one error. Retry separately so a failed list keeps its count and citation.
-  const [latest, rows, counts] = await db.batch(statements).catch(() =>
-    Promise.all(statements.map(statement => statement.all().catch(() => null))));
+  const read = statements.length ? await db.batch(statements).catch(() =>
+    Promise.all(statements.map(statement => statement.all().catch(() => null)))) : [];
+  const [latest, rows, counts] = newest ? [newest, ...read] : read;
   return { latest, rows, counts, where };
 }
 
@@ -632,8 +652,13 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
   const db = c.env.DB, url = new URL(c.req.url), snapshot = now();
   // Only these filters are checked against the choices read below; without one the documents are read at the same time.
   const early = !fields.some(field => url.searchParams.get(field));
-  const [registry, progress, publication, browse, first] = await Promise.all([readRegistry(db), readProgress(db),
-    readTotals(db, ["documents_finished"]), browseChoices(db), early ? readCopies(db, snapshot, validated(url.searchParams, noChoices())) : null]);
+  const keeps = !c.var.person && [...fields, "country"].filter(field => url.searchParams.get(field)).length > 1;
+  const [shared, first] = await Promise.all([keeps && fresh(keptShared, db, snapshot) ? keptShared!.value : readShared(db),
+    early ? readCopies(db, snapshot, validated(url.searchParams, noChoices())) : null]);
+  const { registry, progress, publication, browse } = shared;
+  if (keeps && !fresh(keptShared, db, snapshot) && registry && progress.size && publication.as_of !== null && !browse.failed) {
+    keptShared = { db, at: snapshot, value: shared };
+  }
   const projects = registry ?? [], registryFailed = !registry;
   // Shown pages come from the per-collection figures (one source, no count over units); a gap leaves the tag off.
   for (const project of projects) project.shown = progress.get(project.id)?.pages_scan_shown ?? null;
@@ -654,14 +679,19 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
 
   // Collection counts and dataset links come from the minute-chain totals, so they may differ from ready copies for a run.
   for (const option of browse.options.collection) option.n = progress.get(option.value)?.documents_finished;
-  const { latest, rows, counts, where } = first ?? await readCopies(db, snapshot, params, namedCase);
+  const known = keeps && fresh(keptNewest, db, snapshot) && keptNewest!.host === url.host ? keptNewest!.value : null;
+  const { latest, rows, counts, where } = first ?? await readCopies(db, snapshot, params, namedCase, known?.latest);
   const newest = latest?.results[0] as Pick<CopyRow, "document" | "commit"> | undefined;
   const copies = (rows?.results ?? []) as CopyRow[];
   const total = where ? (counts?.results[0] as { n: number } | undefined)?.n ?? null : finished;
   const today = finished === 0 && latest?.results.length === 0;
   // The band needs only the newest copy and the search only the words, so they run together.
-  const [band, search] = await Promise.all([Band({ c, newest, failed: !latest }),
+  const [band, search] = await Promise.all([known ? raw(known.band) : Band({ c, newest, failed: !latest }),
     words && !today ? Promise.all([searchArchive(db, url, namedCase), searchCoverage(db)]) : null]);
+  if (keeps && latest && !known) {
+    const written = String(await band);
+    if (!written.includes("unavailable.")) keptNewest = { db, at: snapshot, host: url.host, value: { latest, band: written } };
+  }
   const totals = projects.length && projects.every(p => progress.get(p.id)?.pages_known !== undefined && progress.get(p.id)?.pages_finished !== undefined)
     ? projects.reduce((sum, p) => {
       const row = progress.get(p.id)!;
