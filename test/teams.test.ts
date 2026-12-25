@@ -500,6 +500,17 @@ it("Private controls, unsafe returns and cross-origin writes are refused", async
   for (const run of actions) await refused(run, "not_founder");
 });
 
+it("A removed member cannot come back with the old invite link", async () => {
+  const X = await team("Closed door", false);
+  await person("guest");
+  const link = await invite(X.id);
+  await join("guest", X.id, day(11), "guest-in", link);
+  await remove(X.founder, "guest", X.id);
+  await refused(async () => joinTeam(db, { actor: "guest", team: X.id, at: day(13), intent: "guest-back",
+    expect: await expectOf(db, "guest", day(13)), invite: link }), "invite_invalid");
+  await join("guest", X.id, day(14), "guest-invited-again", await invite(X.id));
+});
+
 it("An accepted request is a join under the timing rule", async () => {
   // Scenario: Ask, cancel and accept at once.
   const X = await team("Private", false);

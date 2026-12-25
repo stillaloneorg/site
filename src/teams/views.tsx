@@ -263,7 +263,7 @@ function Members({ model, publicView = false }: { model: TeamModel; publicView?:
               <span class="mono">{points === null ? "—" : number(points)}</span></span>}
             {!publicView && <span class="jn">{row.since == null ? "" : isoDate(row.since)}</span>}
             {founder && row.id !== model.team!.founder && <span class="act">
-              <Confirmation model={model} action="/account/team/remove" fields={{ member: row.id }} label="Remove">Remove <b>@{row.handle}</b> from the team? Their points stay with the team for the months they were in it.</Confirmation>
+              <Confirmation model={model} action="/account/team/remove" fields={{ member: row.id }} label="Remove">Remove <b>@{row.handle}</b> from the team? Their points stay with the team for the months they were in it. The invite link changes, so the old one stops working for everyone.</Confirmation>
               <Confirmation model={model} action="/account/team/founder" fields={{ member: row.id }} label="Make founder">Make <b>@{row.handle}</b> the founder? You become a member and can no longer edit the team.</Confirmation>
             </span>}
           </div>;
