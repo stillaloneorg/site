@@ -28,7 +28,7 @@ The browse step reads the current public copies once, in keyset pages of 5,000 i
 | D1 queries | browse: 1 + 40 keyset pages + about 86 list statements + 1 batch of about 400 statements; CSVs, sitemap and difference: about 40 keyset pages each; plus a few small reads. About 260 at 200,000 documents if a batch counts as one query, about 660 if each of its statements counts as decision 336 counts them; at 540,000 documents about 670 or 1,070 [estimated], against 1,000 per invocation |
 | Rows written | 53,685 `browse_lists` rows at 200,000 documents [measured: the job's list rule run over the copy], plus as many deleted from the night before, and about 400 `browse_pages` rows: about 108,000 a night, 3.2 million a month, inside the 50 million a month the plan includes [estimated] |
 | R2 writes | design D-12's figure stands: about 40 Class A operations a night at 200,000 documents [estimated] |
-| IndexNow | at most one post per 10,000 changed addresses, production only |
+| IndexNow | at most one post per 10,000 changed addresses, two when the first engine does not take it, production only |
 
 Risks, one line each:
 - If each statement of a batch counts against the 1,000-query limit [not confirmed], the job passes it near 500,000 documents, or sooner if named cases or places grow `browse_pages` past about 800 rows [estimated]. Task 5.3 measures it; larger keyset pages would be the first cut.

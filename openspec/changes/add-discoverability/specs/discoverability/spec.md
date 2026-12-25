@@ -164,12 +164,16 @@ In production `/sitemap.xml` SHALL be an index of shards of at most 50,000 addre
 - **THEN** `llms.txt` lists it as open for reading, with none published yet
 
 ### Requirement: IndexNow pings changed addresses once a night, in production
-In production the nightly job SHALL post to IndexNow the addresses added to, changed in or removed from the sitemap since the previous night's shards, in batches of at most 10,000, all sent the same night, with the key served at `/{key}.txt`. A failed batch SHALL be recorded in the job's run and not resent. The first night, with no previous shards, SHALL post nothing. Shards SHALL follow document id order, and the comparison SHALL treat an address that only moved between shards as unchanged.
+In production the nightly job SHALL post to IndexNow the addresses added to, changed in or removed from the sitemap since the previous night's shards, in batches of at most 10,000, all sent the same night, with the key served at `/{key}.txt`. A batch the first engine does not take SHALL be offered once, the same night, to a second engine of the protocol. A batch neither takes SHALL be recorded in the job's run and not resent. The first night, with no previous shards, SHALL post nothing. Shards SHALL follow document id order, and the comparison SHALL treat an address that only moved between shards as unchanged.
 
 #### Scenario: A failed ping
-- **WHEN** IndexNow answers a batch with an error
+- **WHEN** both engines answer a batch with an error
 - **THEN** the job's run records it
 - **AND** the next night posts only that night's differences
+
+#### Scenario: The first engine refuses
+- **WHEN** the first engine answers a batch with 429 and the second accepts it
+- **THEN** the batch counts as sent and the job's run records no failure
 
 #### Scenario: The first night
 - **WHEN** the job runs with no previous sitemap shards

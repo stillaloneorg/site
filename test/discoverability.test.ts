@@ -1895,39 +1895,41 @@ Still Alone, us-records/reports/d001, commit commit-1, https://stillalone.org/ar
     expect(next).not.toHaveBeenCalled();
   });
 
-  // Mutation: postIndexNow truncates at one batch, exceeds 10000, retries, or leaks a thrown error into the note.
-  it("IndexNow sends all twenty five thousand addresses in three batches with no retry after failures", async () => {
+  // Mutation: postIndexNow truncates at one batch, exceeds 10000, skips the second engine, notes a batch it took, or leaks a thrown error into the note.
+  it("IndexNow sends all twenty five thousand addresses in three batches and offers a refused one once to a second engine", async () => {
     const urls = Array.from({ length: 25_000 }, (_, n) => `${publicOrigin}/archive/record-${n}`);
     const send = vi.fn(async (_input: string, _init: RequestInit) => {
-      if (send.mock.calls.length === 2) return new Response(null, { status: 422 });
-      if (send.mock.calls.length === 3) throw new Error("private fetch diagnostics");
+      if (send.mock.calls.length === 2) return new Response(null, { status: 429 }); // batch 2, taken by the second engine
+      if (send.mock.calls.length === 4) return new Response(null, { status: 429 }); // batch 3, refused by both
+      if (send.mock.calls.length === 5) throw new Error("private fetch diagnostics");
       return new Response(null, { status: 200 });
     });
     const notes: string[] = [];
     await postIndexNow(urls, "production", publicKey, notes, send);
-    expect(send).toHaveBeenCalledTimes(3);
+    const first = "https://api.indexnow.org/indexnow", second = "https://yandex.com/indexnow";
+    expect(send.mock.calls.map(([input]) => input)).toEqual([first, first, second, first, second]);
     expect(indexNowBatchSize).toBe(10_000);
-    const requests = send.mock.calls.map(([input, init]) => {
-      expect(input).toBe("https://api.indexnow.org/indexnow");
+    const requests = send.mock.calls.map(([, init]) => {
       expect(init.headers).toEqual({ "Content-Type": "application/json; charset=utf-8" });
       expect(init.method).toBe("POST");
       const body = JSON.parse(init.body as string);
       expect(body).toMatchObject({ host: "stillalone.org", key: publicKey, keyLocation: `${publicOrigin}/${publicKey}.txt` });
       return body.urlList as string[];
     });
-    expect(requests.map(batch => batch.length)).toEqual([10_000, 10_000, 5000]);
-    expect(requests.flat()).toEqual(urls);
-    expect(notes).toEqual(["indexnow batch 2 of 3 failed: 422", "indexnow batch 3 of 3 failed: fetch"]);
+    expect(requests.map(batch => batch.length)).toEqual([10_000, 10_000, 10_000, 5000, 5000]);
+    expect([requests[0], requests[2], requests[4]].flat()).toEqual(urls);
+    expect(requests[1]).toEqual(requests[2]); expect(requests[3]).toEqual(requests[4]);
+    expect(notes).toEqual(["indexnow batch 3 of 3 failed: 429, fetch"]);
   });
 
   // Mutation: a failed ping is swallowed by runDiscovery or retained for a later retry.
   it("A failed IndexNow batch is recorded in job runs and the next night uses the new sitemap baseline", async () => {
     await copy(1); await run(); await copy(2);
     const send = vi.fn(async (_input: string, _init: RequestInit) => new Response(null, { status: 422 }));
-    await expect(runJob(db, "discovery", S, () => run(bucket(), { fetch: send }))).rejects.toThrow("indexnow batch 1 of 1 failed: 422");
-    expect((await rows("SELECT note FROM job_runs WHERE job = ?", "discovery"))[0].note).toBe("indexnow batch 1 of 1 failed: 422");
+    await expect(runJob(db, "discovery", S, () => run(bucket(), { fetch: send }))).rejects.toThrow("indexnow batch 1 of 1 failed: 422, 422");
+    expect((await rows("SELECT note FROM job_runs WHERE job = ?", "discovery"))[0].note).toBe("indexnow batch 1 of 1 failed: 422, 422");
     const next = fakeFetch(); await run(bucket(), { fetch: next });
-    expect(next).not.toHaveBeenCalled(); expect(send).toHaveBeenCalledTimes(1);
+    expect(next).not.toHaveBeenCalled(); expect(send).toHaveBeenCalledTimes(2);
   });
 
   // Mutation: IndexNow sends for staging or for a malformed public key.
