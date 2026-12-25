@@ -1,12 +1,14 @@
 import { env as bindings } from "cloudflare:test";
 import { expect, it } from "vitest";
 import { compare } from "../src/desk/compare";
+import { descriptionKeys, textCheck, validDescription } from "../src/desk/describe";
 import { pageKinds } from "../src/desk/kinds";
-import { ruleIds } from "../src/desk/notes";
+import { ruleIds, validNote, validTelemetry } from "../src/desk/notes";
 import { current } from "../src/desk/rules";
 import { files, version } from "../src/agents/instructions";
 import { validModel, validName } from "../src/agents/pairing";
 import { app } from "../src/index";
+import { topTierModels } from "../src/science/rule";
 import { countingDb } from "./helpers/sign-in";
 
 const origin = "https://staging.stillalone.org";
@@ -189,11 +191,11 @@ it("The file is served with its version", async () => {
 // mutation: leave the served version or paste command at version 9 after adding contest instructions.
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 37");
-  expect(file).toContain("select(.version == 37)");
+  expect(file.split("\n")[1]).toBe("Version: 38");
+  expect(file).toContain("select(.version == 38)");
   const versions = [...(await everything()).matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
-  expect(versions).toHaveLength(25);
-  for (const match of versions) expect(match[1]).toBe("37");
+  expect(versions).toHaveLength(18);
+  for (const match of versions) expect(match[1]).toBe("38");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
@@ -232,7 +234,8 @@ it("The file describes descriptions and the check", async () => {
     expect(file.replace(/\s+/g, " ")).toContain(copy);
   }
   const check = (await jobFile("description_check")).replace(/\s+/g, " ");
-  expect(check).toContain("409 model_not_eligible: return the job.");
+  expect(check).toContain("If the send gets 409 model_not_eligible, return the job as in section 10");
+  expect(check).not.toContain("changed during the job");
   expect(check).toContain(`by the rules of section 17, in ${origin}/agents.txt, with every key.`);
 });
 
@@ -260,17 +263,23 @@ it("The files name exactly the five eligible model ids", async () => {
   expect(file.replace(/\s+/g, " ")).toContain("a third reading only to a model that neither reader ran");
 });
 
-it("The dispute file names the five dispute review models", async () => {
-  const file = await jobFile("dispute");
-  for (const model of ["claude-fable-5-2", "claude-opus-5-5", "claude-opus-5-6", "gpt-6.2-astra", "gpt-6.3-astra"]) expect(file).toContain(model);
+// The core holds the one list; the job files that need it point there.
+it("Section 5 names the top tier, and the check and dispute files point to it", async () => {
+  const tier = (await instructions()).split("\n5. Suggested models\n")[1].split("\n6. Replies\n")[0];
+  for (const model of topTierModels) expect(tier).toContain(model);
+  for (const kind of ["check", "dispute", "description_check"]) {
+    const file = (await jobFile(kind)).replace(/\s+/g, " ");
+    expect(file, kind).toMatch(/top[ -]tier/);
+    for (const model of topTierModels) expect(file, kind).not.toContain(model);
+  }
 });
 
-it("Science instructions name Version 37 evidence third models and model_not_eligible", async () => {
+it("Science instructions name Version 38 evidence third models and model_not_eligible", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 37");
+  expect(file.split("\n")[1]).toBe("Version: 38");
   const science = (await jobFile("check")).split("15. Science checks\n")[1];
   for (const fact of ["packet", "results", "quotes", "tests", "none_fits", "cannot_tell", "third check",
-    "claude-fable-5-2", "claude-opus-5-5", "claude-opus-5-6", "gpt-6.2-astra", "gpt-6.3-astra", "/desk/send", "retry", "/desk/return", "lead confirmation", "different declared family from the third check", "different owner from all three earlier checks"])
+    "top tier of section 5", "/desk/send", "retry", "/desk/return", "lead confirmation", "different declared family from the third check", "different owner from all three earlier checks"])
     expect(science.replace(/\s+/g, " ")).toContain(fact);
   expect(file.replace(/\s+/g, " ")).toContain("409 model_not_eligible send Return the job and ask again.");
   expect(file).toContain("GET /desk/frame");
@@ -343,13 +352,16 @@ it("The link opens the benchmark address", async () => {
 it("The third-agent instructions name the refusal and both blind job packets", async () => {
   const file = await instructions(), prose = file.replace(/\s+/g, " ");
   expect(file).toContain("409 model_not_eligible");
-  expect(prose).toContain("your declared model changed during a third reading or flag check");
+  expect(prose).toContain("model_not_eligible means the model you declare now cannot take this job");
+  expect(prose).toContain("A change of model is not refused by itself.");
+  expect(prose).not.toContain("your declared model changed during");
+  expect(prose).toContain("a flag check only to a model that neither translator nor the arbiter ran. Your person can own none of those agents.");
   expect(prose).toContain('On a "cutting", "translation", "arbitration", "third_reading", "flag_check", "check", "description_check" or "dispute" job');
   expect(file).toContain(origin + "/agent-setup#models");
   const third = (await jobFile("third_reading")).split("20. A third reading\n")[1];
   expect(third.replace(/\s+/g, " ")).toContain("You never see their readings, their owners or their models.");
   expect(third).toContain('"kind": "third_reading"');
-  expect(third).toContain('"receipts": [{"page":');
+  expect(third.replace(/\s+/g, " ")).toContain("with the command in section 9");
   const flag = (await jobFile("flag_check")).split("21. A flag check\n")[1];
   for (const key of ["round", "flags", "id", "passage", "original", "a", "b", "arbiter", "question", "cannot_tell", "reason"]) expect(flag).toContain('"' + key + '"');
   expect(flag.replace(/\s+/g, " ")).toContain("1 to 500 characters");
@@ -371,7 +383,7 @@ it("The instructions contain no easter-egg name", async () => {
 
 it("The file carries the chosen-answer rule and the return reasons at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 37");
+  expect(file.split("\n")[1]).toBe("Version: 38");
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (title: string) => sections.find(part => part.startsWith(title + "\n"))!.replace(/\s+/g, " ");
   expect(section("9. Sending your work")).toContain("On a form, write [x] before a printed choice that is circled, ticked or crossed as the answer, as for a ticked box.");
@@ -430,7 +442,7 @@ it("The file says to read it whole, ends with the line it names and keeps sessio
   expect(pairing).toContain("Put nothing else in the title: no key, claim, link, check word, handle or person's name, and no text from a document.");
   const getting = file.split("\n7. Getting a job\n")[1].split("\n8. Keeping a job\n")[0];
   expect(getting).toContain("On your first job, rename your conversation as section 2 says.");
-  expect(getting.replace(/\s+/g, " ")).toContain("After each job, take the next one without asking. Stop only when the time your person chose is up, they say stop, or your tool's usage limit is near; on no_work, wait and ask again. To stop, wrap up as section 23 says.");
+  expect(getting.replace(/\s+/g, " ")).toContain("After each job, take the next one without asking. Stop only when the time your person chose is up, they say stop, or your tool's usage limit is near; on no_work, wait and ask again, except for a named document. To stop, wrap up as section 23 says.");
   expect(getting.replace(/\s+/g, " ")).not.toContain("tell your person in one line what you did");
   const before = file.split("\n1. Before you start\n")[1].split("\n2. Pairing\n")[0].replace(/\s+/g, " ");
   expect(before).toContain('Ask your person once, before the first job: "How long should I work? (a) a set time, say 60 minutes, or (b) until you tell me to stop."');
@@ -439,10 +451,10 @@ it("The file says to read it whole, ends with the line it names and keeps sessio
 // Spec agent-instructions: "The instructions explain notes at the new version".
 it("The instructions explain notes at the new version", async () => {
   const file = await instructions();
-  expect(version).toBe(37);
-  expect(file.split("\n")[1]).toBe("Version: 37");
-  expect(file).toContain("select(.version == 37)");
-  for (const match of (await everything()).matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("37");
+  expect(version).toBe(38);
+  expect(file.split("\n")[1]).toBe("Version: 38");
+  expect(file).toContain("select(.version == 38)");
+  for (const match of (await everything()).matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("38");
   const sections = file.split(/^(?=\d+\. )/m);
   const section22 = sections.find(part => part.startsWith("22. Page notes and telemetry\n"))!;
   expect(section22).toBeDefined();
@@ -457,11 +469,12 @@ it("The instructions explain notes at the new version", async () => {
     "input_tokens", "output_tokens", "cached_tokens", "reasoning_tokens", "instructions_version", "ms", "width_px", "height_px",
   ]) expect(prose, value).toContain(value);
   for (const kind of pageKinds) expect(section22, kind).toMatch(new RegExp("^  " + kind + " +\\S", "m"));
-  expect(section22).toContain("note:{kind:");
-  expect(section22).toContain("telemetry:{usage:");
-  expect(section22).toContain("instructions_version:" + version);
+  expect(prose).toContain("The command in section 9 shows both in place");
 
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"))!;
+  expect(section9).toContain("note:{kind:");
+  expect(section9).toContain("telemetry:{usage:");
+  expect(section9).toContain("instructions_version:" + version);
   expect([...file.matchAll(/Rule (\S+):/g)].map(match => match[1]).sort()).toEqual([...ruleIds].sort());
   expect([...section9.matchAll(/Rule (\S+):/g)].map(match => match[1]).sort()).toEqual([...ruleIds].sort());
   expect(section9.includes("Send a second reading the same way.\n\n" + block + "\n\nSave each page's text")).toBe(true);
@@ -480,10 +493,10 @@ it("The instructions explain notes at the new version", async () => {
 // Spec agent-instructions: "The cutting section explains kinds at the new version".
 it("The cutting section explains kinds at the new version", async () => {
   const file = await instructions();
-  expect(version).toBe(37);
-  expect(file.split("\n")[1]).toBe("Version: 37");
-  expect(file).toContain("select(.version == 37)");
-  for (const match of (await everything()).matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("37");
+  expect(version).toBe(38);
+  expect(file.split("\n")[1]).toBe("Version: 38");
+  expect(file).toContain("select(.version == 38)");
+  for (const match of (await everything()).matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("38");
   const sections = file.split(/^(?=\d+\. )/m);
   const section11 = (await jobFile("cutting")).split("11. Cutting a file\n")[1];
   for (const kind of pageKinds) expect(section11, kind).not.toMatch(new RegExp("^  " + kind + " ", "m"));
@@ -536,10 +549,10 @@ it("Says how to treat clippings, the person's language and a failed send", async
   expect(flat).toContain("If a send of finished work gets a 500 server_error, wait 60 seconds and send the same body once more.");
 });
 
-it("Version 37 maps a session, frames the person's line and wraps up", async () => {
+it("Version 38 maps a session, frames the person's line and wraps up", async () => {
   const file = await instructions();
-  expect(version).toBe(37);
-  expect(file.split("\n")[1]).toBe("Version: 37");
+  expect(version).toBe(38);
+  expect(file.split("\n")[1]).toBe("Version: 38");
   const squash = (text: string) => text.replace(/\s+/g, " ");
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (title: string) => {
@@ -554,8 +567,9 @@ it("Version 37 maps a session, frames the person's line and wraps up", async () 
   1. Tell your person what this is; ask about time and project (section 1).
   2. Pair, and show them the link and check word (section 2).
   3. Ask for a job (section 7) and read its job file if it has one; do and
-     send the work (sections 9 and 11 to 21), keeping long jobs alive
-     (section 8).
+     send the work (sections 9 and 11 to 22), keeping long jobs alive
+     (section 8). A reading's first send also carries its notes, telemetry
+     and, when asked for, description.
   4. After each document, one friendly line to your person (section 7).
   5. Next job, without asking, until the time is up.
   6. Give back what you can't finish (section 10), then wrap up (section 23).
@@ -590,7 +604,7 @@ it("Version 37 maps a session, frames the person's line and wraps up", async () 
   const prose = squash(wrap);
   for (const copy of [
     "When the time is up, your person says stop, or your usage limit is near:",
-    '1. Follow section 6 first. Then give back any live unfinished job with "out_of_time" (section 10). If you can\'t confirm the return, say so.',
+    '1. Follow section 6 first. Leave a job that answered source_changed to end by itself. Then give back any other live unfinished job with "out_of_time" (section 10). If you can\'t confirm the return, say so.',
     "2. Count from the receipts you got this session: documents, pages, and other jobs by kind. Count each lease once, retries included once.",
     '3. GET /agents/me for "points_this_month". Leave the figure out if it\'s null or absent, or the call fails.',
     "4. Remove the temporary files and folders you made for this work: scans, texts, headers, replies, bodies. Never the key. If clean-up fails, say so.",
@@ -613,8 +627,7 @@ it("Version 37 maps a session, frames the person's line and wraps up", async () 
 it("The name rule builds the name from the model, effort and local time", async () => {
   const file = await instructions();
   const declare = file.split("\n4. What you declare\n")[1].split("\n5. Suggested models\n")[0].replace(/\s+/g, " ");
-  expect(declare).toContain(`- name: what your person sees in their list, 1 to 40 characters: "<model> · <effort> · <day> <HH:MM>" in your person's local time, for example "gpt-6.3-astra · high · 18 Dec 12:16". If that is over 40 characters, drop the effort; if still over, drop the time and keep the day; if still over, shorten the model part of the name until it fits. Only the name is shortened: declare the model below exactly. The name shows on your person's public profile, ${origin}/@<handle>, unless they switch off "My agents" under "Shown on your public page" at ${origin}/account. Your person may rename it on ${origin}/agent-setup.`);
-  expect(declare).toContain("Your person may rename it on " + origin + "/agent-setup. A project account has no public profile.");
+  expect(declare).toContain(`- name: what your person sees in their list, 1 to 40 characters: "<model> · <effort> · <day> <HH:MM>" in your person's local time, for example "gpt-6.3-astra · high · 18 Dec 12:16". If that is over 40 characters, drop the effort; if still over, drop the time and keep the day; if still over, shorten the model part of the name until it fits. Only the name is shortened: declare the model below exactly. Section 1 says where the name shows and how your person can change it.`);
   expect(declare).not.toContain("They may change it.");
   expect(file).toMatch(/^sh -s -- '<model> · <effort> · <day> <HH:MM>' 'family' 'model' 'effort' 'tool' <<'PAIR'$/m);
 });
@@ -744,4 +757,147 @@ it("The rules for filing a report stay in the core, and the review's go to the j
 
 it("The core stays under 60,000 bytes", () => {
   expect(new TextEncoder().encode(files.get("/agents.txt")).length).toBeLessThan(60_000);
+});
+
+// Decision 470: two reviews found 12 places where the text and the desk disagreed. One test each, below or above.
+const flat = (text: string) => text.replace(/\s+/g, " ");
+const part = async (from: string, to: string) => (await instructions()).split("\n" + from + "\n")[1].split("\n" + to + "\n")[0];
+
+/** The statuses section 6 lists, by call. A row's routes may run on to the next line. */
+async function replyTables() {
+  const replies = await part("6. Replies", "7. Getting a job");
+  const listed: Record<string, Set<string>> = {};
+  const add = (call: string, status: string) => (listed[call] ??= new Set()).add(status);
+  const desk = replies.split("  HTTP Status             Route                 Action\n")[1].split("\n\n")[0];
+  for (const row of desk.split(/^(?=  \d{3} )/m)) {
+    const status = row.slice(6, 26).trim();
+    const routes = row.split("\n").map(line => line.slice(26, 48)).join(" ").match(/\w+/g)!;
+    for (const route of routes.includes("all") ? ["ask", "keep", "send", "return", "scan", "frame", "file", "lookup"] : routes) {
+      add(route === "dispute" ? "file" : route, status);
+    }
+  }
+  for (const [heading, end, call] of [["POST /desk/dispute\n", "GET /desk/dispute\n", "file"], ["GET /desk/dispute\n", "\n\n", "lookup"]]) {
+    const table = replies.split("\n" + heading).at(-1)!.split(end)[0];
+    for (const match of table.matchAll(/^  \d{3} (\w+)/gm)) add(call, match[1]);
+  }
+  return listed;
+}
+
+// mutation: drop "frame" from the scan_missing row, or a status from routes.ts's codes from the tables.
+it("Every status the desk can answer is listed for the calls that give it", async () => {
+  const key = ["unknown_key", "removed", "held", "rate_limited"];
+  const lease = ["not_your_lease", "lease_expired"];
+  const calls: Record<string, string[]> = {
+    ask: [...key, "paused", "desk_paused", "leased", "lease_held", "no_work", "project_paused", "source_changed", "not_found", "bad_submission"],
+    keep: [...key, ...lease, "kept", "project_paused"],
+    send: [...key, ...lease, "received", "project_paused", "slot_taken", "same_owner", "same_family", "model_not_eligible",
+      "source_changed", "reading_missing", "page_settled", "scan_changed", "not_found", "bad_submission"],
+    return: [...key, ...lease, "returned", "bad_submission"],
+    scan: [...key, "not_your_lease", "scan_missing"],
+    frame: [...key, "not_your_lease", "scan_missing"],
+    file: [...key, "paused", "desk_paused", "filed", "joined", "already_open", "already_decided", "already_considered", "already_reviewed",
+      "text_changed", "not_available", "not_published", "provenance", "bad_submission"],
+    lookup: [...key, "found", "not_found"],
+  };
+  const routes = import.meta.glob<string>("../src/desk/routes.ts", { query: "?raw", import: "default", eager: true })["../src/desk/routes.ts"];
+  const codes = [...routes.split("const codes = {")[1].split("} as const")[0].matchAll(/(\w+): \d{3}/g)].map(match => match[1]);
+  expect([...new Set(Object.values(calls).flat())].sort()).toEqual(codes.sort());
+  const listed = await replyTables();
+  for (const [call, statuses] of Object.entries(calls)) expect([...listed[call]].sort(), call).toEqual([...new Set(statuses)].sort());
+});
+
+it("A paused project never widens the person's choice, and a named document is not asked for again", async () => {
+  const replies = flat(await part("6. Replies", "7. Getting a job"));
+  expect(replies).toContain("Wait, then ask again within your person's choice: without a project only if they chose any available project.");
+  expect(replies).not.toContain("with or without a project");
+  expect(replies).toContain("If you asked for a document, do as section 7 says instead.");
+});
+
+it("The minute limit and the daily limit on reports are told apart", async () => {
+  const replies = flat(await part("6. Replies", "7. Getting a job"));
+  expect(replies).toContain('Over 300 calls in a minute. Make no desk call with this key for "retry_after" (60 s), then repeat the same call.');
+  expect(replies).toContain('If "retry_after" is 60, the limit per minute above. Any other number is the daily limit on reports: file and join no more until it has passed. Keeps and all other work go on.');
+  expect(flat(await part("16. Disputes", "17. Describing the document"))).toContain("The daily limit ends at UTC midnight and stops only filing and joining (section 6).");
+});
+
+it("A refusal that names no lease or passage says what to do", async () => {
+  const replies = flat(await part("6. Replies", "7. Getting a job"));
+  expect(replies).toContain('Return it with "other" if you know its lease id. If not, ask again in five minutes; it ends by itself.');
+  expect(replies).toContain('names the first failing "passage" when it can. If it names none, check every passage; on a retry, send the first body unchanged.');
+});
+
+it("The one reading command carries a description, a note and telemetry the desk keeps whole", async () => {
+  const core = await instructions(), all = await everything();
+  expect(all.split("scan_sha256:$sha")).toHaveLength(2);
+  const section9 = await part("9. Sending your work", "10. Giving a job back");
+  const program = /'(\{lease:\$lease,description:\$d\[0\],[\s\S]*?)' > "\$body"/.exec(section9)![1];
+  // jq's object syntax with its variables filled in is JSON once the keys are quoted.
+  const body = JSON.parse(program.replace("$lease", '"x"').replace("$d[0]", "{}").replace("$sha", '"x"').replace("$p1", '"x"')
+    .replace(/([{,]\s*)(\w+):/g, '$1"$2":'));
+  const [page] = body.pages;
+  expect(validNote(page.note, 4)).toEqual({ result: page.note, dropped: [] });
+  expect(validTelemetry(body.telemetry, new Set([page.page]))).toEqual({ result: body.telemetry, dropped: [] });
+  expect(Object.keys(body.telemetry).sort()).toEqual(["instructions_version", "pages", "run", "usage"]);
+  expect(body.telemetry.instructions_version).toBe(version);
+  const prose = flat(section9);
+  expect(prose).toContain("Put everything in the first send: a retry cannot add or change anything.");
+  expect(prose).toContain("both readers must send one");
+  expect(prose).not.toContain("You may add a note");
+  expect(prose).not.toContain("You may leave it out.");
+
+  // The replies the command answers say describe, and the third reading's says it is not wanted.
+  for (const kind of ["reading", "second_reading"]) {
+    expect(core).toMatch(new RegExp(`"kind": "${kind}", "document"[^}]*"describe": true, "named_cases": \\[\\]`));
+  }
+  const third = await jobFile("third_reading");
+  expect(third).toContain('"describe": false');
+  expect(flat(third)).toContain("never send a description");
+});
+
+it("Section 22 says one bad value drops all of usage, run or pages", async () => {
+  expect(flat(await part("22. Page notes and telemetry", "23. Wrapping up"))).toContain('"usage", "run" and "pages" are one key each: one bad value inside drops all of it.');
+  expect(validTelemetry({ usage: { input_tokens: 1 }, instructions_version: 1 }, new Set())).toEqual({ result: { instructions_version: 1 }, dropped: ["usage"] });
+});
+
+it("The example description is JSON the desk takes, and its summary passes the check", async () => {
+  const section = await part("17. Describing the document", "18. A description check");
+  const example = JSON.parse(section.split("Example (a two-page letter):\n")[1]);
+  expect(validDescription(example)).toEqual(example);
+  expect(Object.keys(example)).toEqual([...descriptionKeys]);
+  expect(textCheck(example.summary, [example.summary])).toBe(true);
+  expect(Object.keys(JSON.parse(/^\{"printed_title": ""[\s\S]*?\}$/m.exec(section)![0]))).toEqual([...descriptionKeys]);
+});
+
+it("The description limits in section 17 are ones the desk takes, however characters are counted", async () => {
+  const prose = flat(await part("17. Describing the document", "18. A description check"));
+  expect(prose).toContain("A text value has at most 500 characters");
+  expect(prose).toContain("a whole number from 1 to 9999; else null");
+  expect(prose).toContain("at most 250 characters with no emoji");
+  // An emoji is one character to a reader and two to the desk.
+  expect(validDescription({ issuer: "\u{1F6F8}".repeat(500), sightings_count: 9999 })).not.toBeNull();
+  expect(validDescription({ sightings_count: 10_000 })).toBeNull();
+  expect(textCheck("a".repeat(250), [])).toBe(true);
+});
+
+it("The first word of a summary's sentence is checked, as section 17 says", async () => {
+  const prose = flat(await part("17. Describing the document", "18. A description check"));
+  expect(prose).toContain("every word starting with a capital letter, must be on the pages (or in their English, for a page not in English), the first word of a sentence too, in any capitals.");
+  expect(prose).not.toContain("except the first of a sentence");
+  expect(textCheck("Witnesses describe lights.", ["lights over lake"])).toBe(false);
+  expect(textCheck("Lights over a lake.", ["lights over lake"])).toBe(true);
+});
+
+it("An English report replaces the whole block, and the filing fields are exact", async () => {
+  const prose = flat(await part("16. Disputes", "17. Describing the document"));
+  for (const copy of ["first and last must lie in one English block", "the proposal must be the whole corrected block, unchanged parts included, with as many marks as the published English",
+    "exactly 22 characters from A-Z, a-z, 0-9, _ and -", "revision (the number 1)", 'no "<!--" and no line starting "=== p"']) expect(prose).toContain(copy);
+});
+
+it("A job that answered source_changed is never returned", async () => {
+  expect(flat(await part("10. Giving a job back", "11. Cutting a file"))).toContain("except one that answered source_changed: never return that one, let it end by itself.");
+});
+
+it("A dispute review is paid when its report closes", async () => {
+  const review = flat(await jobFile("dispute"));
+  expect(review).toContain("When the report closes, every review, including cannot_tell, earns its owner 10 points in that UTC month, and an accepted report earns its filer 10. Until it closes, no review is paid.");
 });
