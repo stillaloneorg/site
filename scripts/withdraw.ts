@@ -472,22 +472,23 @@ async function finish(env: Environment, document: string, pr: number) {
         AND text_use = 'held' AND scan_use <> 'shown') = ?
       ON CONFLICT (document, revision) DO NOTHING`, [...Object.values(row), document, ...fullPages, fullPages.length]);
     checkRow(env, row);
-    for (const page of fullPages) {
-      const key = "scans/" + page;
+    const scans = fullPages.flatMap(page => ["", ".page", ".small", ".read"].map(copy => "scans/" + page + copy));
+    // Only stored objects are deleted. Without a listing every delete is tried; the check below decides either way.
+    let stored: Set<string> | undefined;
+    try { stored = new Set((await listObjects(targets[env].scans, "scans/" + rows[0].file + "/")).map(o => o.key)); } catch { /* Checked below. */ }
+    for (const key of scans) {
+      if (stored && !stored.has(key)) continue;
       try { wrangler(["r2", "object", "delete", targets[env].scans + "/" + key, "--remote"]); }
       catch { failures.add("scan object " + key); }
     }
-    // TODO(row 27 part 2): delete withdrawn page/small scans and stale prepared account ZIPs before verification.
+    // TODO(row 27 part 2): delete stale prepared account ZIPs before verification.
     // TODO(row 27 part 2): check copies, passages and all published/<document>/r*.json revisions after the copy job applies the withdrawal.
     try {
       git(dir, ["fetch", "--quiet", "origin", "refs/heads/main:refs/remotes/origin/main"]);
       checkFiles(dir, "origin/main", document, result, false); held(units(env, document), result.pages);
     } catch { failures.add("archive head files and mark"); }
     try { checkRow(env, row); } catch { failures.add("withdrawals row"); }
-    for (const page of fullPages) {
-      const key = "scans/" + page;
-      if (!r2Gone(targets[env].scans, key)) failures.add("scan object " + key);
-    }
+    for (const key of scans) if (!r2Gone(targets[env].scans, key)) failures.add("scan object " + key);
     try {
       const project = rows[0].collection, prefix = "pool/" + project + "/sets/";
       const keys = await listObjects(targets[env].exports, prefix);
@@ -534,22 +535,23 @@ async function preview(env: Environment, document: string, requested: string[] |
     console.log(`Current revision: r${nextRevision(yaml, document) - 1}; file.yaml sha256 ${hash(files["file.yaml"])}; --expect ${hash(files["file.yaml"])}`);
     console.log("Affected copies:");
     for (const name of Object.keys(files)) console.log("Archive file: " + folderFor(document) + "/" + name);
-    for (const page of chosen.pages) console.log("Scan object: scans/" + rows[0].file + "/" + page);
-    // TODO(row 27 part 2): preview copies, passages, published objects, page/small scans and prepared ZIPs when those stores exist.
-    console.log("Copies, passages, published objects, page/small scans and prepared ZIPs: pending row 27 part 2.");
+    for (const page of chosen.pages) console.log(`Scan object: scans/${rows[0].file}/${page}, with its .page, .small and .read copies where stored`);
+    // TODO(row 27 part 2): preview copies, passages, published objects and prepared ZIPs when those stores exist.
+    console.log("Copies, passages, published objects and prepared ZIPs: pending row 27 part 2.");
     console.log("Page-list edit: projects/" + rows[0].file + ".yaml");
     console.log(`Current defaults: text: ${list.text}; scan: ${list.scan}`);
     const scan = env === "production" && rows[0].collection === "br-an" ? "holder_link" : "none";
+    // The registry refuses a digest on a page whose scan is not shown.
+    const digests = ["sha256", "page_sha256", "small_sha256", "read_sha256"] as const;
     for (const page of chosen.pages) {
       const unit = rows.find(p => last(p.id) === page); requireThat(unit, "Document units unavailable.");
       const entry = list.pages.find(p => p.page === unit.holder_page); requireThat(entry, "Registry page missing.");
       console.log(`Page ${page} current entry: ${JSON.stringify(entry)}; effective text: ${entry.text ?? list.text}; scan: ${entry.scan ?? list.scan}`);
-      const next = { ...entry, text: "held", scan }; delete next.sha256;
-      console.log(`Page ${page} change: text: held; scan: ${scan}; remove sha256; entry: ${JSON.stringify(next)}`);
+      const next = { ...entry, text: "held", scan }; for (const digest of digests) delete next[digest];
+      console.log(`Page ${page} change: text: held; scan: ${scan}; remove ${digests.join(", ")}; entry: ${JSON.stringify(next)}`);
     }
     const anotherShown = list.pages.some(p => !chosen.pages.some(id => Number(id.slice(1)) === p.page) && (p.scan ?? list.scan) === "shown");
     console.log(`file_sha256 current: ${list.file_sha256 ?? "null"}; after hold: ${anotherShown ? list.file_sha256 : "null"}`);
-    // TODO(row 27 part 2): remove and preserve page_sha256/small_sha256 in each hold edit when the registry supports them.
     console.log("Sibling documents: " + yaml.cut.filter(c => c.document !== last(document)).map(c => rows[0].file + "/" + c.document).join(", "));
     for (const row of publicationRows) {
       requireThat(typeof row.document === "string" && /^[a-z0-9-]+\/[A-Za-z0-9][A-Za-z0-9._-]*\/d[0-9]+$/.test(row.document) && ["opening", "open", "merged", "closed", "withdrawn", "changed", "failed"].includes(row.state) && Number.isSafeInteger(row.revision), "Publication row invalid.");

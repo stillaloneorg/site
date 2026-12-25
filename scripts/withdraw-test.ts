@@ -12,6 +12,7 @@ import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { buildWithdrawal } from "./withdraw.ts";
 import { settledText } from "../src/desk/compare.ts";
+import { validatePageList } from "../src/registry/validate.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const document = "br-test/INVENTED.0.0.1/d001";
@@ -156,7 +157,7 @@ else if (a[0] === 'd1') {
  const objects = JSON.parse(readFileSync(process.env.OBJECTS)); const key = a[3];
  if (!key.startsWith('stillalone-scans-'+process.env.TARGET_ENV+'/') && !key.startsWith('stillalone-exports-'+process.env.TARGET_ENV+'/')) process.exit(3);
  if (a[0] === 'r2' && a[1] === 'object' && a[2] === 'get' && key.startsWith('stillalone-exports-'+process.env.TARGET_ENV+'/pool/br-test/pages/')) process.exit(3);
- if (a[2] === 'delete') { delete objects[key]; writeFileSync(process.env.OBJECTS,JSON.stringify(objects)); }
+ if (a[2] === 'delete') { if (!(key in objects)) process.exit(1); delete objects[key]; writeFileSync(process.env.OBJECTS,JSON.stringify(objects)); }
  else if (process.env.R2_ERROR === '1') { console.error('Permission denied'); process.exit(1); }
  else if (!(key in objects)) { console.error('The specified key does not exist.'); process.exit(1); }
  else process.stdout.write(objects[key]);
@@ -204,7 +205,8 @@ const r=spawnSync('git',a,{stdio:'pipe'});process.stdout.write(r.stdout??'');pro
   t.after(() => db.close());
   const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const list = { file: "INVENTED.0.0.1", holder_url: endpoint + "/holder", file_sha256: hash("holder"), page_count: 3,
-    scan: "shown", text: "publish", pages: [1, 2, 3].map(page => ({ page, sha256: hash("scan") })) };
+    scan: "shown", text: "publish", pages: [1, 2, 3].map(page => ({ page, sha256: hash("scan"),
+      page_sha256: hash("page"), small_sha256: hash("small"), read_sha256: hash("read") })) };
   db.prepare("INSERT INTO registry_files VALUES (?, ?, ?)").run("projects/br-test/INVENTED.0.0.1.yaml", createHash("sha1").update(`blob ${Buffer.byteLength(JSON.stringify(list))}\0`).update(JSON.stringify(list)).digest("hex"), "c".repeat(40));
   // The registry blob is fetched through gh, never guessed from units (shown units have no holder URL).
   appendFileSync(gh, "");
@@ -434,6 +436,9 @@ test("W9 finish records exact evidence, deletes scans, lists seed records and re
   const sharedSet = JSON.stringify({ pages: [keptEntry, { page: document.replace("d001", "p002"), record: seedHash }], project: "br-test" });
   stored[`stillalone-exports-staging/pool/br-test/pages/${hash(keptRecord)}.json`] = keptRecord;
   for (const manifest of [keptSet, sharedSet]) stored[`stillalone-exports-staging/pool/br-test/sets/${hash(manifest)}.json`] = manifest;
+  // p002 has no reading copy, and p001's copies and the longer page number stay.
+  const scan = (name: string) => `stillalone-scans-staging/scans/${document.replace("d001", name)}`;
+  for (const name of ["p002.page", "p002.small", "p001.page", "p0021"]) stored[scan(name)] = "copy";
   writeFileSync(f.statePath, JSON.stringify(stored));
   // Exercise gh's login-only mergedBy response and numeric-id fallback.
   f.setPR({ mergedBy: { login: "fixture-approver" } });
@@ -470,7 +475,8 @@ test("W9 finish records exact evidence, deletes scans, lists seed records and re
     assert.equal(value.blob, git(f.archive, "rev-parse", `${commit}:${path}`));
   }
   const objects = JSON.parse(readFileSync(f.statePath, "utf8"));
-  assert.equal(objects[`stillalone-scans-staging/scans/${document.replace("d001", "p002")}`], undefined);
+  assert.deepEqual(Object.keys(objects).filter(key => key.startsWith("stillalone-scans-")).sort(),
+    ["p001", "p001.page", "p0021", "p003"].map(scan));
 });
 
 // mutation: skip the set digest check
@@ -491,14 +497,21 @@ test("W10 a scan verification permission error stays incomplete", async t => {
   const result = await f.run("finish", ["--pr", "1"], { R2_ERROR: "1" });
   assert.match(result.stdout, /Withdrawal incomplete\. Material remains withheld\./);
   assert.match(result.stdout, /— Could not check scan object scans\/br-test\/INVENTED\.0\.0\.1\/p002\./);
+  assert.match(result.stdout, /— Could not check scan object scans\/br-test\/INVENTED\.0\.0\.1\/p002\.small\./);
 });
 
+// mutation: keep one of the four digests in the proposed entry.
 // mutation: omit the current sha256 from preview's hold edit.
 test("W11 preview prints headings, digest, reversible edits and siblings without writes", async t => {
   const f = await fixture(t);
   f.db.prepare("INSERT INTO publications VALUES (?, ?, 'withdrawn', 1)").run(document, document.slice(0, -5));
   const result = await f.run("preview", ["--pages", "p002"]); assert.equal(result.code, 0, result.stderr);
   for (const text of ["Preview withdrawal", "Environment", "Document or page", "Current revision", "Affected copies", "Page-list edit", "Sibling documents", "d002", "text: held", "scan: none", "sha256", hash("scan"), `--expect ${f.expect}`, "not a withdrawal"]) assert.ok(result.stdout.includes(text), text);
+  const list = JSON.parse(readFileSync(f.listPath, "utf8")), path = "projects/br-test/INVENTED.0.0.1.yaml";
+  list.pages[1] = JSON.parse(result.stdout.match(/^Page p002 change: .*; entry: (.*)$/m)![1]);
+  assert.deepEqual(list.pages[1], { page: 2, text: "held", scan: "none" });
+  const edited = validatePageList(path, JSON.stringify(list), null, true, { repository: "stillaloneorg/index-staging" });
+  assert.ok(edited.ok, JSON.stringify(edited));
   assert.equal(f.calls().some(a => a.includes("push") || a.includes("delete") || a.some((v: string) => /INSERT|UPDATE|DELETE/.test(v))), false);
 });
 
