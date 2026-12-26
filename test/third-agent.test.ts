@@ -3,7 +3,7 @@ import { compare, script, tokens, type Item } from "../src/desk/compare";
 import { topTier, topTierModels, topTierSql } from "../src/science/rule";
 import { beforeLooks, counts, crashTestDummy, db, fooFighter, rows, thirdChecked } from "./desk-fixtures";
 import { hash, now, randomId } from "../src/accounts/session";
-import { ask, keep, moonDust, returnLease, scan, send } from "../src/desk/leases";
+import { ask, firstReadLimit, keep, moonDust, returnLease, scan, send } from "../src/desk/leases";
 import { decideLine, eligible, recordReading } from "../src/desk/reading";
 import { nextLine, personLines, publicLine, publicScanObject, scanObject, settledPage, settledText } from "../src/desk/settle";
 import { bundle } from "../src/desk/publication";
@@ -1691,10 +1691,10 @@ describe("what people see", () => {
 
   it("Lines waiting for a third reading leave first reads open until they wait for a person", async () => {
     const s = await setup(), doc = await readPage(s);
-    // 501 more lines on the read page, each still waiting for its third reading.
-    await db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 501)
+    // More lines than the limit on the read page, each still waiting for its third reading.
+    await db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i <= ?3)
       INSERT INTO lines (id, unit, collection, status, opened_at) SELECT 'extra-' || i, ?1, ?2, 'open', 1 FROM n`)
-      .bind(doc.page.page, s.source.collection).run();
+      .bind(doc.page.page, s.source.collection, firstReadLimit).run();
     const next = await fixtures.document(s.source, 2, 1), last = await fixtures.document(s.source, 3, 1);
     await crashTestDummy("owner-d");
     const d = await fixtures.agent("reader-d", "owner-d", "grok", "grok-5");

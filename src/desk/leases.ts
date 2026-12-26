@@ -15,7 +15,7 @@ import { englishChoiceSql, englishPassages, englishSourceUnchanged, englishTaken
 import { write } from "./write";
 
 // Lines waiting for a person (`third` set); lines still waiting for the third agent do not slow first reads.
-export const firstReadLimit = 500;
+export const firstReadLimit = 4000;
 
 function firstReadAllowed(collection: "p.id" | "?2") {
   return `NOT EXISTS (SELECT 1 FROM lines ln JOIN units w ON w.id = ln.unit
