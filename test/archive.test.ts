@@ -2149,7 +2149,7 @@ describe("Archive collection, file and document states", () => {
       FROM files WHERE collection = 'us-bluebook'`).run();
     const read = async (query: string) => (await device(environment).get("/archive/us-bluebook?" + query)).text();
     const prepare = vi.spyOn(db, "prepare");
-    for (const [key, value, heading] of [["state", "NM", "232 files from New Mexico"], ["year", "1952", "575 files from 1952"]]) {
+    for (const [key, value, heading] of [["state", "NM", "9 files from New Mexico"], ["year", "1952", "9 files from 1952"]]) {
       prepare.mockClear();
       const html = await read(key + "=" + value);
       expect(html).toContain(heading);
@@ -2178,6 +2178,10 @@ describe("Archive collection, file and document states", () => {
     await db.prepare(`INSERT INTO units (id, collection, file, document, holder_page, state, text_use, opened_at, changed_at)
       VALUES ('us-bluebook/9/p001', 'us-bluebook', 'us-bluebook/9', 'us-bluebook/9/d000', 1, 'not_started', 'held', 1, 2)`).run();
     expect(await read("find=%25_")).toContain("0 files matching");
+    for (const query of ["state=NM", "year=1952"]) {
+      const shown = await read(query + "&dir=desc");
+      expect(shown).toContain("8 files from"); expect(shown).not.toContain("us-bluebook/9");
+    }
     await db.prepare("DROP TABLE file_titles").run();
     const fallback = await read("state=NM");
     expect(fallback).toContain('href="/archive/us-bluebook/1">us-bluebook/1</a>');

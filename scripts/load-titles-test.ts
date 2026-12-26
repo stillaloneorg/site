@@ -32,6 +32,8 @@ test("Check all ids before writing, parse the catalogue and protect its titles o
     ["Overseas, [BLANK] 1955", null, 1955],
     ["Hills, New Mex., January 1956", "NM", 1956],
     ["Hills, W. Va.", "WV", null],
+    ["March AFB, Calif., October 1950", "CA", 1950],
+    ["Washington, D C, January 1954", "DC", 1954],
   ];
   writeFileSync(cat, header + examples.map(([title], i) => `us-bluebook\t${i}\t${title}\r\n`).join("")
     + "us-bluebook\tx\t[BLANK], [BLANK]\nus-bluebook\ty\t[ILLEGIBLE], July 1948\nus-bluebook\tz\t\nother\ta\tIgnored\n");

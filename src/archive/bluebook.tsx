@@ -19,14 +19,14 @@ const grid = [
   "HI .. .. .. TX .. .. .. .. FL .. ..",
 ];
 
-export type FileFilter = { key: "state" | "year" | "find"; value: string; label: string; total?: number };
+export type FileFilter = { key: "state" | "year" | "find"; value: string; label: string };
 
 export function fileFilter(params: URLSearchParams): FileFilter | undefined {
   const single = (key: string) => params.getAll(key).length === 1 ? params.get(key)! : "";
   const code = single("state");
   const state = /^[a-zA-Z]{2}$/.test(code) ? code.toUpperCase() : "", year = single("year"), find = single("find").trim();
-  if (Object.hasOwn(states, state)) return { key: "state", value: state, label: "from " + stateName(state), total: states[state] };
-  if (Object.hasOwn(years, year)) return { key: "year", value: year, label: "from " + year, total: years[year] };
+  if (Object.hasOwn(states, state)) return { key: "state", value: state, label: "from " + stateName(state) };
+  if (Object.hasOwn(years, year)) return { key: "year", value: year, label: "from " + year };
   if (/^[^\p{Cc}]{2,60}$/u.test(find)) return { key: "find", value: find, label: `matching “${find}”` };
 }
 

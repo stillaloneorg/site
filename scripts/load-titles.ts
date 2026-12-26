@@ -13,7 +13,7 @@ const names = new Map<string, string>();
 for (const entry of [
   "AL Alabama Ala", "AK Alaska", "AZ Arizona Ariz", "AR Arkansas Ark",
   "CA California Calif Cal", "CO Colorado Colo", "CT Connecticut Conn", "DE Delaware Del",
-  "DC District_of_Columbia D.C DC", "FL Florida Fla", "GA Georgia Ga", "HI Hawaii",
+  "DC District_of_Columbia D.C D_C DC", "FL Florida Fla", "GA Georgia Ga", "HI Hawaii",
   "ID Idaho Ida", "IL Illinois Ill", "IN Indiana Ind", "IA Iowa Ia",
   "KS Kansas Kans Kan", "KY Kentucky Ky", "LA Louisiana La", "ME Maine Me",
   "MD Maryland Md", "MA Massachusetts Mass", "MI Michigan Mich", "MN Minnesota Minn",
@@ -29,7 +29,8 @@ for (const entry of [
   for (const alias of aliases) names.set(alias.toLowerCase().replaceAll("_", " "), code);
 }
 
-const dateStart = /January|February|March|April|May|June|July|August|September|October|November|December|\b19\d\d/;
+// A month starts a field: "March AFB" and "Augusta" are places.
+const dateStart = /(?:^|, *)(?:January|February|March|April|May|June|July|August|September|October|November|December)(?= *(?:,|-|\d|\[|$))|\b19\d\d/;
 function stateOf(title: string) {
   const head = title.split(dateStart, 1)[0].split("[ILLEGIBLE]", 1)[0];
   for (const part of head.split(",").reverse()) {
@@ -105,13 +106,14 @@ function main() {
       return JSON.parse(output)[0].results;
     } catch { throw new Error("wrangler failed on " + env); }
   }
+  const writes = [...batches(rows.values(), true)];
   for (const ids of batches(rows.values(), false)) {
     const missing = d1(`SELECT value AS file FROM json_each(${ids}) WHERE NOT EXISTS (SELECT 1 FROM files WHERE id = value)`);
     if (missing.length) throw new Error("Unknown files, nothing written:\n" + missing.map((row: Row) => row.file).join("\n"));
   }
   console.log(`${mode === "--apply" ? "Loading" : "Dry run:"} ${rows.size} titles on ${env}`);
   if (mode !== "--apply") return;
-  for (const batch of batches(rows.values(), true)) {
+  for (const batch of writes) {
     d1(`INSERT INTO file_titles (file, collection, title, source, state, year)
       SELECT value ->> '$.file', value ->> '$.collection', value ->> '$.title', value ->> '$.source',
         value ->> '$.state', value ->> '$.year' FROM json_each(${batch}) WHERE true

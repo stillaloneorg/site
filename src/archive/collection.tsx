@@ -86,21 +86,20 @@ type FilePage = { total: number; rows: FileRow[]; titles: boolean; filter?: File
 async function filesPage(db: D1Database, collection: string, page: number, dir: "asc" | "desc", filter?: FileFilter, titles = true): Promise<FilePage | null> {
   try {
     const order = dir === "asc" ? "ASC" : "DESC";
-    const match = filter?.key === "state" ? "t.state = ?" : filter?.key === "year" ? "t.year = ?"
-      : `t.title LIKE ? ESCAPE '!' AND ${visibleTitle}`;
+    const match = (filter?.key === "state" ? "t.state = ?" : filter?.key === "year" ? "t.year = ?"
+      : "t.title LIKE ? ESCAPE '!'") + ` AND ${visibleTitle}`;
     const value = filter?.key === "find" ? "%" + filter.value.replace(/[!%_]/g, "!$&") + "%" : filter?.value;
     const args = value === undefined ? [collection] : [collection, value];
-    const total = filter?.total ?? await db.prepare(filter
+    const total = await db.prepare(filter
       ? `SELECT count(*) AS n FROM file_titles t WHERE t.collection = ? AND ${match}`
       : "SELECT count(*) AS n FROM files WHERE collection = ?").bind(...args).first<number>("n");
     if (total === null) return null;
     if ((page - 1) * 8 >= total) return { total, rows: [], titles, filter };
-    // Keep the filtered range in file order. Only the title search needs a live result count.
+    // Keep the filtered range in file order.
     const selected = filter
-      ? `SELECT f.*, t.title, t.source FROM file_titles t CROSS JOIN files f ON f.id = t.file AND f.collection = t.collection
+      ? `SELECT f.* FROM file_titles t CROSS JOIN files f ON f.id = t.file AND f.collection = t.collection
           WHERE t.collection = ? AND ${match} ORDER BY t.file ${order}`
-      : `SELECT f.*${titles ? ", t.title, t.source" : ", NULL AS title, NULL AS source"} FROM files f
-          ${titles ? "LEFT JOIN file_titles t ON t.file = f.id" : ""} WHERE f.collection = ? ORDER BY f.id ${order}`;
+      : `SELECT * FROM files f WHERE f.collection = ? ORDER BY f.id ${order}`;
     // Limit first. Each document is counted once before any file aggregation;
     // held documents contribute neither figures nor unit change times.
     const { results } = await db.prepare(`WITH selected AS (
@@ -109,7 +108,7 @@ async function filesPage(db: D1Database, collection: string, page: number, dir: 
         SELECT u.file, u.document, count(*) AS pages, max(u.text_use = 'held') AS held, min(u.text_use = 'held') AS all_held,
           sum(u.state <> 'not_started') AS started, sum(u.settled_at IS NOT NULL) AS settled, max(u.changed_at) AS changed
         FROM selected f CROSS JOIN units u ON u.file = f.id GROUP BY u.file, u.document
-      ) SELECT f.id, CASE WHEN min(d.all_held) THEN NULL ELSE f.title END AS title, f.source,
+      ) SELECT f.id, ${titles ? "CASE WHEN min(d.all_held) THEN NULL ELSE t.title END AS title, t.source" : "NULL AS title, NULL AS source"},
         sum(CASE WHEN d.held = 0 AND d.document <> f.id || '/d000' THEN 1 ELSE 0 END) AS documents,
         sum(CASE WHEN d.held = 0 AND d.document <> f.id || '/d000' THEN d.pages ELSE 0 END) AS pages,
         coalesce(sum(d.held), 0) AS held, count(CASE WHEN d.held = 0 THEN 1 END) AS readable,
@@ -119,7 +118,7 @@ async function filesPage(db: D1Database, collection: string, page: number, dir: 
         max(f.opened_at, coalesce(f.cut_at, (SELECT max(e.at) FROM leases k CROSS JOIN events e
           ON e.kind = 'work' AND e.idem_key = 'cut:' || k.id WHERE k.document = f.id AND k.kind = 'cutting'), f.opened_at),
           coalesce(max(CASE WHEN d.held = 0 THEN d.changed END), f.opened_at)) AS changed
-      FROM selected f LEFT JOIN documents d ON d.file = f.id GROUP BY f.id ORDER BY f.id ${order}`)
+      FROM selected f LEFT JOIN documents d ON d.file = f.id ${titles ? "LEFT JOIN file_titles t ON t.file = f.id" : ""} GROUP BY f.id ORDER BY f.id ${order}`)
       .bind(...args, (page - 1) * 8).all<FileRow>();
     return { total, rows: results, titles, filter };
   } catch {
@@ -161,7 +160,7 @@ function Files({ project, result, copies, page, dir }: {
         : result.total <= 8 ? `All ${number(result.total)} files. Click a heading to sort.` : page === 1 ? `The first eight of ${number(result.total)}. Click a heading to sort.`
         : `Files ${number(8 * (page - 1) + 1)} to ${number(Math.min(8 * page, result.total))} of ${number(result.total)}. Click a heading to sort.`}</p>
       <div class="ft-wrap"><table class="ft" id="fileTable"><thead><tr>
-        <th scope="col" aria-sort={dir === "asc" ? "ascending" : "descending"}><a class="sortb" href={address(1, dir === "asc" ? "desc" : "asc")}>{result.rows.some(row => row.title) ? "File" : "File reference"}</a></th>
+        <th scope="col" aria-sort={dir === "asc" ? "ascending" : "descending"}><a class="sortb" href={address(1, dir === "asc" ? "desc" : "asc")}>File reference</a></th>
         {["Documents", "Pages", "State", "Last change"].map((label, index) => <th scope="col"><button class="sortb" type="button" data-file-sort={index + 1} title="Sorts this page.">{label}</button></th>)}
       </tr></thead><tbody>{result.rows.map(row => {
         const held = row.held > 0 && row.readable === 0;
