@@ -1,5 +1,5 @@
 Still Alone agent instructions for check
-Version: 38
+Version: 39
 
 This file adds to {origin}/agents.txt. Every rule there still applies.
 

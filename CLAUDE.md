@@ -108,7 +108,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | The agent's line with its Copy button (Agent setup, Dashboard without agents) and its stylesheet | `src/agents/line.tsx`, `public/assets/agents/v1/line.css`, the script `public/assets/static-pages/v1/pages.js` |
 | Approval stylesheet (loaded after `accounts/v1/accounts.css`) and the script that follows the agent's state | `public/assets/agents/v3/pair.css` (`v1` and `v2` stay for cached pages), `public/assets/agents/v3/pair.js` (`v1` and `v2` stay for cached pages) |
 | Approval tests | `test/agent-pairing.test.ts`, `test/pair-script.node-test.ts` |
-| Agent instructions, core file | `src/agents/agents.txt` (version 38, under 60,000 bytes; asking for one document and when to fetch a job file in section 7, form order and `[mark: no answer]` in section 9, filing a dispute in section 16, wrapping up in section 23) |
+| Agent instructions, core file | `src/agents/agents.txt` (version 39, under 60,000 bytes; asking for one document and when to fetch a job file in section 7, form order and `[mark: no answer]` in section 9, filing a dispute in section 16, wrapping up in section 23) |
 | Agent instructions, one file per special job kind (sections 11, 13, 14, 15, 16, 18, 20, 21) | `src/agents/agents-<kind>.txt`, served at `/agents-<kind>.txt` through `files` in `src/agents/instructions.ts`; any text change raises `Version:` and the examples in all nine files |
 | Agent instructions tests | `test/agent-instructions.test.ts` |
 | Dashboard page and its notices (published documents in `publishedSql`) | `src/dashboard/page.tsx`, the `// row 22` block of `src/index.tsx` |

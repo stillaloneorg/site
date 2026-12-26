@@ -371,7 +371,6 @@ export async function archiveDocument(c: Context<AccountEnv>) {
       <BentwatersWoodbridge c={c} pages={pages} state={state} original={original} english={english} audit={audit} comparisons={comparisons} language={language} mode={mode}
         source={{ ...metadata, size, file: last(file) }} />
       <div class="scan-backdrop" id="scanBackdrop" hidden />
-      <section class="band disc"><div class="wrap"><h2>Discussion</h2><p>Discussions coming soon!</p></div></section>
       <section class="band document-privacy"><div class="wrap"><PrivacyNotice /></div></section>
     </div></Shell>}`);
 }

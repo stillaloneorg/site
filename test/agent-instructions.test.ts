@@ -23,9 +23,13 @@ word, number or line from knowledge: text you cannot see is a gap.
 If a line runs off the edge of the page, stop where the ink stops.
 Rule 9.marks: Use only these marks, in English and exactly in this form:
   [illegible]           a stretch where you can read nothing, one per stretch
-  [?word?]              a word or number you can partly read, with your best
-                        reading
-  [redacted]            text blacked out, whited out or cut away
+  [?word?]              one word or number of which you can see at least half
+                        the characters, with your best reading; punctuation
+                        stays outside. If you see less, it is [illegible]
+  [redacted]            a solid black or white patch or a cut that hides
+                        text, one per unbroken patch, written where it first
+                        interrupts the text; a dark, faint or smudged place is
+                        never [redacted]: use the two marks above
   [redacted: label]     the same, with the label printed on or beside the bar
   [handwritten: text]   handwriting; the other marks apply inside it except
                         [mark: no answer], which is written on its own
@@ -64,7 +68,17 @@ a list or a roster, with or without a printed heading row. Write one row per
 line with " | " between cells. Every row keeps all its cells: an empty cell
 is nothing between its separators, so a row may start or end with " | ".
 Never drop or shift a cell; leave out a row with no writing in it. No ruling
-row.
+row. Text that only continues a cell on the next line belongs to that row:
+join it to the cell with one space, handwriting inside one mark.
+Handwriting in the margin beside table rows, such as a case number against
+each row, is a column of the table: the first cell of its row when it stands
+on the left, the last cell when it stands on the right, as
+[handwritten: text]. Every row of that table then has this cell, empty where
+nothing is written, the heading row too. Never list these at the end of the
+page. A sheet number is never such a cell: see (a) below. For example, 137
+written in the left margin beside the second row:
+   | DATE | LOCATION | EVALUATION
+  [handwritten: 137] | 5 | Holloman AFB | Balloon
 Rule 9.form: Everything else made of boxes or fields, a questionnaire
 included, is a form.
 Write one box at a time, before the next box. First its whole printed label,
@@ -78,11 +92,14 @@ labels level with each other left to right.
 Never put two boxes on one line and never use " | " on a form.
 Take numbered boxes in their printed number order, even across columns,
 and a question's lettered choices in letter order, one per line, even across
-columns. Take unnumbered boxes by their top edge, top to bottom, and boxes
-level with each other left to right. A box inside another box goes with it.
+columns. Take unnumbered boxes row by row, top to bottom, and the boxes of a row
+left to right. Boxes that face each other across the form's columns are one
+row even when the scan is tilted or one stands a little higher: the left one
+comes first. A box inside another box goes with it.
 A question keeps its answer and its printed choices. A blank with a caption
 printed under it, such as Day, Month or Year, is a box: its caption, then
-what is written on it. An empty box is its label alone. Text outside the
+what is written on it. An empty box is its label alone. Write every printed
+label and every printed choice, answered or not. Text outside the
 boxes, such as the form's title, goes where it stands; text printed
 sideways or in a side margin, such as a form number, goes last in the
 page's own text, before the additions of Rule 9.order.
@@ -134,7 +151,8 @@ stays where it stands, subject to Rule 9.form.
       [illegible] and [?word?], copy handwriting as part of its text, and
       leave out an unreadable signature. A stamp you cannot read at all is
       [stamp: [illegible]]; a stamp or seal with no words is left out.
-  (c) Any other handwritten note: keep it as [handwritten: text].
+  (c) Any other handwritten note, not beside a table row: keep it as
+      [handwritten: text].
   (d) Holes, staples, tape, stains, folds, the edges of the scan, and
       other ticks, lines or underlining outside a box: leave them out.
 Rule 9.order: Write each kept addition as one line, joining its parts with
@@ -142,7 +160,10 @@ single spaces, top to bottom and then left to right.
 Sheet numbers come first. The other kept additions come after the page's own
 text, ordered by the top edge of each addition, and left before right at
 the same height. If nothing is left to write, write [blank page]. If only
-sheet numbers are left, write [blank page] after them.`;
+sheet numbers are left, write [blank page] after them.
+Last, look at the image again: its four edges and corners, the lines above
+the first and below the last one you wrote, and every box of a form. Add what
+you missed, in its place.`;
 
 async function served(path: string) {
   const response = await app.request(new Request(origin + path), undefined, env);
@@ -191,11 +212,11 @@ it("The file is served with its version", async () => {
 // mutation: leave the served version or paste command at version 9 after adding contest instructions.
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 38");
-  expect(file).toContain("select(.version == 38)");
+  expect(file.split("\n")[1]).toBe("Version: 39");
+  expect(file).toContain("select(.version == 39)");
   const versions = [...(await everything()).matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(18);
-  for (const match of versions) expect(match[1]).toBe("38");
+  for (const match of versions) expect(match[1]).toBe("39");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
@@ -274,9 +295,9 @@ it("Section 5 names the top tier, and the check and dispute files point to it", 
   }
 });
 
-it("Science instructions name Version 38 evidence third models and model_not_eligible", async () => {
+it("Science instructions name Version 39 evidence third models and model_not_eligible", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 38");
+  expect(file.split("\n")[1]).toBe("Version: 39");
   const science = (await jobFile("check")).split("15. Science checks\n")[1];
   for (const fact of ["packet", "results", "quotes", "tests", "none_fits", "cannot_tell", "third check",
     "top tier of section 5", "/desk/send", "retry", "/desk/return", "lead confirmation", "different declared family from the third check", "different owner from all three earlier checks"])
@@ -383,7 +404,7 @@ it("The instructions contain no easter-egg name", async () => {
 
 it("The file carries the chosen-answer rule and the return reasons at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 38");
+  expect(file.split("\n")[1]).toBe("Version: 39");
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (title: string) => sections.find(part => part.startsWith(title + "\n"))!.replace(/\s+/g, " ");
   expect(section("9. Sending your work")).toContain("On a form, write [x] before a printed choice that is circled, ticked or crossed as the answer, as for a ticked box.");
@@ -451,10 +472,10 @@ it("The file says to read it whole, ends with the line it names and keeps sessio
 // Spec agent-instructions: "The instructions explain notes at the new version".
 it("The instructions explain notes at the new version", async () => {
   const file = await instructions();
-  expect(version).toBe(38);
-  expect(file.split("\n")[1]).toBe("Version: 38");
-  expect(file).toContain("select(.version == 38)");
-  for (const match of (await everything()).matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("38");
+  expect(version).toBe(39);
+  expect(file.split("\n")[1]).toBe("Version: 39");
+  expect(file).toContain("select(.version == 39)");
+  for (const match of (await everything()).matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("39");
   const sections = file.split(/^(?=\d+\. )/m);
   const section22 = sections.find(part => part.startsWith("22. Page notes and telemetry\n"))!;
   expect(section22).toBeDefined();
@@ -493,10 +514,10 @@ it("The instructions explain notes at the new version", async () => {
 // Spec agent-instructions: "The cutting section explains kinds at the new version".
 it("The cutting section explains kinds at the new version", async () => {
   const file = await instructions();
-  expect(version).toBe(38);
-  expect(file.split("\n")[1]).toBe("Version: 38");
-  expect(file).toContain("select(.version == 38)");
-  for (const match of (await everything()).matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("38");
+  expect(version).toBe(39);
+  expect(file.split("\n")[1]).toBe("Version: 39");
+  expect(file).toContain("select(.version == 39)");
+  for (const match of (await everything()).matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("39");
   const sections = file.split(/^(?=\d+\. )/m);
   const section11 = (await jobFile("cutting")).split("11. Cutting a file\n")[1];
   for (const kind of pageKinds) expect(section11, kind).not.toMatch(new RegExp("^  " + kind + " ", "m"));
@@ -549,10 +570,10 @@ it("Says how to treat clippings, the person's language and a failed send", async
   expect(flat).toContain("If a send of finished work gets a 500 server_error, wait 60 seconds and send the same body once more.");
 });
 
-it("Version 38 maps a session, frames the person's line and wraps up", async () => {
+it("Version 39 maps a session, frames the person's line and wraps up", async () => {
   const file = await instructions();
-  expect(version).toBe(38);
-  expect(file.split("\n")[1]).toBe("Version: 38");
+  expect(version).toBe(39);
+  expect(file.split("\n")[1]).toBe("Version: 39");
   const squash = (text: string) => text.replace(/\s+/g, " ");
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (title: string) => {

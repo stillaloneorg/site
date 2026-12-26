@@ -120,10 +120,10 @@ it("P8 audited is shown only for a closed published text row checked by the thir
   expect(row(await page())).toContain("audited");
   await db.exec("UPDATE science_items SET c_event = NULL"); expect(row(await page())).not.toContain("audited");
 });
-it.each(["text", "signal"] as const)("P9 published leads have addressable blocks date limitations checks and discussions for %s", async path => {
+it.each(["text", "signal"] as const)("P9 published leads have addressable blocks date limitations and checks for %s", async path => {
   await seed(path); await checks(); await db.exec("UPDATE science_items SET lead = 1, final = 'none_fits'"); await published();
   const html = await page(), id = path === "text" ? "entry-1" : "candidate-1";
-  for (const word of ['id="' + id + '"', 'id="lead-' + id + '"', 'href="#lead-' + id + '"', "Unexplained so far after checks:", "Source", "Date", path === "text" ? "1800-01-01" : "2026-01-01", "Limitations", path === "text" ? "A transcription" : "Reduced frame", "Checks made", "Coverage: 8 of 10 frames", "Discussions coming soon!"]) expect(html).toContain(word);
+  for (const word of ['id="' + id + '"', 'id="lead-' + id + '"', 'href="#lead-' + id + '"', "Unexplained so far after checks:", "Source", "Date", path === "text" ? "1800-01-01" : "2026-01-01", "Limitations", path === "text" ? "A transcription" : "Reduced frame", "Checks made", "Coverage: 8 of 10 frames"]) expect(html).toContain(word);
 });
 it.each(["text", "signal"] as const)("A published searched parent with no items says Searched nothing found and keeps source domain revision for %s", async path => {
   await seed(path); await published();
