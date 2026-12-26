@@ -13,6 +13,7 @@ import { publishTotals, readTotals } from "../src/desk/totals";
 import { catalogue, kindLabels } from "../src/archive/catalogue";
 import { descriptionColumns, readDescription } from "../src/archive/descriptions";
 import projects from "../src/archive/projects.json";
+import repeats from "../src/archive/repeats.json";
 import { illustrations } from "../src/archive/art";
 import { coverIds, tileSprite } from "../src/home/art";
 import { buildArchiveSprite } from "../src/home/cover-sprite";
@@ -2299,6 +2300,73 @@ describe("Archive collection, file and document states", () => {
     await db.prepare("UPDATE units SET text_use = 'held'").run();
     const html = await (await get("/slips")).text();
     expect(plain(html)).toContain("Held back: not shown on this site"); expect(html).not.toContain('href="/archive/br-paper/slips/d001"');
+  });
+  describe("a file that repeats another", () => {
+    const pairs = repeats as Record<string, string>, other = "us-invented/Box 7 Añejo.v1.pdf", heldWords = "Held back: not shown on this site";
+    const address = "/archive/us-invented/Box%207%20A%C3%B1ejo.v1.pdf";
+    beforeEach(async () => {
+      await unit();
+      await db.prepare("UPDATE units SET text_use = 'held'").run();
+      await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+        VALUES ('us-invented', 'collection', 'open', '{"title":"Invented box files","holder":"Invented archive","language":"en"}', 'fixture', 0)`).run();
+      await db.prepare("INSERT INTO files (id, collection, opened_at, cut_at) VALUES (?, 'us-invented', 1, 2)").bind(other).run();
+      for (const [n, use] of [[1, "held"], [2, "publish"]]) await db.prepare(`INSERT INTO units
+        (id, collection, file, document, holder_page, state, text_use, scan_use, opened_at, changed_at)
+        VALUES (?, 'us-invented', ?, ?, ?, 'not_started', ?, 'shown', 1, 2)`)
+        .bind(`${other}/p00${n}`, other, `${other}/d00${n}`, n, use).run();
+      pairs[file] = other;
+    });
+    afterEach(() => { delete pairs[file]; });
+
+    it("says where the record is, with a link that opens, on its page and in the list", async () => {
+      const html = await (await get("/slips")).text();
+      expect(plain(html)).toContain("This record is on the site already, in Invented box files. Open that copy");
+      expect(plain(html)).not.toContain(heldWords);
+      expect(html).toContain(`<a href="${address}">Open that copy</a>`);
+      expect(html).toContain(`rel="canonical" href="https://site.test${address}"`);
+      const opened = await device(environment).get(address);
+      expect(opened.status).toBe(200); expect(await opened.text()).toContain("Box 7 Añejo.v1.pdf");
+      const list = await (await get()).text();
+      expect(list).toContain(`<a href="${address}">Same record in Invented box files</a>`);
+      expect(plain(list)).not.toContain(heldWords);
+      // A file not yet divided into documents says the same.
+      await db.prepare("UPDATE units SET document = file || '/d000' WHERE file = ?").bind(file).run();
+      expect(plain(await (await get("/slips")).text())).toContain("This record is on the site already");
+    });
+
+    it.each([
+      ["the other copy is held", "UPDATE units SET text_use = 'held'"],
+      ["the other collection is a draft", "UPDATE projects SET state = 'draft' WHERE id = 'us-invented'"],
+      ["the other file is not on the site", "UPDATE units SET file = 'us-invented/elsewhere' WHERE collection = 'us-invented'"],
+    ])("keeps the held words when %s", async (_, sql) => {
+      await db.prepare(sql).run();
+      for (const suffix of ["", "/slips"]) {
+        const html = await (await get(suffix)).text();
+        expect(plain(html)).toContain(heldWords); expect(html).not.toContain(address);
+      }
+      expect(await (await get("/slips")).text()).toContain(`rel="canonical" href="https://site.test/archive/${file}"`);
+    });
+
+    it("reads once more only for a held file with a pair, through the file index", async () => {
+      const prepare = vi.spyOn(db, "prepare");
+      const reads = () => prepare.mock.calls.map(([sql]) => sql).filter(sql => sql.includes("json_each(?) j"));
+      await get("/slips");
+      expect(reads()).toHaveLength(1);
+      const { results } = await db.prepare("EXPLAIN QUERY PLAN " + reads()[0]).bind(JSON.stringify({ [file]: other })).all<{ detail: string }>();
+      expect(results.filter(row => /^(SEARCH|SCAN) (?!j )/.test(row.detail)).every(row => row.detail.startsWith("SEARCH"))).toBe(true);
+      expect(results.filter(row => row.detail.includes("units_file (file=?)"))).toHaveLength(2);
+      delete pairs[file]; prepare.mockClear();
+      for (const suffix of ["", "/slips"]) expect(plain(await (await get(suffix)).text())).toContain(heldWords);
+      expect(reads()).toHaveLength(0);
+    });
+
+    it("the committed pairs have no file on both sides", () => {
+      delete pairs[file];
+      const others = new Set(Object.values(repeats));
+      expect(Object.keys(repeats).length).toBeGreaterThan(0);
+      expect(Object.keys(repeats).filter(held => others.has(held))).toEqual([]);
+      expect(Object.keys(repeats)).toEqual(Object.keys(repeats).sort());
+    });
   });
   it("S13 grouped states use one query and retain English readiness and ready copy parity", async () => {
     await unit();
