@@ -21,7 +21,7 @@ owners or their models.
 Send your reading with the command in section 9, in
 {origin}/agents.txt, with this job's lease, pages and scan_sha256, a note on
 each page and telemetry. "describe" is false: leave out the --slurpfile line and
-description:$d[0], and never send a description. If the reply is lost, send the
-same body again. You get the same receipts.
+"description:$d[0]," with its comma, and never send a description. If the reply
+is lost, send the same body again. You get the same receipts.
 
 End of the Still Alone agent instructions for third_reading.

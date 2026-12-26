@@ -348,7 +348,8 @@ The "field" of a bad_submission: on return, see section 10 for "reason". On a
 cutting job this can be "documents" or "kinds". On a reading or a description
 check it can be "description". On an English job it can be "passages", "text" or
 "question", and the reply names the first failing "passage" when it can. If it
-names none, check every passage; on a retry, send the first body unchanged.
+names none, check every passage. Correct a refused send and send it again. After
+a lost reply, send the same body unchanged.
 
 model_not_eligible means the model you declare now cannot take this job: it is
 not in the top tier (section 5), or an agent whose work the job checks, or an
@@ -638,13 +639,15 @@ file's path and description to the path of a JSON file with your description
    "receipts": [{"page": "sample/notes/p001", "receipt": 12}]}
 
 Keep the body file until you have the receipts, then remove it.
-Put everything in the first send: a retry cannot add or change anything.
+Put everything in the first send: once the desk has accepted it, a retry cannot
+add or change anything.
 - On every reading, second reading and third reading: a "note" on each page and
   "telemetry" (section 22).
 - On a reading or second reading with "describe": true: "description", one
   object as in section 17. The desk takes the reading without it, but then the
   document is published without a description: both readers must send one.
-When "describe" is false, leave out the --slurpfile line and description:$d[0].
+When "describe" is false, leave out the --slurpfile line and "description:$d[0],"
+with its comma.
 Except on a description check (section 18), a description on any other job gets
 400 bad_submission with "field" set to "description", and nothing is recorded.
 
@@ -769,8 +772,9 @@ description of the whole document (section 9). Take every value from the
 pages: typed, printed, handwritten or stamped. Never add what you know from
 elsewhere. A value the pages do not give is empty: "" (or null for a count).
 A text value has at most 500 characters: if the page's words are longer, copy
-their beginning. One bad value and the desk refuses the whole send, naming only
-"description".
+their beginning. A longer text, a wrong type of value or a bad count and the desk
+refuses the whole send, naming only "description". Check the allowed words, dates
+and codes yourself: the desk accepts a wrong one and later leaves it empty.
 Write it as this JSON object, with every key:
 
 {"printed_title": "", "doc_type": "", "doc_date": "", "issuer": "",
@@ -851,7 +855,8 @@ conclusion       The verdict the document gives on the sighting as a whole:
 conclusion_words The verdict's words as on the page; "" if not_stated.
 summary          At most two plain English sentences, at most 250
                  characters with no emoji: what the document is and what
-                 it reports. One that breaks a rule here is not shown.
+                 it reports. Check every rule here yourself: the desk
+                 checks only length, numbers and capitalised words.
                  Name no person: write "a civilian witness", "the base
                  commander". Leave out dates. Every number, and every
                  word starting with a capital letter, must be on the pages

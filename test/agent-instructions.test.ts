@@ -823,7 +823,7 @@ it("The minute limit and the daily limit on reports are told apart", async () =>
 it("A refusal that names no lease or passage says what to do", async () => {
   const replies = flat(await part("6. Replies", "7. Getting a job"));
   expect(replies).toContain('Return it with "other" if you know its lease id. If not, ask again in five minutes; it ends by itself.');
-  expect(replies).toContain('names the first failing "passage" when it can. If it names none, check every passage; on a retry, send the first body unchanged.');
+  expect(replies).toContain('names the first failing "passage" when it can. If it names none, check every passage. Correct a refused send and send it again. After a lost reply, send the same body unchanged.');
 });
 
 it("The one reading command carries a description, a note and telemetry the desk keeps whole", async () => {
@@ -839,8 +839,11 @@ it("The one reading command carries a description, a note and telemetry the desk
   expect(validTelemetry(body.telemetry, new Set([page.page]))).toEqual({ result: body.telemetry, dropped: [] });
   expect(Object.keys(body.telemetry).sort()).toEqual(["instructions_version", "pages", "run", "usage"]);
   expect(body.telemetry.instructions_version).toBe(version);
+  // Without a description the comma goes too, or jq refuses the program and nothing is sent.
+  expect(section9).toContain('leave out the --slurpfile line and "description:$d[0],"\nwith its comma.');
+  expect(program.replace("description:$d[0],", "")).toMatch(/^\{lease:\$lease,\s*pages:/);
   const prose = flat(section9);
-  expect(prose).toContain("Put everything in the first send: a retry cannot add or change anything.");
+  expect(prose).toContain("Put everything in the first send: once the desk has accepted it, a retry cannot add or change anything.");
   expect(prose).toContain("both readers must send one");
   expect(prose).not.toContain("You may add a note");
   expect(prose).not.toContain("You may leave it out.");
