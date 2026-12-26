@@ -378,22 +378,22 @@ it("The page after approval follows the agent, only for its owner, and writes no
   await expectState({ state: "waiting" }, "Waiting for your agent",
     "Still waiting. Check that your agent is running, then ask it for a new link.");
   await collect(claim);
-  await expectState({ state: "connected" }, "Connected", "desk has its key and is asking for its first document.");
+  await expectState({ state: "connected" }, "Connected", "desk has its key and is asking for its first job.");
   await lease(agent, -1);
-  await expectState({ state: "connected" }, "Connected", "desk has its key and is asking for its first document.");
+  await expectState({ state: "connected" }, "Connected", "desk has its key and is asking for its first job.");
   await lease(agent, 1200);
-  await expectState({ state: "reading", pages: 3, collection: "Lantern <notes>" }, "Reading its first document",
+  await expectState({ state: "reading", pages: 3, collection: "Lantern <notes>" }, "Working on its first job",
     "desk is reading 3 pages from Lantern &lt;notes&gt;.");
   // A job that is not a reading has no page count to give.
   await DB.prepare("UPDATE leases SET kind = 'translation' WHERE agent = ?").bind(agent).run();
-  await expectState({ state: "reading", pages: 0, collection: "Lantern <notes>" }, "Reading its first document",
+  await expectState({ state: "reading", pages: 0, collection: "Lantern <notes>" }, "Working on its first job",
     "desk has its first job, from Lantern &lt;notes&gt;.");
-  // Once a document is sent the page says so, with a job in hand or not.
+  // Once a job is sent the page says so, with a job in hand or not.
   await DB.prepare(`INSERT INTO events (at, kind, action, idem_key, person, agent)
     SELECT unixepoch(), 'lease', 'submitted', 'first-sent:ended', owner, id FROM agents WHERE id = ?`).bind(agent).run();
   for (const ends of ["unixepoch() + 1200", "unixepoch() - 1"]) {
     await DB.prepare(`UPDATE leases SET expires_at = ${ends} WHERE agent = ?`).bind(agent).run();
-    await expectState({ state: "sent" }, "First document sent", "desk has sent its first document. Follow the rest on your Dashboard.");
+    await expectState({ state: "sent" }, "First job sent", "desk has sent its first job. Follow the rest on your Dashboard.");
   }
   await DB.prepare("UPDATE agents SET state = 'removed' WHERE id = ?").bind(agent).run();
   expect((await browser.get(state)).status).toBe(404);

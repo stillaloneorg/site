@@ -148,8 +148,8 @@ async function signInFromCard(client: Device, path = dashboard) {
 function addAgent(owner: string, name: string, state = "active", {
   held = 0, family = "claude", called = null,
 }: { held?: number; family?: string; called?: number | null } = {}) {
-  return db.prepare(`INSERT INTO agents (id, owner, name, state, family, model, held, created_at, last_call)
-    VALUES (?, ?, ?, ?, ?, 'desk-model', ?, 1, ?)`).bind(name, owner, name, state, family, held, called).run();
+  return db.prepare(`INSERT INTO agents (id, owner, name, state, family, model, held, created_at, last_call, key_hash)
+    VALUES (?1, ?2, ?3, ?4, ?5, 'desk-model', ?6, 1, ?7, 'key-' || ?1)`).bind(name, owner, name, state, family, held, called).run();
 }
 
 function lease(agent: string, target: string, kind = "reading", ends = now() + 1200) {
@@ -671,6 +671,24 @@ it("An invalid name keeps the reworked page", async () => {
   expect(html).toContain('id="steps"');
   const open = await elements(html, 'details[open] form[action="/agent-setup"]');
   expect(open.some(f => hidden(f.html, "agent") === target && hidden(f.html, "act") === "rename")).toBe(true);
+});
+
+// mutation: show an agent without its key as "Active", or keep it waiting after its 15 minutes.
+it("An agent that has not collected its key waits for 15 minutes, then says its setup expired", async () => {
+  const id = await owner(), at = now();
+  const expired = "Setup expired. Remove this agent and pair again.";
+  for (const [name, state, age, held] of [["Fresh desk", "active", 0, 0], ["Late desk", "active", 900, 0], ["Late held desk", "active", 900, 1], ["Paused desk", "paused", 0, 0]] as const) {
+    await addAgent(id, name, state, { held });
+    await db.prepare("UPDATE agents SET key_hash = NULL, created_at = ? WHERE id = ?").bind(at - age, name).run();
+  }
+  for (const html of [await get(setup), between(await get(dashboard), "My agents", "In my hands now")]) {
+    expect((await row(html, "Fresh desk")).text).toContain("Waiting for agent");
+    expect((await row(html, "Late desk")).text).toContain(expired);
+    // A hold outlives a new pairing, so it is what the owner must see.
+    expect((await row(html, "Late held desk")).text).toContain("Held");
+    expect((await row(html, "Paused desk")).text).toContain("Paused");
+    expect(html).not.toContain(">Active<");
+  }
 });
 
 it("Both pages agree", async () => {

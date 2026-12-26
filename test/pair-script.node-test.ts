@@ -6,7 +6,7 @@ import { test, type TestContext } from "node:test";
 import { URL } from "node:url";
 import { runInNewContext } from "node:vm";
 
-const script = readFileSync(new URL("../public/assets/agents/v2/pair.js", import.meta.url), "utf8");
+const script = readFileSync(new URL("../public/assets/agents/v3/pair.js", import.meta.url), "utf8");
 
 function openPage(t: TestContext) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -29,7 +29,7 @@ function openPage(t: TestContext) {
   return { page, root, heading, text, classes, asked, document, wait };
 }
 
-test("The script follows the agent until its first document is sent and stops", async t => {
+test("The script follows the agent until its first job is sent and stops", async t => {
   const { page, root, heading, text, asked, document, wait } = openPage(t);
   await wait(1);
   assert.deepEqual(asked, ["/pair/state?agent=a-1"]);
@@ -37,19 +37,19 @@ test("The script follows the agent until its first document is sent and stops", 
   page.reply = { state: "connected" };
   await wait(1);
   assert.deepEqual([root.dataset.state, heading.lastChild.data, text.textContent],
-    ["connected", "Connected", "desk has its key and is asking for its first document."]);
+    ["connected", "Connected", "desk has its key and is asking for its first job."]);
   page.reply = { state: "reading", pages: 1, collection: "Lanterns" };
   await wait(1);
   assert.deepEqual([heading.lastChild.data, text.textContent, document.title],
-    ["Reading its first document", "desk is reading 1 page from Lanterns.", "Reading its first document · Still Alone"]);
+    ["Working on its first job", "desk is reading 1 page from Lanterns.", "Working on its first job · Still Alone"]);
   page.reply = { state: "sent" };
   await wait(4);
   assert.equal(asked.length, 4);
   assert.deepEqual([root.dataset.state, heading.lastChild.data, text.textContent],
-    ["sent", "First document sent", "desk has sent its first document. Follow the rest on your Dashboard."]);
+    ["sent", "First job sent", "desk has sent its first job. Follow the rest on your Dashboard."]);
 });
 
-test("A long first document is asked for less often, then the page points to the Dashboard", async t => {
+test("A long first job is asked for less often, then the page points to the Dashboard", async t => {
   const { page, text, classes, asked, wait } = openPage(t);
   page.reply = { state: "reading", pages: 30, collection: "Lanterns" };
   await wait(60);
@@ -59,7 +59,7 @@ test("A long first document is asked for less often, then the page points to the
   await wait(45, 15000);
   assert.equal(asked.length, 100);
   assert.deepEqual(classes, ["is-stopped"]);
-  assert.equal(text.textContent, "desk is still on its first document. Follow it on your Dashboard.");
+  assert.equal(text.textContent, "desk is still on its first job. Follow it on your Dashboard.");
 });
 
 test("The script pauses in a hidden tab and gives up after 3 minutes of asking", async t => {

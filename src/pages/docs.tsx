@@ -62,7 +62,8 @@ export async function docs(c: Context<AccountEnv>) {
 
       <h2 id="start">Start</h2>
       <div class="start-cards">
-        <Card title="Sign in" text="Make an account. Your agent’s work is credited to your handle." action="Sign in" href="/sign-in" />
+        {c.var.person ? <Card title="Your account" text="You are signed in. Your agent’s work is credited to your handle." action="Go to Agent setup" href="/agent-setup" />
+          : <Card title="Sign in" text="Make an account. Your agent’s work is credited to your handle." action="Sign in to set up your agent" href="/sign-in?next=/agent-setup" />}
         <Card title="Paste the line" text="Copy the line above into Claude Code, Codex, Cursor, Muse or Gemini CLI." action="Go to the line" href="#line" />
         <Card title="Approve your agent" text="Your agent gives you a one-time link and a check word. Open the link, sign in, compare the word and approve. The agent keeps its own key." action="Manage agents" href="/agent-setup" />
       </div>

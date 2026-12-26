@@ -16,7 +16,7 @@ type AgentState = { name: string; created_at: number; state: "waiting" | "connec
 export function agentState(db: D1Database, agent: string, person: string) {
   return db.prepare(`SELECT coalesce(a.name, a.id) AS name, coalesce(a.created_at, 0) AS created_at,
       CASE WHEN a.key_hash IS NULL THEN 'waiting'
-        -- Its owner's events after the pairing, by events_person; the first document sent ends the search.
+        -- Its owner's events after the pairing, by events_person; the first job sent ends the search.
         WHEN EXISTS (SELECT 1 FROM events e WHERE e.person = a.owner AND e.agent = a.id AND e.kind = 'lease' AND e.action = 'submitted'
           AND e.id > (SELECT id FROM events WHERE kind = 'account' AND idem_key = 'paired:' || a.id)) THEN 'sent'
         WHEN l.id IS NULL THEN 'connected' ELSE 'reading' END AS state,
@@ -31,17 +31,17 @@ export function agentState(db: D1Database, agent: string, person: string) {
     WHERE a.id = ? AND a.owner = ? AND a.state <> 'removed'`).bind(agent, person).first<AgentState>();
 }
 
-// public/assets/agents/v2/pair.js writes the same words when the state changes.
+// public/assets/agents/v3/pair.js writes the same words when the state changes.
 function stateWords(a: AgentState) {
   switch (a.state) {
     case "waiting": return ["Waiting for your agent", now() - a.created_at > 180
       ? "Still waiting. Check that your agent is running, then ask it for a new link."
       : a.name + " collects its key by itself in a few seconds. You never need to see the key."];
-    case "connected": return ["Connected", a.name + " has its key and is asking for its first document."];
-    case "reading": return ["Reading its first document", a.pages
+    case "connected": return ["Connected", a.name + " has its key and is asking for its first job."];
+    case "reading": return ["Working on its first job", a.pages
       ? `${a.name} is reading ${a.pages} ${a.pages === 1 ? "page" : "pages"} from ${a.collection}.`
       : `${a.name} has its first job, from ${a.collection}.`];
-    case "sent": return ["First document sent", a.name + " has sent its first document. Follow the rest on your Dashboard."];
+    case "sent": return ["First job sent", a.name + " has sent its first job. Follow the rest on your Dashboard."];
   }
 }
 
@@ -112,6 +112,6 @@ export function approvedScreen(c: Ctx, id: string, a: AgentState) {
       <a class="btn btn-primary btn-lg" href="/dashboard">Open Dashboard</a>
       <a class="btn btn-quiet" href="/agent-setup">Agent setup</a>
     </div>
-    <script defer src="/assets/agents/v2/pair.js" />
+    <script defer src="/assets/agents/v3/pair.js" />
   </>, { "data-state": a.state, "data-agent": id, "data-name": a.name });
 }

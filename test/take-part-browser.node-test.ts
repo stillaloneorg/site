@@ -7,6 +7,7 @@
 // both themes, at desktop and phone widths (Fred NB1a, decision 418).
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -59,10 +60,24 @@ const statement = (sql: string): unknown => ({
 });
 const emptyDb = { prepare: (sql: string) => statement(sql), batch: async (list: unknown[]) => list.map(() => ({ results: [], success: true, meta: {} })) };
 
+// One line of Review: two raw readings of one page, for the test that shows a real line.
+const readings = ["Pin copper", "Pin silver"].map(text => ({ page: "notes/file/p001", text, sha256: createHash("sha256").update(text).digest("hex") }));
+const scans = {
+  get: async (key: string) => ({ json: async () => [readings[key === "a" ? 0 : 1]] }),
+  head: async () => ({ customMetadata: { sha256: "scan" } }),
+};
+const reviewRows = (sql: string) => sql.includes("FROM sessions s JOIN people p") ? [{ id: "member", handle: "member", last_seen: Math.floor(Date.now() / 1000), points: 0 }]
+  : sql.includes("FROM tally LEFT JOIN picks") ? [{ id: "l1", own_work: 0 }]
+  : sql.includes("CROSS JOIN json_each(c.detail) side") ? ["a", "b"].map((object, i) => ({ id: "l1", page: "notes/file/p001", document: "notes/file/d001", collection: "notes",
+    file: "notes/file", title: "Notes", holder_page: 1, scan_use: "shown", scan_sha256: "scan", scan_page_sha256: null, scan_read_sha256: null, holder_url: null,
+    page_kind: "typed_text", scan_key: "scan", a_start: 4, a_end: 10, b_start: 4, b_end: 10, object, digest: readings[i].sha256 }))
+  : [];
+
 const ga = "G-PRACTICE00", clarity = "practice00";
 let server: Server, origin = "";
 let clearHomeKept: () => void;
 let scienceArt: Record<string, { viewBox: string; body: string }> = {}, scienceSprite = "";
+let decisionCard = "";
 let archiveInline = "", tileSprite = "", tileIds: string[] = [], countryIds: string[] = [];
 const served: string[] = [];
 const types: Record<string, string> = { ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webp": "image/webp" };
@@ -78,6 +93,8 @@ before(async () => {
     ({ clearHomeKept } = await vite.ssrLoadModule("/src/home/page.tsx"));
     ({ scienceArt } = await vite.ssrLoadModule("/src/home/coming-art.ts"));
     ({ scienceSprite } = await vite.ssrLoadModule("/src/home/coming.ts"));
+    decisionCard = String((await vite.ssrLoadModule("/src/disputes/components.tsx")).DecisionCard({ skip: "/review/disputes",
+      draft: { decision: "d", third: "3", choice: "", wording: "", reason: "" } }));
     const art = await vite.ssrLoadModule("/src/home/art.tsx");
     tileSprite = art.tileSprite;
     tileIds = art.coverIds;
@@ -89,7 +106,7 @@ before(async () => {
     archiveInline = String(art.ArtDefs()) + art.ArtSymbols({ ids: tileIds, placements: ["tile"] })
       + `<svg width="0" height="0" class="drawing-defs"><defs>${countries.join("")}${fallback}</defs></svg>`;
   } finally { await vite.close(); }
-  const env = { DB: emptyDb, ENVIRONMENT: "staging", GA4_MEASUREMENT_ID: ga, CLARITY_PROJECT_ID: clarity };
+  const env = { DB: emptyDb, SCANS: scans, ENVIRONMENT: "staging", GA4_MEASUREMENT_ID: ga, CLARITY_PROJECT_ID: clarity };
   server = createServer(async (request, response) => {
     served.push(request.method + " " + request.url);
     const path = new URL(request.url!, origin).pathname;
@@ -639,9 +656,9 @@ test("Home's first screen fits and its panel opens in place", async () => {
 });
 
 // Exercise the site's native disclosures on the same page, with and without the shell script.
-async function press(page: Page, key: "Enter" | "Escape") {
+async function press(page: Page, key: "Enter" | "Escape" | "Tab" | "ArrowRight", modifiers = 0) {
   for (const type of ["keyDown", "keyUp"]) await page.devtools("Input.dispatchKeyEvent", {
-    type, key, code: key, text: key === "Enter" && type === "keyDown" ? "\r" : "", windowsVirtualKeyCode: key === "Enter" ? 13 : 27,
+    type, key, code: key, modifiers, text: key === "Enter" && type === "keyDown" ? "\r" : "", windowsVirtualKeyCode: { Enter: 13, Escape: 27, Tab: 9, ArrowRight: 39 }[key],
   });
 }
 
@@ -709,5 +726,123 @@ test("Both headers collapse at the same width", async () => {
         }
       }
     });
+  } finally { rows = () => []; }
+});
+
+test("On a phone Review's answer bar leaves the measurement notice's buttons free", async () => {
+  rows = reviewRows;
+  try {
+    await browser(375, true, memberCookie, async page => {
+      await page.devtools("Emulation.setDeviceMetricsOverride", { width: 375, height: 667, deviceScaleFactor: 1, mobile: true });
+      // The element at each control's centre is that control (or a part of it).
+      const reached = (selector: string, scroll: boolean) => page.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].map(el => {
+        if (${scroll}) el.scrollIntoView({ block: "center", behavior: "instant" });
+        const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return el.textContent.trim() + ": " + (!!hit && el.contains(hit)); })`);
+      assert.deepEqual(await page.evaluate("[innerWidth, innerHeight, document.documentElement.scrollWidth]"), [375, 667, 375]);
+      const notice = ["Save choices: true", "Decline: true"];
+      assert.deepEqual(await reached(".consent button", false), notice);
+      const answers = await reached(".reading, .qrow .qb, #find", true);
+      assert.equal(answers.length, 6);
+      for (const answer of answers) assert.match(answer, /: true$/);
+      assert.deepEqual(await reached(".consent button", false), notice);
+      // Without the notice the bar stays fixed at the bottom.
+      assert.equal(await page.evaluate('document.querySelector(".consent").remove(); getComputedStyle(document.querySelector(".qrow")).position'), "fixed");
+    }, "/review");
+  } finally { rows = () => []; }
+});
+
+test("Holding Enter on a focused reading answers one line", async () => {
+  rows = reviewRows;
+  try {
+    await browser(1440, true, memberCookie, async page => {
+      await page.evaluate('document.querySelector(".reading").focus()');
+      const enter = { key: "Enter", code: "Enter", text: "\r", windowsVirtualKeyCode: 13 };
+      for (let i = 0; i < 40; i++) {
+        await page.devtools("Input.dispatchKeyEvent", { type: "keyDown", ...enter, autoRepeat: i > 0 });
+        await new Promise(resolve => setTimeout(resolve, 40));
+      }
+      await page.devtools("Input.dispatchKeyEvent", { type: "keyUp", ...enter, text: "" });
+      assert.equal(await page.evaluate('document.querySelector("#s-n").textContent'), "1");
+    }, "/review");
+  } finally { rows = () => []; }
+});
+
+// One open collection with three files, and one unread document with a shown scan.
+const archiveRows = (sql: string) => sql.includes("FROM sessions s JOIN people p") ? memberRows(sql)
+  : sql.includes("SELECT id, state, data FROM projects") ? [{ id: "notes", state: "open", data: JSON.stringify({ title: "Notes", holder: "Office", language: "en" }) }]
+  : sql.includes("count(*) AS n FROM files") ? [{ n: 9 }]
+  : sql.includes("WITH selected AS") ? [[3, 30], [1, 10], [2, 20]].map(([n, pages]) => ({ id: "notes/file-" + n, documents: n, pages, held: 0, readable: 1, started: 0, settled: 0, published: 0, changed: 1_800_000_000 }))
+  : sql.includes("u.scan_small_sha256,") ? [{ id: "notes/file/p001", holder_page: 1, scan_use: "shown", scan_page_sha256: "a".repeat(64), scan_small_sha256: "b".repeat(64), holder_url: null }]
+  : sql.includes("AS untouched") ? [{ document: "notes/file/d001", pages: 1, held: 0, shown: 1, settled: 0, once: 0, started: 0, untouched: 1, finished: 0, lines: 0, people: 0, project_state: "open", project_kind: "collection", language: "en", recut: 0 }]
+  : [];
+const visible = (selector: string) => `[...document.querySelectorAll(${JSON.stringify(selector)})].map(el => el.checkVisibility({ visibilityProperty: true }))`;
+const scriptOnly = "#scanClose, #zOut, #zIn, #rot, .find, #addrCopy, .phone-scan-foot, .addr-note .js-only";
+
+test("At 375 px the keyboard reaches and pans an enlarged scan", async () => {
+  rows = archiveRows;
+  try {
+    await browser(375, true, memberCookie, async page => {
+      await page.evaluate('document.querySelector("#openScan").click()');
+      assert.deepEqual(await page.evaluate(visible(scriptOnly)), Array(8).fill(true));
+      await page.evaluate('for (let i = 0; i < 4; i++) document.querySelector("#zIn").click()');
+      const focused = () => page.evaluate("document.activeElement.id");
+      assert.equal(await focused(), "scanClose");
+      await press(page, "Tab", 8);
+      assert.equal(await focused(), "scanFrame", "Shift+Tab from Close wraps to the scan");
+      await press(page, "ArrowRight");
+      await new Promise(resolve => setTimeout(resolve, 400));
+      assert.ok(await page.evaluate('document.querySelector("#scanFrame").scrollLeft') > 0);
+      await press(page, "Tab");
+      assert.equal(await focused(), "scanClose", "Tab from the scan wraps to Close");
+      await page.evaluate('document.querySelector(".th").focus()');
+      await press(page, "Tab");
+      assert.equal(await focused(), "scanFrame", "Tab from the last thumbnail reaches the scan");
+      assert.deepEqual(await page.evaluate('["role", "aria-label"].map(name => document.activeElement.getAttribute(name))'), ["region", "Page scan"]);
+    }, "/archive/notes/file/d001");
+  } finally { rows = () => []; }
+});
+
+test("Without scripts a document offers no control that needs them", async () => {
+  rows = archiveRows;
+  try {
+    await browser(375, false, memberCookie, async page => {
+      assert.deepEqual(await page.evaluate(visible(scriptOnly)), Array(8).fill(false));
+      assert.deepEqual(await page.evaluate(visible("#pgPrev, #pgNext, .th, #scanFrame, #addrCode")), Array(5).fill(true));
+    }, "/archive/notes/file/d001");
+  } finally { rows = () => []; }
+});
+
+test("At 375 px a collection's files sort from a tidy row of headings", async () => {
+  rows = archiveRows;
+  try {
+    await browser(375, true, [], async page => {
+      const boxes = await page.evaluate(`[...document.querySelectorAll("#fileTable .sortb")].map(el => { const r = el.getBoundingClientRect(); return [el.textContent, r.left >= 0 && r.right <= innerWidth && r.height >= 44, Math.round(r.top)]; })`);
+      assert.deepEqual(boxes.map((box: unknown[]) => box.slice(0, 2)), ["File reference", "Documents", "Pages", "State", "Last change"].map(label => [label, true]));
+      assert.ok(new Set(boxes.map((box: unknown[]) => box[2])).size <= 2, "at most two lines");
+      assert.equal(await page.evaluate("document.documentElement.scrollWidth"), 375);
+      const order = () => page.evaluate('[...document.querySelectorAll("#fileTable .ref")].map(el => el.textContent.slice(-1)).join("")');
+      assert.equal(await order(), "312");
+      await page.evaluate('document.querySelector("[data-file-sort=\\"2\\"]").focus()');
+      await press(page, "Enter");
+      assert.equal(await order(), "123");
+    }, "/archive/notes");
+  } finally { rows = () => []; }
+});
+
+test("At 375 px Change language shows its form, and the decision form leaves the measurement notice free", async () => {
+  rows = sql => sql.includes("SELECT DISTINCT p.data ->> '$.language'") ? [{ language: "pt" }] : memberRows(sql);
+  try {
+    await browser(375, true, memberCookie, async page => {
+      assert.deepEqual(await page.evaluate(visible("#dispute-language, .dv-lang button")), [true, true]);
+      assert.deepEqual(await page.evaluate(visible(".dl")), [false]);
+      await page.evaluate(`document.querySelector(".dispute-list").className = "disputes-review dispute-detail"; document.querySelector(".dv").innerHTML = ${JSON.stringify(decisionCard)}`);
+      const position = 'getComputedStyle(document.querySelector(".dc")).position';
+      assert.equal(await page.evaluate(position), "static");
+      assert.deepEqual(await page.evaluate(`[...document.querySelectorAll(".consent button, .dc-act .btn")].map(el => {
+        if (el.closest(".dc")) el.scrollIntoView({ block: "center", behavior: "instant" });
+        const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })`), [true, true, true]);
+      assert.equal(await page.evaluate('document.querySelector(".consent").remove(); ' + position), "fixed");
+    }, "/review/disputes?lang=");
   } finally { rows = () => []; }
 });

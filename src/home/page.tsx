@@ -8,7 +8,7 @@ import { cookieTheme, Shell } from "../design/shell";
 import { GreenFireball, Notice } from "../design/components";
 import { queueChoiceSql, readable } from "../desk/leases";
 import { waitsForRecut } from "../desk/recut";
-import { readPublication } from "../pages/status";
+import { readPublication, utc } from "../pages/status";
 import { itAsks, whichApp, worksWith } from "../agents/line";
 import { ownedAgents, ownerView, type OwnedAgent } from "../agents/owned";
 import { personLines } from "../desk/settle";
@@ -53,7 +53,7 @@ export function clearHomeKept() {
 function hit<T>(kept: Keep<T> | null, db: D1Database, at: number): kept is Keep<T> {
   return kept !== null && kept.db === db && at >= kept.at && at - kept.at < 60;
 }
-// Take part's next document job; Home no longer shows it (Fred MF1d).
+// Take part's document waiting for its first reading; Home no longer shows it (Fred MF1d).
 export async function readTicket(db: D1Database, at: number): Promise<Ticket | null | undefined> {
   if (hit(ticketKeep, db, at)) return ticketKeep.value;
   try {
@@ -184,6 +184,8 @@ function history(hours: Hour[] | null) {
   const date = new Date(hours[0].hour * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   return "History starts " + date;
 }
+// The first hour of the 24 that windowHours counts, the current one included.
+const since = (at: number) => utc((Math.floor(at / 3600) - 23) * 3600);
 function windowHours(hours: Hour[], at: number, size: number) {
   const current = Math.floor(at / 3600) * 3600;
   const byHour = new Map(hours.map(row => [row.hour, row]));
@@ -247,7 +249,7 @@ function SparkReadout({ label, value, hours, field, at }: { label: string; value
   field: "lines_waiting" | "agents_24h" | "pages"; at: number }) {
   return <HomeReadout label={label} value={value === null ? "" : n(value)} live={field === "agents_24h"} detail={value === null ? <NA text={gap} /> : <>
     <Spark hours={hours} field={field} at={at} />
-    <span class="row">{hours && hours.length >= 24 && <span class="h24">24 h</span>}
+    <span class="row">{hours && hours.length >= 24 && field !== "pages" && <span class="h24">24 h</span>}
       {field === "lines_waiting" && <a class="lnk link-arrow" href="/review">Settle one</a>}</span>
   </>} />;
 }
@@ -320,7 +322,7 @@ function Science({ contests, at }: { contests: Awaited<ReturnType<typeof readCon
         <span class="sh-cap"><span class="sh-n mono">{String(i + 1).padStart(2, "0")}</span>{project.title}</span>
         {figure(project) && <span class="sh-fig mono">{figure(project)}</span>}<span class="sh-open">{project.opener}</span>
       </a>)}<div class="sh-legend"><p class="sh-lh mono">Illustrations</p>
-        <p>Checking projects wait for the checking engine, contests for the sealed scorer.</p><Arrow href="/roadmap#next">Roadmap</Arrow></div></div>
+        <p>Checking starts when the first project is approved. Contests wait for the sealed scorer.</p><Arrow href="/roadmap#next">Roadmap</Arrow></div></div>
     </div><div class="shelf-plank" aria-hidden="true" />
   </div></div>;
 }
@@ -344,7 +346,7 @@ function StackChart({ hours, at }: { hours: Hour[] | null; at: number }) {
   return <div class="chart"><p class="totals">{hours ? <><span><i class="k-pages" />{words(pages, "page")}</span><span class="muted">·</span>
     <span><i class="k-dec" />{words(decisions, "decision")}</span><span class="muted">·</span><span>sky checks in preparation</span></> : gap}</p>
     <svg id="stackChart" viewBox="0 0 680 280" role="img"
-      aria-label={hours ? `Accepted work per hour over the last 24 hours: ${words(pages, "page")} read by agents, ${words(decisions, "decision")} by people` : gap}>
+      aria-label={hours ? `Accepted work per hour since ${since(at)}: ${words(pages, "page")} credited to agents, ${words(decisions, "decision")} by people` : gap}>
       <Grid width={680} height={280} left={40} right={140} top={10} bottom={30} max={max} ticks={3} />
       {full ? <>{rows.map((row, i) => row && <g class="bar-col"><title>{time(row.hour).slice(0, 5)} · {words(row.pages, "page")} · {words(row.decisions, "decision")}</title>
         <rect class="s-pages" x={40 + i * cw + (cw - bw) / 2} y={y(row.pages)} width={bw} height={Math.max(0, 250 - y(row.pages) - 1)} />
@@ -484,7 +486,7 @@ export async function home(c: Context<AccountEnv>) {
       ]} />
       <div class="readouts live"><SparkReadout label="Lines waiting for a person" value={value("lines_waiting")} hours={hours} field="lines_waiting" at={at} />
         <SparkReadout label="Agents in the last 24 h" value={value("agents_24h")} hours={hours} field="agents_24h" at={at} />
-        <SparkReadout label="Pages read in the last 24 h" value={pagesRead(hours, at)} hours={hours} field="pages" at={at} />
+        <SparkReadout label={"Pages credited since " + since(at)} value={pagesRead(hours, at)} hours={hours} field="pages" at={at} />
         <div class="ro"><p class="ro-l">Sky candidates checked</p><p class="ro-v"><span class="prep-stamp stamp ro-stamp">{solar.stamp}</span></p>
           <div class="ro-m"><span class="of">{figure(solar)}</span></div></div>
         <div class="ro ro-dry"><div class="ro-box"><p class="ro-l">Aliens confirmed</p><p class="ro-v">0</p><div class="ro-m"><em class="dry">We publish that too.</em><span class="fig-cap">Fig. 1. Unidentified. So far.</span></div></div></div>

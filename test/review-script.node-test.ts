@@ -543,9 +543,9 @@ for (const [name, body] of Object.entries(scenarios)) {
     : name === "zoom loads the full-size copy" ? pages.line.replace('<img src=', '<img data-full="' + fullScan + '" src=') : pages.line));
 }
 
-const v6Script = new URL("../public/assets/review/v6/review.js", import.meta.url);
+const v7Script = new URL("../public/assets/review/v7/review.js", import.meta.url);
 function settling(name: string, body: string) {
-  const styles = readFileSync(new URL("../public/assets/review/v6/review.css", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../public/assets/review/v7/review.css", import.meta.url), "utf8");
   const page = (n: number, count: number) => `<html><head><style>${styles}</style></head><body>
     <div id="rv" data-u="?sitting=1" data-undone="Undone. The line is back." data-lost="That answer was not recorded.">
     <b id="s-n" data-f="n">${count}</b>
@@ -565,8 +565,8 @@ function settling(name: string, body: string) {
       <a id="find" href="?skip=L${n}" aria-keyshortcuts="F" data-t="Sent back. It never counts against you.">Send back</a>
     </div></div></div><div id="toast"></div></body></html>`;
   const line = page(1, 12);
-  browserScenario(name, body, line, v6Script, { line, layout: line, next: page(2, 13), next3: page(3, 14), skipnext: page(2, 12),
-    refused: line.replace('<div id="toast">', '<div id="toast"><span data-refused>Someone settled this line first.</span>') });
+  browserScenario(name, body, line, v7Script, { line, layout: line, next: page(2, 13), next3: page(3, 14), skipnext: page(2, 12),
+    refused: line.replace('<div id="toast">', '<div id="toast"><span data-refused>Someone else settled an earlier line.</span>') });
 }
 
 test("The pane and the band share the page copy; the full-size copy waits for the zoom", () =>
@@ -582,6 +582,13 @@ test("The outline moves and the zoom follows the chosen line", () => settling("m
   T.ok('crop centered on 22', q('#scan.zoomed') && Math.abs(img.top + img.height * 21.5 / 40 - band.top - band.height / 2) < 1);
   T.ok('both readings visible', [...document.querySelectorAll('.reading')].every(e => e.offsetHeight));
   key('Escape'); T.ok('escape closes zoom', !q('#scan.zoomed'));`));
+
+// mutation: remove the radio test from review.js.
+test("Up and Down on a radio choice stay with the radio", () => settling("radio arrows", `
+  const radio = document.createElement('input'); radio.type = 'radio'; q('.rcol').append(radio);
+  const press = el => { const e = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }); el.dispatchEvent(e); return e.defaultPrevented; };
+  T.ok('native on the radio', !press(radio) && txt('#offset') === 'at the estimate');
+  T.ok('moves elsewhere', press(document.body) && txt('#offset') !== 'at the estimate');`));
 
 for (const [path, response, sent] of [
   ["the next line loads", "P.next", "T.posts.map(p => p.body)"],
@@ -741,8 +748,56 @@ test("A refused held post shows its refusal and corrects the counts", () => {
   settling("refusal", `const empty = html => html.replace(/<form.*?<\\/form>/s, '');
     T.next.push(empty(P.next), empty(P.line)); T.post.push(empty(P.refused)); key('1'); await T.tick(900);
     T.ok('optimistic count', !q('#decide') && txt('#s-n') === '13'); await T.tick(5000);
-    T.ok('corrected count', T.gets.length === 2 && txt('#s-n') === '12' && txt('#toast') === 'Someone settled this line first.');`);
+    T.ok('corrected count', T.gets.length === 2 && txt('#s-n') === '12' && txt('#toast') === 'Someone else settled an earlier line.');`);
 });
+
+// mutation: the same scenarios fail on review/v6/review.js.
+test("A held key answers one line only", () => {
+  for (const key of ["1", "2", "s", "f"]) settling("held " + key, `T.next.push(P.next, P.next3, P.next3); T.okPage = P.next3;
+    const hold = (k, el = document.activeElement) => { const e = new KeyboardEvent('keydown', { key: k, repeat: true, bubbles: true, cancelable: true }); el.dispatchEvent(e); return e; };
+    key('${key}');
+    for (let i = 0; i < 60; i++) { await T.tick(30); hold('${key}'); }
+    T.ok('One line passed', q('[name=line]').value === 'L2' && T.gets.length === 1);
+    T.ok('A held Enter does not press the focused reading', q('.reading').matches(':focus') && hold('Enter').defaultPrevented);
+    const at = q('#offset').textContent; hold('ArrowDown'); T.ok('A held arrow still moves the outline', q('#offset').textContent !== at);
+    key('1'); await T.tick(1000); T.ok('A new press answers the next line', q('[name=line]').value === 'L3');`);
+  settling("held N", `const t = q('#text'); key('n');
+    const e = new KeyboardEvent('keydown', { key: 'n', repeat: true, bubbles: true, cancelable: true }); t.dispatchEvent(e);
+    T.ok('A held N does not type in the box it opened', document.activeElement === t && e.defaultPrevented);
+    const typed = repeat => { const e = new KeyboardEvent('keydown', { key: 'e', repeat, bubbles: true, cancelable: true }); t.dispatchEvent(e); return !e.defaultPrevented; };
+    T.ok('A key held in the box still types', typed(false) && typed(true));`);
+});
+
+test("An older refusal leaves the newer answer's Undo and its deadline alone", () => {
+  for (const [refusal, words] of [["P.refused", "Someone else settled an earlier line."], ["'LOST', 'LOST'", "That answer was not recorded."]]) {
+    const start = `T.next.push(P.next, P.next3, P.line); T.post.push(${refusal});
+      key('1'); await T.tick(3000); key('2'); await T.tick(2500);
+      const toasts = [...document.querySelectorAll('#toast .toast')], boxes = toasts.map(e => e.getBoundingClientRect());
+      T.ok('Both messages are there', toasts.length === 2 && txt('#toast').includes('Settled') && txt('#toast').includes('${words}') && q('#undo'));
+      T.ok('Neither covers the other', boxes[1].bottom <= boxes[0].top && boxes[1].top >= 0 && boxes[1].height > 0);`;
+    settling("older refusal, Undo", start + `await T.tick(1500); key('u'); await T.tick(6000);
+      T.ok('Undo at 4 s brings the newer line back', q('[name=line]').value === 'L2' && T.posts.every(p => p.body.line === 'L1'));`);
+    settling("older refusal, deadline", start + `await T.tick(2400);
+      T.ok('Not sent before its five seconds', T.posts.every(p => p.body.line === 'L1'));
+      await T.tick(200); key('u'); await T.tick(100);
+      T.ok('Sent at five seconds, once', T.posts.filter(p => p.body.line === 'L2').length === 1 && q('[name=line]').value === 'L3');
+      await T.tick(3000); T.ok('The refusal leaves', !txt('#toast').includes('${words}'));`);
+  }
+  settling("refusal, then an answer", `T.next.push(P.next, P.line, P.next3); T.post.push(P.refused);
+    key('1'); await T.tick(5200); T.ok('Refused', txt('#toast') === 'Someone else settled an earlier line.');
+    key('1'); await T.tick(300);
+    T.ok('A new answer keeps the refusal readable', txt('#toast').includes('Someone else settled') && q('#undo'));`);
+});
+
+test("An empty correction stays on its line", () => settling("empty text", `T.next.push(P.next);
+  key('n'); q('#text').value = '  '; q('[value=text]').click(); await T.tick(6000);
+  T.ok('Nothing sent, same line', T.posts.length === 0 && q('[name=line]').value === 'L1' && !q('#text').required);`));
+
+test("A form that leaves the page sends the held answer first", () => settling("other form", `T.next.push(P.next);
+  document.body.insertAdjacentHTML('beforeend', '<form id="notice"><button name="decline" value="all">Decline</button></form>');
+  q('#notice').addEventListener('submit', e => e.preventDefault());
+  key('1'); await T.tick(1000); q('#notice button').click(); await T.tick(50);
+  T.ok('Sent at once, no dead Undo', T.posts.length === 1 && T.posts[0].body.line === 'L1' && !q('#undo'));`));
 
 test("A lost post is sent once more, then reported", () => settling("lost", `
   T.next.push(P.next, P.line); T.post.push('LOST','LOST'); key('1'); await T.tick(6000);

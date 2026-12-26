@@ -259,6 +259,18 @@ describe("Sign-in email", () => {
     expect(html.split(link)).toHaveLength(3);
   });
 
+  it("A sign-in for an approval says which browser to use, on the page and in both parts of the mail", async () => {
+    const note = "Open this email link in the browser where you opened your agent’s link. Approve within 15 minutes of its request.";
+    const page = await browser.post("/sign-in", { email: "new@example.org", next: "/pair/approve" });
+    const { text, html } = env.EMAIL.messages[0];
+    for (const words of [await page.text(), text, html]) {
+      expect(words).toContain(note);
+      expect(words).not.toContain("on any device");
+    }
+    const other = await (await browser.post("/sign-in", { email: "other@example.org", next: "/dashboard" })).text();
+    for (const words of [other, env.EMAIL.messages[1].text, env.EMAIL.messages[1].html]) expect(words).not.toContain(note);
+  });
+
   it("The HTML part loads nothing and holds no colour", async () => {
     const { message, link } = await sentMail();
     const html = message.html ?? "";

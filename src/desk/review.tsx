@@ -1,4 +1,5 @@
 import { Hono, type Context } from "hono";
+import { setCookie } from "hono/cookie";
 import { html, raw } from "hono/html";
 import type { Child } from "hono/jsx";
 import { postGuards } from "../accounts/routes";
@@ -94,7 +95,9 @@ export async function reviewPage(c: Context<AccountEnv>, content: Child, options
   const queue = path.startsWith("/review/flag") ? 1 : path.startsWith("/review/disputes") ? 2 : path.startsWith("/review/science") ? 3 : 0;
   const totals = f?.totals ?? options.totals ?? await readTotals(c.env.DB);
   const report = signed && line?.scan_ok && line.scan_use === "shown";
-  const dark = (c.req.query("theme") ?? cookieTheme(c)) === "dark";
+  const chosen = c.req.query("theme"), dark = (chosen ?? cookieTheme(c)) === "dark";
+  // The same cookie the header's switch and review.js write, so it stays readable to scripts.
+  if (chosen === "dark" || chosen === "light") setCookie(c, "theme", chosen, { path: "/", maxAge: 31536000, sameSite: "Lax", secure: true });
   // A refused frame never links back to the evidence request.
   const toggle = new URL(path === "/review/science/frame" ? "/review/science" : c.req.url, c.req.url);
   toggle.searchParams.set("theme", dark ? "light" : "dark");
@@ -108,10 +111,10 @@ export async function reviewPage(c: Context<AccountEnv>, content: Child, options
       <link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
       <link rel="stylesheet" href="/assets/v6/tokens.css" />
       <link rel="stylesheet" href="/assets/v6/site.css" />
-      <link rel="stylesheet" href="/assets/review/v6/review.css" />
-      {queue === 2 && <link rel="stylesheet" href="/assets/disputes/v1/disputes.css" />}
+      <link rel="stylesheet" href="/assets/review/v7/review.css" />
+      {queue === 2 && <link rel="stylesheet" href="/assets/disputes/v2/disputes.css" />}
       {queue === 3 && <link rel="stylesheet" href="/assets/science/v1/science.css" />}
-      {f && <><script defer src="/assets/review/v6/review.js" />
+      {f && <><script defer src="/assets/review/v7/review.js" />
         <script defer src="/assets/removals/v1/report.js" /></>}
     </head><body>
       <div id="rv" data-state={f?.state ?? ["gate", "flags", "disputes", "science"][queue]} data-u={url}
@@ -136,7 +139,10 @@ export async function reviewPage(c: Context<AccountEnv>, content: Child, options
           <h2>Three rules</h2><ol class="rules">{["The page is the authority: copy what is there, mistakes included.",
             "Nothing from knowledge: if it is cut off, it stays cut off.", "Not sure? Skip. A wrong answer costs more than no answer."].map((rule, i) =>
             <li>{rulePictures[i]}<p>{rule}</p></li>)}</ol>
-          <h2>Keys</h2><dl class="keys"><dt><kbd>1</kbd><kbd>2</kbd></dt><dd>Reading A or B</dd><dt><kbd>3</kbd></dt><dd>Arbiter’s English, on flags</dd><dt><kbd>N</kbd></dt><dd>Neither: write the highlighted part yourself</dd><dt><kbd>I</kbd></dt><dd>Can’t read it</dd><dt><kbd>T</kbd></dt><dd>Write English, on flags</dd><dt><kbd>S</kbd></dt><dd>Skip, no points</dd><dt><kbd>U</kbd></dt><dd>Undo, for 5 s</dd><dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Move the outline a line</dd><dt><kbd>Z</kbd></dt><dd>Zoom on the line</dd><dt><kbd>F</kbd></dt><dd>Can’t find the line</dd>{signed && f && <><dt><kbd>P</kbd></dt><dd>Pause</dd></>}</dl>
+          {f && <><h2>Keys</h2><dl class="keys"><dt><kbd>1</kbd><kbd>2</kbd></dt><dd>Reading A or B</dd><dt><kbd>N</kbd></dt><dd>Neither: correct the text in the box and keep the parts that are right</dd><dt><kbd>I</kbd></dt><dd>Can’t read it</dd><dt><kbd>S</kbd></dt><dd>Skip, no points</dd>{signed && <><dt><kbd>U</kbd></dt><dd>Undo, for 5 s</dd></>}<dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Move the outline a line</dd><dt><kbd>Z</kbd></dt><dd>Zoom on the line</dd><dt><kbd>F</kbd></dt><dd>Can’t find the line</dd>{signed && <><dt><kbd>P</kbd></dt><dd>Pause</dd></>}</dl></>}
+          {queue === 1 && <><h2>Keys</h2><p>Press them with your browser’s access key: Alt on Windows, Control and Option on a Mac.</p>
+            <dl class="keys"><dt><kbd>1</kbd><kbd>2</kbd></dt><dd>English A or B</dd><dt><kbd>3</kbd></dt><dd>Arbiter’s English</dd><dt><kbd>T</kbd></dt><dd>Write English</dd><dt><kbd>S</kbd></dt><dd>Skip, no points</dd></dl>
+            <p>Your choice is final when you submit it.</p></>}
           {report && <button type="button" popovertarget="scan-report">Report a problem with this scan</button>}
         </div>
         {report && <><link rel="stylesheet" href="/assets/removals/v2/removals.css" />
@@ -148,13 +154,13 @@ export async function reviewPage(c: Context<AccountEnv>, content: Child, options
 }
 
 const refusals: Record<string, string> = {
-  already_settled: "Someone settled this line first. Here is the next one.",
+  already_settled: "Someone else settled an earlier line.",
   own_work: "Your agents read this page. Someone else settles it.",
   changed: "The scan of this page changed after it was shown.",
   unavailable: "This page can no longer be settled.",
   project_paused: "This collection is paused.",
   bad_answer: "That answer was not recorded.",
-  no_text: "Write the highlighted part before you send it.",
+  no_text: "The box was empty. Correct the text in the box. Keep the parts that are right.",
   decision_reused: "That answer was not recorded.",
   unknown_line: "That line does not exist.",
 };
@@ -162,7 +168,7 @@ const refusals: Record<string, string> = {
 function Toast({ c, f }: { c: Context<AccountEnv>; f: Frame }) {
   const refused = c.req.query("refused"), done = c.req.query("done");
   if (refused && Object.hasOwn(refusals, refused)) return <div class="toast" data-refused={refused} role="status">
-    {refused === "already_settled" && f.state !== "line" ? refusals[refused].split(" Here")[0] : refusals[refused]}</div>;
+    {refusals[refused]}</div>;
   if (done === "settled" || done === "illegible" || done === "text") return <div class="toast" role="status">
     {done === "settled" ? "Settled" : done === "illegible" ? "Recorded as [illegible]" : "Your text was recorded"} · <b>+{rate}</b></div>;
   if (c.req.query("chosen") === "1") return <div class="toast" role="status">Lines now come from {f.projects.find(p => p.id === f.collection)?.title ?? "All open collections"}.</div>;
@@ -273,8 +279,7 @@ function LineReadings(props: { line: OfferedLine; signedOut?: boolean }) {
 
 function RobertsonPanel({ line, f, served_at, scan }: { line: OfferedLine; f: Frame; served_at: number; scan: string }) {
   const skipUrl = f.signedOut ? publicLineUrl(f.collection, [...f.skip, line.id], f.document) : lineUrl(f.collection, f.sitting, [...f.skip, line.id], f.document);
-  const signin = "/sign-in?next=" + encodeURIComponent(f.document ? publicLineUrl("", [], f.document)
-    : "/review/line?" + new URLSearchParams({ collection: line.collection }));
+  const signin = "/sign-in?next=" + encodeURIComponent(publicLineUrl("", [], f.document || line.document));
   const shown = line.scan_ok && line.scan_use === "shown";
   const country = collectionArt(line.collection)?.country;
   const page = `Page ${line.holder_page} of ${line.page_count}`;
@@ -295,8 +300,8 @@ function RobertsonPanel({ line, f, served_at, scan }: { line: OfferedLine; f: Fr
         {singleLetter.test(diff.changed) && singleLetter.test(diff.other) && <p>The readings differ in one letter.</p>}</div>
     {f.signedOut ? <>
       <LineReadings line={line} signedOut />
-      <div popover="auto" id="signin" class="toast" role="status"><span>Sign in to settle this line.</span><a class="btn btn-sm" href={signin}>Sign in</a></div>
-      <div class="signbox"><a class="btn btn-primary" href={signin}>Sign in to settle this line</a><a class="qb" href={skipUrl}>Next line</a></div>
+      <div popover="auto" id="signin" class="toast" role="status"><span>Sign in to review this document.</span><a class="btn btn-sm" href={signin}>Sign in</a></div>
+      <div class="signbox"><a class="btn btn-primary" href={signin}>Sign in to review this document</a><a class="qb" href={skipUrl}>Next line</a></div>
     </> : line.scan_ok ? <form method="post" action="/review/line" id="decide">
       <input type="hidden" name="line" value={line.id} /><input type="hidden" name="decision" value={randomId(16)} />
       <input type="hidden" name="scan" value={line.scan_sha256 ?? ""} /><input type="hidden" name="served_at" value={served_at} />
@@ -308,7 +313,7 @@ function RobertsonPanel({ line, f, served_at, scan }: { line: OfferedLine; f: Fr
       <div class="qrow"><label class="qb" for="neither">Neither <kbd>N</kbd></label>
         <button class="qb" type="submit" name="answer" value="illegible" aria-keyshortcuts="I" formnovalidate data-t={`Recorded as [illegible] · <b>+${rate}</b>`}>Can't read it <kbd>I</kbd></button>
         <a class="qb" id="skip" href={skipUrl} aria-keyshortcuts="S" data-t="Skipped. The line goes to someone else.">Skip <kbd>S</kbd></a></div>
-      <div class="edit"><label for="text">Write the highlighted part as the page shows it <span>· pre-filled with reading A</span></label>
+      <div class="edit"><label for="text">Correct the text in the box. Keep the parts that are right. <span>· pre-filled with reading A</span></label>
         <textarea id="text" name="text" rows={2} spellcheck={false}>{line.a.span.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "")}</textarea>
         <div class="edit-row"><button class="btn btn-quiet btn-sm qk ins" type="button" id="ins-i">[illegible]</button><button class="btn btn-quiet btn-sm qk ins" type="button" id="ins-q">[?word?]</button>
           <p class="no-script">Gap marks: <code>[illegible]</code> <code>[?word?]</code></p><span class="sp" />

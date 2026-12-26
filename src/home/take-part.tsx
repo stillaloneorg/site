@@ -169,7 +169,7 @@ function AgentDoor({ command, ticket, paused }: { command: string; ticket: Await
     <p class="works">{worksWith} {whichApp} {itAsks} <a class="link-arrow" href="/docs#start">Step by step</a></p>
     <div class="stack"><div class="stack-pic">{ticket && !paused && <Art id={ticket.collection} placement="ticket" />}</div>
       <p class="cap mono"><GreenFireball />{paused ? deskPausedSentence : ticket === undefined ? gap : ticket === null ? "No document is waiting for a first reading."
-        : `Next document job · ${words(ticket.pages, "page")} · ${languageName(ticket.language)} · ${documentName(ticket.document)}`}</p></div>
+        : `A document waiting for its first reading · ${words(ticket.pages, "page")} · ${languageName(ticket.language)} · ${documentName(ticket.document)}`}</p></div>
   </article>;
 }
 

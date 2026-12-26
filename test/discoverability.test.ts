@@ -1408,7 +1408,7 @@ describe("Archive page structured data", () => {
         expect(block.name).toBe(path === "/archive/" + file ? file.slice(project.length + 1) : title);
         expect(encoded).toContain("\\u003c/script");
       }
-      expect((await elements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toContain(path === "/archive" ? "/assets/archive/v5/archive.css" : "/assets/archive/v6/archive.css");
+      expect((await elements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toContain(path === "/archive" ? "/assets/archive/v5/archive.css" : "/assets/archive/v7/archive.css");
     }
   });
 });

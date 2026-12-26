@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { hash, now, randomId } from "../src/accounts/session";
+import { hash, now, randomId, safeNext } from "../src/accounts/session";
 import { agreedText, compare, type Choice, type Item } from "../src/desk/compare";
 import { decideLine, recordReading } from "../src/desk/reading";
 import { finishedDocuments, nextLine, openProjects, personLines, publicLine, publicScanObject, scanObject,
@@ -135,7 +135,7 @@ it("Public Review stays on a document through skips and its sign-in link", async
   const path = "/review/line?document=" + encodeURIComponent(sheet.document);
   const visitor = device(env), html = await htmlAt(visitor, path);
   expect(html).toContain('title="' + file + ' · d002 · p002 · l1"');
-  const signin = new URL(link(html, "Sign in to settle this line"), origin);
+  const signin = new URL(link(html, "Sign in to review this document"), origin);
   expect(signin.searchParams.get("next")).toBe(path);
   const next = link(html, "Next line");
   expect(new URL(next, origin).searchParams.get("document")).toBe(sheet.document);
@@ -405,13 +405,13 @@ async function snapshot() {
 }
 
 const notices = {
-  already_settled: "Someone settled this line first. Here is the next one.",
+  already_settled: "Someone else settled an earlier line.",
   own_work: "Your agents read this page. Someone else settles it.",
   changed: "The scan of this page changed after it was shown.",
   unavailable: "This page can no longer be settled.",
   project_paused: "This collection is paused.",
   bad_answer: "That answer was not recorded.",
-  no_text: "Write the highlighted part before you send it.",
+  no_text: "The box was empty. Correct the text in the box. Keep the parts that are right.",
   decision_reused: "That answer was not recorded.",
   unknown_line: "That line does not exist.",
 };
@@ -455,7 +455,7 @@ it("A visitor sees a read-only line and returns to /review after signing in from
   // A previous minute's site-wide total differs from the one local open line.
   await db.prepare("INSERT INTO totals (id, as_of, data) VALUES (1, ?, ?)").bind(now(), '{"lines_waiting":783}').run();
   const publicStart = await htmlAt(device(env), "/review");
-  expect(publicStart).toContain("Sign in to settle this line");
+  expect(publicStart).toContain("Sign in to review this document");
   expect(publicStart).toContain('href="/review/disputes">Disputes <span class="n">–</span>');
   expect(publicStart).not.toContain('id="disputes"');
   const visitor = device(env);
@@ -526,12 +526,12 @@ it("A visitor looks at a waiting line read only", async () => {
   const visitor = device(production), before = await snapshot();
   const firstResponse = await visitor.get("/review?collection=" + collection), first = await firstResponse.text();
   expect(firstResponse.status).toBe(200);
-  const signin = "/sign-in?next=" + encodeURIComponent(linePath);
-  expect(link(await htmlAt(visitor, "/review/line"), "Sign in to settle this line")).toBe(signin);
-  expect(link(first, "Sign in to settle this line")).toBe(signin);
+  const signin = "/sign-in?next=" + encodeURIComponent("/review/line?document=" + encodeURIComponent(shown.document));
+  expect(link(await htmlAt(visitor, "/review/line"), "Sign in to review this document")).toBe(signin);
+  expect(link(first, "Sign in to review this document")).toBe(signin);
   expect(first).toContain('<div popover="auto" id="signin" class="toast"');
   expect(first).toContain('href="' + signin + '">Sign in</a>');
-  expect(visible(first)).toContain("Sign in to settle this line.");
+  expect(visible(first)).toContain("Sign in to review this document.");
   expect(first).toContain('href="/take-part" aria-label="Leave settling: back to Take part"');
   expect(visible(first)).toContain("Pin copper");
   expect(visible(first)).toContain("Pin silver");
@@ -553,8 +553,8 @@ it("A visitor looks at a waiting line read only", async () => {
     for (const text of ["<form", 'name="decision"', 'name="answer"', 'id="neither"', 'id="skip"', 'id="more"',
       "Hidden saffron", "Hidden violet", "/l/", "/pair", "/dashboard", ...readers.flatMap(r => Object.values(r)), ...owners.map(o => o.person)])
       expect(html).not.toContain(text);
-    expect(html).toContain('href="/assets/review/v6/review.css"');
-    expect(html).toContain('defer="" src="/assets/review/v6/review.js"');
+    expect(html).toContain('href="/assets/review/v7/review.css"');
+    expect(html).toContain('defer="" src="/assets/review/v7/review.js"');
   }
   for (const [url, status] of [[shown.scanUrl, 200], [holder.scanUrl, 404], [held.scanUrl, 404],
     [shown.scanUrl.replace(shown.sha, "0".repeat(64)), 404]] as const) {
@@ -834,11 +834,11 @@ it("A single reading is hidden and a complete pair has anonymous A and B choices
   expect(fields.line).toBe(sheet.lines[0].id);
   expect(html).toContain("Pin <mark>copp</mark>er");
   expect(html).toContain("Pin <mark>silv</mark>er");
-  for (const label of ["Neither", "Can't read it", "Neither: write the highlighted part yourself"]) expect(visible(html)).toContain(label);
+  for (const label of ["Neither", "Can't read it", "Neither: correct the text in the box and keep the parts that are right"]) expect(visible(html)).toContain(label);
   expect(html).toMatch(/<span class="tg">A<\/span>/);
   expect(html).toMatch(/<span class="tg">B<\/span>/);
-  expect(visible(html)).toContain("Write the highlighted part as the page shows it · pre-filled with reading A");
-  expect(html).toContain('src="/assets/review/v6/review.js"');
+  expect(visible(html)).toContain("Correct the text in the box. Keep the parts that are right. · pre-filled with reading A");
+  expect(html).toContain('src="/assets/review/v7/review.js"');
   expect(html).toMatch(/<textarea\b[^>]*name="text"[^>]*spellcheck="false"[^>]*>copper<\/textarea>/);
   expect(visible(html)).toContain("Gap marks: [illegible] [?word?]");
   for (const [id, label] of [["ins-i", "[illegible]"], ["ins-q", "[?word?]"]]) {
@@ -862,8 +862,7 @@ it("A single reading is hidden and a complete pair has anonymous A and B choices
   const recorded = await htmlAt(browser, url.href);
   expect(visible(recorded)).toContain("Settled · +10");
   const busy = visible(await htmlAt(browser, url.href + "&refused=already_settled"));
-  expect(busy).toContain("Someone settled this line first.");
-  expect(busy).not.toContain("Here is the next one.");
+  expect(busy).toContain("Someone else settled an earlier line.");
   expect((await browser.get(sheet.scanUrl)).status).toBe(404);
   for (const response of [html, empty, again, recorded]) {
     expect(response).not.toContain(privateText);
@@ -939,6 +938,22 @@ it("A POST after the pair or rights change writes nothing", async () => {
   expect(await snapshot()).toEqual(before);
 });
 
+// Without this a visitor signs in for one document and gets the nearest-to-finished one (decision 150).
+it("A visitor who signs in from a line comes back to its document", async () => {
+  const { reviewer } = await desk();
+  const sheet = await addPage(1, two, 2, { doc: 1 });
+  await addPage(2, one, 1, { doc: 2 });
+  const visitor = await htmlAt(device(env), "/review");
+  expect(visitor).toContain('title="' + file + ' · d001 · p001 · l1"');
+  expect(visitor).not.toContain("Undo, for 5 s");
+  const back = new URL(link(visitor, "Sign in to review this document"), origin).searchParams.get("next")!;
+  expect(safeNext(back, origin)).toBe(back);
+  const own = await offer(reviewer.browser, "/review");
+  expect(own.html).toContain(" · d002 · ");
+  expect(own.html).toContain("Undo, for 5 s");
+  expect((await offer(reviewer.browser, back)).fields.line).toBe(sheet.lines[0].id);
+});
+
 // The server cannot tell a whole line from a span, so only the words on the page guard against it; this test pins those words and records that the text is stored as typed.
 it("A Neither text equal to the whole line is stored as typed", async () => {
   const { reviewer } = await desk();
@@ -946,8 +961,8 @@ it("A Neither text equal to the whole line is stored as typed", async () => {
   const { fields, html } = await offer(reviewer.browser);
   expect(fields.line).toBe(sheet.lines[0].id);
   expect(html).toContain("Pin <mark>copp</mark>er");
-  expect(visible(html)).toContain("Write the highlighted part as the page shows it · pre-filled with reading A");
-  expect(visible(html)).toContain("Neither: write the highlighted part yourself");
+  expect(visible(html)).toContain("Correct the text in the box. Keep the parts that are right. · pre-filled with reading A");
+  expect(visible(html)).toContain("Neither: correct the text in the box and keep the parts that are right");
   await settled(reviewer, fields, "text", { text: one[0] });
   const { detail } = await decisionEvent(fields.line, reviewer.person);
   expect(detail.text).toBe(one[0]);
@@ -1909,14 +1924,14 @@ it("The line page carries every hook of the supplied script's markup contract", 
 });
 
 const reviewAssets = import.meta.glob<string>([
-  "../public/assets/review/v{1,2,3,4,5,6}/*", "../public/assets/v{2,3}/tokens.css",
+  "../public/assets/review/v{1,2,3,4,5,6,7}/*", "../public/assets/v{2,3}/tokens.css",
 ], { query: "?raw", import: "default", eager: true });
 
 it("Versioned Review assets fit their budgets and preserve the cached assets", async () => {
   const bytes = (path: string) => new TextEncoder().encode(reviewAssets["../public/assets/" + path]).byteLength;
-  expect(bytes("review/v6/review.js")).toBeGreaterThan(0);
-  expect(bytes("review/v6/review.js")).toBeLessThanOrEqual(6144);
-  expect(bytes("review/v6/review.css")).toBeLessThanOrEqual(26000);
+  expect(bytes("review/v7/review.js")).toBeGreaterThan(0);
+  expect(bytes("review/v7/review.js")).toBeLessThanOrEqual(6144);
+  expect(bytes("review/v7/review.css")).toBeLessThanOrEqual(26000);
   expect(bytes("review/v5/review.js")).toBeLessThanOrEqual(4950);
   expect(bytes("review/v5/review.css")).toBeLessThanOrEqual(23950);
   for (const [path, digest] of [

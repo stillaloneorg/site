@@ -684,6 +684,8 @@ describe("row 33: tracking and consent", () => {
           && text.replace(/<[^>]+>/g, "").trim() === "Allow")).toBe(true);
         expect(buttons.some(([, attrs, text]) => attr(attrs, "name") === "decline" && attr(attrs, "value") === "all"
           && text.replace(/<[^>]+>/g, "").trim() === "Decline")).toBe(true);
+        const service = offer === "analytics" ? "counting page views" : "recording visits";
+        expect(buttons.map(([, attrs]) => attr(attrs, "aria-label"))).toEqual(["Allow " + service, "Decline " + service]);
         return offer;
       });
       expect(offers.slice().sort()).toEqual(["analytics", "recordings"]);

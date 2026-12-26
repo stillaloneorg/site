@@ -84,12 +84,17 @@ accounts.get("/sign-in", headers, c => {
   return signInPage(c, requestNext(c), mail, error, notice);
 });
 
+// The approval needs the cookie that the agent's link sets, so its sign-in must finish in the same browser.
+const approval = "/pair/approve";
+const approvalNote = "Open this email link in the browser where you opened your agent’s link. Approve within 15 minutes of its request.";
+
 function checkEmail(c: Ctx, email: string, next: string, wait?: number) {
   // The next step is in the mail, so no button here is the primary one.
   return entryPage(c, "Check your email", <>
     {wait && <Notice kind="tinted">A new link can be sent in {wait} seconds.</Notice>}
     <div class="acct-head"><h1>Check your email</h1>
-      <p class="acct-lead">We sent a link to <strong>{email}</strong>. It works once, on any device, for 15 minutes.</p></div>
+      <p class="acct-lead">We sent a link to <strong>{email}</strong>. It works once, {next === approval ? "" : "on any device, "}for 15 minutes.</p></div>
+    {next === approval && <Notice kind="tinted">{approvalNote}</Notice>}
     <div class="acct-card">
       <p>If it is not in your inbox within a minute, look in the spam or junk folder.</p>
       <form method="post" action="/sign-in">
@@ -104,14 +109,14 @@ function checkEmail(c: Ctx, email: string, next: string, wait?: number) {
 
 // The copy of design D-2 in openspec/changes/archive/2026-12-05-improve-sign-in-email. Both "15 minutes" follow the link lifetime (900 seconds).
 // The link is an origin, "/l/" and a base64url token, so it needs no escaping. No colour: clients keep their own.
-const mailText = (link: string) => `Hello,
+const mailText = (link: string, pairing: boolean) => `Hello,
 
 Here is your sign-in link. Good to have you with us.
 
 Sign in:
 ${link}
 
-The link works once, for 15 minutes, on any device.
+${pairing ? approvalNote + "\n\n" : ""}The link works once, for 15 minutes${pairing ? "" : ", on any device"}.
 
 If you did not ask for this, ignore this email. Nothing happens unless the link is used.
 
@@ -120,7 +125,7 @@ The unknown has waited decades. This link waits 15 minutes.
 Still Alone · Open science on UAP
 `;
 
-const mailHtml = (link: string) => `<!doctype html>
+const mailHtml = (link: string, pairing: boolean) => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -133,7 +138,7 @@ const mailHtml = (link: string) => `<!doctype html>
 <p>Hello,</p>
 <p>Here is your sign-in link. Good to have you with us.</p>
 <p style="margin:24px 0"><a href="${link}" style="display:inline-block;padding:12px 28px;border:2px solid;border-radius:6px;font-weight:600;text-decoration:none">Sign in</a></p>
-<p>The link works once, for 15 minutes, on any device. If the button does not open, copy this address into your browser:</p>
+${pairing ? `<p>${approvalNote}</p>\n` : ""}<p>The link works once, for 15 minutes${pairing ? "" : ", on any device"}. If the button does not open, copy this address into your browser:</p>
 <p style="word-break:break-all">${link}</p>
 <p>If you did not ask for this, ignore this email. Nothing happens unless the link is used.</p>
 <p>The unknown has waited decades. This link waits 15 minutes.</p>
@@ -181,7 +186,7 @@ accounts.post("/sign-in", ...postGuards, async c => {
   try {
     await mail.send({
       from: { name: "Still Alone", email: "sign-in@stillalone.org" }, to: email, subject: "Sign in to Still Alone",
-      text: mailText(link), html: mailHtml(link),
+      text: mailText(link, next === approval), html: mailHtml(link, next === approval),
     });
   } catch {
     await db.prepare("DELETE FROM sign_in_links WHERE token_hash = ?").bind(tokenHash).run();

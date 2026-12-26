@@ -133,7 +133,7 @@ function flagContent(offer: Offer, lang: string, skip: string[], editor?: { text
   const language = languageName(lang);
   return <>
     <div class="split" data-private><div class="orig"><div class="orig-b">
-        <div class="lbl">Settled original · <span>{language}</span></div><p class="otext">{offer.original.text}</p>
+        <div class="lbl">Settled original · <span>{language}</span></div><p class="otext" lang={lang}>{offer.original.text}</p>
       </div></div>
     <div class="rcol">
     <div class="flagq"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">

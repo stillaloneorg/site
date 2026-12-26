@@ -24,11 +24,11 @@ export type PlannedProject = {
   denominator: Denominator | null;
 };
 
-const checking = "Opens with the checking engine.";
+const checking = "Checking starts when the first project is approved.";
 const contest = "Opens with the sealed scorer and rounds.";
 
 export const planned: PlannedProject[] = [
-  { id: "solar", title: "Solar images", kind: "checking", stamp: "In preparation", opener: "Opens with the checking engine and a passed blind test.", denominator: { value: 5869, unit: "days to search", scale: 50, source: "stillalone/05-fact-sheets/trial/verification/M061-opus.astra.md:39 (LASCO C3 days with at least 50 frames)" } },
+  { id: "solar", title: "Solar images", kind: "checking", stamp: "In preparation", opener: "Checking starts when the first project is approved and a blind test is passed.", denominator: { value: 5869, unit: "days to search", scale: 50, source: "stillalone/05-fact-sheets/trial/verification/M061-opus.astra.md:39 (LASCO C3 days with at least 50 frames)" } },
   { id: "plates", title: "Sky plates", kind: "checking", stamp: "On the list", opener: checking, denominator: { value: 5399, unit: "candidates to check", scale: 50, source: "stillalone/05-fact-sheets/plates/sheets/M001.md:78 (full public list)" } },
   { id: "ships", title: "Ships’ logbooks", kind: "checking", stamp: "In preparation", opener: checking, denominator: { value: 589, unit: "remarks in the pilot", scale: 5, source: "stillalone/05-fact-sheets/batch4/fixes/M152-fix-report.md:9" } },
   { id: "lunar", title: "Lunar flashes", kind: "checking", stamp: "On the list", opener: checking, denominator: { value: 404, unit: "flashes in the pilot", scale: 5, source: "stillalone/05-fact-sheets/batch4/sheets/M053.md:38 (NASA list)" } },

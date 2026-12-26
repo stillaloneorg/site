@@ -86,7 +86,7 @@ export function Pager({ page, last, link }: { page: number; last: number; link: 
   </span></nav>;
 }
 export function render(c: Context<AccountEnv>, title: string, description: string, canonical: string, structured: object | undefined, content: Child,
-  styles = ["/assets/archive/v6/archive.css", "/assets/sightings/v2/sightings.css"]) {
+  styles = ["/assets/archive/v7/archive.css", "/assets/sightings/v2/sightings.css"]) {
   return c.html(html`<!DOCTYPE html>${<Shell title={title} current="Archive" theme={cookieTheme(c)}
     user={shellUser(c)}
     description={description} canonical={canonical} structured={structured}>

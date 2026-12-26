@@ -105,7 +105,7 @@ Plan: `SCAN p`, `SEARCH l USING INDEX lines_people_collection (collection=?)`, `
 
 ## Settling screen (navigation part D)
 
-`/review` and `/review/line` share the offer. The frame uses `public/assets/v6/site.css` and `public/assets/review/v6/review.css`. Only Lines loads `public/assets/review/v6/review.js`. Signed-in people see the sitting count and Pause there. The four counts in the queue menu come from the minute totals. The line no longer reads a ranking or the collection rail. The end screen selects `control` in the sitting query and counts the three answer kinds over the same valid decisions it uses for points.
+`/review` and `/review/line` share the offer. The frame uses `public/assets/v6/site.css` and `public/assets/review/v7/review.css`. Only Lines loads `public/assets/review/v7/review.js`. Signed-in people see the sitting count and Pause there. The four counts in the queue menu come from the minute totals. The line no longer reads a ranking or the collection rail. The end screen selects `control` in the sitting query and counts the three answer kinds over the same valid decisions it uses for points.
 
 Measured locally with the Workers test fixtures, `wc -c` and `gzip -9`. The HTML sizes exclude scans. The pane and band share the page-copy URL. On phones the pane sits inside the loupe. The report copy script loads with the frame so it also handles scans shown after a line change. Where available, the full-size copy loads on the first explicit zoom.
 
@@ -115,5 +115,5 @@ Measured locally with the Workers test fixtures, `wc -c` and `gzip -9`. The HTML
 | Same line signed out | 11,802 | 3,578 |
 | Empty, including the Solar images drawing | 21,111 | 5,720 |
 | End, one reading chosen | 8,419 | 2,773 |
-| `review/v6/review.css` | 25,637 | 6,370 |
-| `review/v6/review.js` | 5,330 | 2,505 |
+| `review/v7/review.css` | 25,801 | 6,423 |
+| `review/v7/review.js` | 6,108 | 2,856 |
