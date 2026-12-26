@@ -30,7 +30,7 @@ Counted from `src/desk/stamps.ts` and asserted by the test "Idle reads are bound
 | A night first written | + 1 blob (the manifest) | 1 lookup + 1 batch: 1 event and `ceil(A lines / 25)` inserts of up to 25 rows (75 bound parameters each) |
 | A night confirmed | — | 1 read of its `written` event + 1 lookup + 1 event |
 
-A 1,200-line night is 1 event and 48 inserts in one batch, far under D1's 1,000 queries per invocation and 100 parameters per statement [counted]. Rows written per night: 1 event and one `stamp_files` row per `A` line; 1 more event at confirmation [counted].
+A 1,200-line night is 1 event and 48 inserts in one batch, far under D1's 10,000 queries per invocation and 100 parameters per statement [counted]. Rows written per night: 1 event and one `stamp_files` row per `A` line; 1 more event at confirmation [counted].
 
 Rows read: the nights lookup reads the `stamp` events (two a night, about 730 a year) through the `(kind, idem_key)` index; `proof overdue` reads the `written` events the same way; `stamp overdue` reads the `finished` events through the `kind` part of that index and keeps those of the last 7 days, so it reads one row per published document, once an hour [counted: query plans below]. At 200 documents a night that is about 73,000 rows an hour after a year, about 53 million a month, inside the paid plan's included 25 billion [estimated: design figure of 200 a night]. A `finished`-by-time index would bound it to the window; it is not built, since the design names only `stamp_files_path` (TODO for the row that finds it costly).
 

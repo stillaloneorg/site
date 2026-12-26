@@ -38,7 +38,7 @@ D1's `size_after` moves in 4,096-byte database pages, giving about ±82 bytes pe
 
 - Settled lines = 200,000 × 8.7 = 1,740,000 [estimated: design workload].
 - Size = 122,880 + 200,000 × 737.28 + 1,740,000 × (233,472 / 435) = 1,081,466,880 bytes, leaving 8,918,533,120 bytes under the 10 GB cap [estimated: indexed growth from both loads, decimal GB].
-- At 200,000 pages, the nightly export uses about 653 of the 1,000 queries allowed per invocation for this change’s tables alone [estimated from 651 table reads at 10,000 rows per query and two job-run writes]. Later tables, including leases and votes, add queries. The launch rehearsal (row 34) must measure the export at full size and decide whether to increase the page size.
+- At 200,000 pages, the nightly export uses about 653 of the 10,000 queries allowed per invocation for this change’s tables alone [estimated from 651 table reads at 10,000 rows per query and two job-run writes]. Later tables, including leases and votes, add queries. The launch rehearsal (row 34) must measure the export at full size and decide whether to increase the page size.
 - At the query limit, D1 can also refuse the update that records the failure. An empty `outcome` on a started run means failed. No alert monitors that condition.
 
 ## Monthly D1 cost in USD

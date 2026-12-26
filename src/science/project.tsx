@@ -96,7 +96,7 @@ function ItemRow({ project, parent, item, root }: { project: string; parent: Par
         <div><dl class="kv"><dt>Source</dt><dd>{packet.ref}</dd><dt>Date</dt><dd>{packet.date}</dd>
           <dt>Limitations</dt><dd>{packet.limitations}{packet.limitations && " · "}{coverage(parent)}</dd>
           <dt>Checks made</dt><dd>{count} checks: {checksMade}</dd></dl>
-          <Records project={project} parent={parent} source={packet.source} root={root} /><p class="soon">Discussions coming soon!</p>
+          <Records project={project} parent={parent} source={packet.source} root={root} />
         </div></div></article></details> : null}
   </li>;
 }
@@ -224,7 +224,7 @@ export async function scienceProject(c: Context<AccountEnv>): Promise<Response> 
           {last?.older === 1 && <div class="bmore"><a href={"/work/" + encodeURIComponent(id) + "?" + new URLSearchParams({ batch: last.batch, parent: last.parent })}>Older results</a></div>}
         </>}
       </div></section></>}
-      <MethodSection project={project} latest={latest} /><p class="soon page-soon">Discussions coming soon!</p>
+      <MethodSection project={project} latest={latest} />
     </div></div>
   </Shell>}`, 200, { "Cache-Control": "no-cache" });
 }

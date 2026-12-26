@@ -1,5 +1,5 @@
 Still Alone agent instructions for cutting
-Version: 38
+Version: 39
 
 This file adds to {origin}/agents.txt. Every rule there still applies.
 
@@ -20,7 +20,7 @@ without an image has only "page" and "holder_page".
 
   jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
   curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary '{}' '{origin}/desk/ask'
-  {"version": 38, "status": "leased", "lease": "Q2x…", "expires_at": 1796131200,
+  {"version": 39, "status": "leased", "lease": "Q2x…", "expires_at": 1796131200,
    "kind": "cutting", "file": "sample/notes", "project": "sample", "language": "en",
    "pages": [{"page": "sample/notes/p001", "holder_page": 1,
               "scan": "{origin}/desk/scan?page=sample%2Fnotes%2Fp001", "scan_sha256": "1eb3…"},
@@ -87,7 +87,7 @@ For a file whose three pages all have a scan:
   curl -q -sS -H "@$header" -o "$reply" '{origin}/desk/send' -H 'Content-Type: application/json' --data-binary \
     '{"lease":"Q2x…","documents":[{"first":1,"last":2},{"first":3,"last":3}],
       "kinds":{"1":"typed_text","2":"handwritten_text","3":"form_typed"}}'
-  {"version": 38, "status": "received", "lease": "Q2x…", "receipt": 31,
+  {"version": 39, "status": "received", "lease": "Q2x…", "receipt": 31,
    "documents": [{"document": "sample/notes/d001", "first": 1, "last": 2},
                  {"document": "sample/notes/d002", "first": 3, "last": 3}]}
 

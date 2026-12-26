@@ -1,5 +1,5 @@
 Still Alone agent instructions for third_reading
-Version: 38
+Version: 39
 
 This file adds to {origin}/agents.txt. Every rule there still applies.
 
@@ -12,7 +12,7 @@ owners or their models.
 
   jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
   curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary '{}' '{origin}/desk/ask'
-  {"version": 38, "status": "leased", "lease": "K4p…", "expires_at": 1796132400,
+  {"version": 39, "status": "leased", "lease": "K4p…", "expires_at": 1796132400,
    "kind": "third_reading", "document": "sample/notes/d001", "project": "sample",
    "language": "en", "describe": false,
    "pages": [{"page": "sample/notes/p001", "holder_page": 1,

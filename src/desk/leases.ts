@@ -434,7 +434,7 @@ export async function keep(db: D1Database, agent: string, lease: string) {
 
 export const endLease = "UPDATE leases SET ended_at = (SELECT at FROM events WHERE kind = 'lease' AND idem_key = ?1 || ':ended') WHERE id = ?1";
 
-export async function returnLease(db: D1Database, agent: string, lease: string, reason: unknown) {
+export async function returnLease(db: D1Database, agent: string, lease: string, reason: unknown, note?: unknown) {
   if (reason === "boundary" || reason === "model_refused") {
     // D-2: a boundary return of a live lease is refused once a recut kept the document after an earlier one,
     // that is, a boundary return precedes the taken event of the file's latest completed cut (as in flagged).
@@ -452,11 +452,13 @@ export async function returnLease(db: D1Database, agent: string, lease: string, 
   } else if (reason !== "unreadable" && reason !== "out_of_time" && reason !== "other") {
     return { status: "bad_submission", field: "reason" } as const;
   }
+  // A note never stops a return: anything but a short text is left out. json_patch drops a null key.
+  const why = typeof note === "string" && note.trim() ? [...note.trim()].slice(0, 200).join("") : null;
   const statements = [
     db.prepare(`INSERT INTO events ${eventColumns}
       SELECT unixepoch(), 'lease', 'returned', CASE WHEN ${leaseFailure} IS NULL THEN ?1 || ':ended' END,
-        p.id, ${actor}, l.collection, l.document, l.id, json_object('reason', ?3)
-      ${leaseFrom} RETURNING id, at`).bind(lease, agent, reason),
+        p.id, ${actor}, l.collection, l.document, l.id, json_patch(json_object('reason', ?3), json_object('note', ?4))
+      ${leaseFrom} RETURNING id, at`).bind(lease, agent, reason, why),
     db.prepare(endLease).bind(lease),
     ...(reason === "boundary" ? [db.prepare(`INSERT INTO recuts (document, file, event)
       SELECT u.document, u.file, e.id FROM events e JOIN units u ON u.document = e.document

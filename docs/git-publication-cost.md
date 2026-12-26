@@ -30,7 +30,7 @@ No scan byte enters Git: `file.yaml` carries each scan's address and SHA-256 onl
 - One creation a tick and at most 10 live rows read: at most 60 new pull requests an hour and 240 content writes, against GitHub's 500 content-creating requests an hour and 80 a minute [estimated: platform facts 7c].
 - While a pull request waits for its verifier: 3 GitHub calls a minute, 180 an hour, beside the registry's, against 5,000 an hour for the installation [estimated: `docs/scans-and-sync-cost.md`].
 - At most one merge a tick. Worst case, every one of the 10 live rows verified and refused each tick (`Archive head moved` after the comparison, or `405`/`409` from the merge): 3 more calls a row, 30 a tick, 1,800 an hour, at most 10 merge calls a tick against GitHub's 80 content writes a minute; each such row also fails the run, so it is seen [estimated: `automate-archive-merge` D-7].
-- A tick stays well under 100 subrequests and 1,000 D1 queries: the opening tick used 54 D1 calls and 23 subrequests (16 R2, 7 GitHub) [measured].
+- A tick stays well under 100 subrequests and 10,000 D1 queries: the opening tick used 54 D1 calls and 23 subrequests (16 R2, 7 GitHub) [measured].
 - No page gains a query: the job runs off the request path, and `publicationState` is one indexed read when the document is published (more, all by key or index, for the other states) [measured: the published case].
 
 ## Query plans
