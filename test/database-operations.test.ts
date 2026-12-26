@@ -119,7 +119,7 @@ it("The export can be read back into an empty database", async () => {
   }]);
 
   // Copies and passages are derived; dropping the virtual table also drops its shadow tables.
-  for (const table of [...tables, "projects", "registry_files", "registry_cursor", "copies", "passages", "browse_pages", "browse_lists", "collection_totals", "hours", "award_totals", "document_totals", "collection_counts", "withdrawals", "deletion_links", "account_exports"].reverse()) await db.exec(`DROP TABLE ${table}`);
+  for (const table of [...tables, "projects", "registry_files", "registry_cursor", "copies", "passages", "browse_pages", "browse_lists", "collection_totals", "file_titles", "hours", "award_totals", "document_totals", "collection_counts", "withdrawals", "deletion_links", "account_exports"].reverse()) await db.exec(`DROP TABLE ${table}`);
   // Drop the temporary sign-in tables too so the migrations can run again.
   for (const table of ["sessions", "sign_in_links", "pending_sign_ups", "pairings"]) await db.exec(`DROP TABLE ${table}`);
   await db.exec("DROP TABLE d1_migrations");
@@ -269,7 +269,7 @@ it("Restoring the desk preserves teams, moves, requests and credit", async () =>
     // Drop children first, then rerun the same migrations as the shared test setup; copies and passages are row 16's derived tables.
     // Row 27's tables are not exported and reference people, so they go first.
     for (const table of ["withdrawals", "deletion_links", "account_exports", "copies", "passages", ...tables, "projects", "registry_files",
-      "registry_cursor", "browse_pages", "browse_lists", "collection_totals", "hours", "award_totals", "collection_counts", "document_totals", "sessions", "sign_in_links", "pending_sign_ups", "pairings", "d1_migrations"])
+      "registry_cursor", "browse_pages", "browse_lists", "collection_totals", "file_titles", "hours", "award_totals", "collection_counts", "document_totals", "sessions", "sign_in_links", "pending_sign_ups", "pairings", "d1_migrations"])
       await db.exec(`DROP TABLE ${table}`);
     await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
     await db.prepare("DELETE FROM contest_cursor").run();
