@@ -85,6 +85,11 @@ async function line(id: string, unit: string, status = "open") {
 }
 
 // Open lines wait for a person once the third agent has checked them; only those count towards the first-read limit.
+async function fillToLimit(unit: string) {
+  await db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
+    INSERT INTO lines (id, unit, collection, status, opened_at)
+    SELECT 'line-' || i, u.id, u.collection, 'open', 1 FROM n JOIN units u ON u.id = ?2`).bind(firstReadLimit, unit).run();
+}
 async function forPerson() {
   const third = await db.prepare(`INSERT INTO events (at, kind, action, idem_key)
     VALUES (1, 'items', 'third_compared', 'home-third:' || (SELECT count(*) FROM events)) RETURNING id`).first<number>("id");
@@ -516,8 +521,7 @@ describe("counts", () => {
     await addPage("waiting", { state: "waiting" });
     await addPage("first", { document: "archive/file/d002", opened: 10 });
     await addPage("second", { document: "archive/file/d003", family: "claude", opened: 20 });
-    await db.batch(Array.from({ length: 500 }, (_, n) => db.prepare(`INSERT INTO lines
-      (id, unit, collection, status, opened_at) VALUES (?, 'waiting', 'archive', 'open', 1)`).bind("line-" + n)));
+    await fillToLimit("waiting");
     await forPerson();
     await writeCollectionTotals(db, at);
     expect((await collectionRow()).data.oldest).toEqual([
@@ -1092,7 +1096,7 @@ import benchmarkData from "../src/benchmark/data.json";
 import { homeLead } from "../src/home/page";
 import { readProjects } from "../src/home/shared";
 import { seedCollections } from "./fixtures/collections";
-import { queueChoiceSql } from "../src/desk/leases";
+import { firstReadLimit, queueChoiceSql } from "../src/desk/leases";
 import { signedInPerson, testEnv } from "./helpers/sign-in";
 import { catalogue } from "../src/archive/catalogue";
 import mappings from "../src/archive/projects.json";
@@ -1919,13 +1923,13 @@ describe("The document waiting for a first reading on Take part", () => {
     expect(await homeElements(job.html, "img, a[href], [data-scan], [data-text]")).toHaveLength(0);
   });
 
-  it("The throttle offers 500 person lines and refuses 501", async () => {
+  it("The throttle offers a page at the limit of person lines and refuses it one above", async () => {
     await homeCollection();
     await addPage("throttled", { collection: "fresh-records", document: "fresh-records/file/d041" });
-    for (let n = 0; n < 500; n++) await line("throttle-" + n, "throttled");
+    await fillToLimit("throttled");
     await forPerson();
     expect((await nextJob()).text).toContain("1 page · Spanish");
-    await line("throttle-500", "throttled");
+    await line("one-more", "throttled");
     await forPerson();
     await clearHome();
     expect((await nextJob()).text).toBe(noTicket);

@@ -8,7 +8,7 @@ import * as layout4 from "../src/desk/layout-4";
 import * as layout5 from "../src/desk/layout-5";
 import * as layout6 from "../src/desk/layout-6";
 import { current, ruleNamed, settledText } from "../src/desk/rules";
-import { namedFallbackSql, namedSecondSql, queueChoiceSql, secondChoiceSql, secondFallbackSql, secondTaken } from "../src/desk/leases";
+import { firstReadLimit, namedFallbackSql, namedSecondSql, queueChoiceSql, secondChoiceSql, secondFallbackSql, secondTaken } from "../src/desk/leases";
 import { digest, family, key, pairs, partners, projectWinners } from "../src/desk/pairs";
 import { readingStatements, recordReading } from "../src/desk/reading";
 import { write } from "../src/desk/write";
@@ -536,7 +536,10 @@ it("model_refused is refused on other job kinds", async () => {
 });
 
 it("A collection over its limit refuses new first reads and resumes at the limit", async () => {
-  await waiting(Array(501).fill("line"));
+  await waiting(["line"]);
+  await db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+    INSERT INTO lines (id, unit, collection, status, opened_at, third)
+    SELECT 'more-' || i, l.unit, l.collection, 'open', l.opened_at, l.third FROM n JOIN lines l`).bind(firstReadLimit).run();
   await page("held");
   await db.exec("UPDATE units SET text_use = 'held' WHERE id = 'held'");
   // A person line on a held page: counted, it would keep the collection over the limit after the decision below.
