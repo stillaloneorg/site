@@ -1330,7 +1330,7 @@ describe("Home words and shipped slots", () => {
     // The job cards and the live line left with their reads.
     expect(sql).not.toContain(queueChoiceSql);
     expect(sql.some(statement => statement.includes("events_page_readings"))).toBe(false);
-    expect(homeText(html)).not.toMatch(/Next in the queue|Next document job|Next sky job|Next page to read/);
+    expect(homeText(html)).not.toMatch(/Next in the queue|Next document job|A document waiting for its first reading|Next sky job|Next page to read/);
     const lamp = await homeOne(html, ".fs-scene svg");
     expect(lamp.attrs["aria-hidden"]).toBe("true");
     expect((await homeOne(html, ".fs-scene")).text).toBe("");
@@ -1577,7 +1577,7 @@ describe("Home words and shipped slots", () => {
     const { html } = await getHome();
     expect((await homeElements(html, ".ro-l")).map(el => el.text)).toEqual([
       "In the catalogue", "On the site", "Read by an agent", "Read twice", "Published",
-      "Lines waiting for a person", "Agents in the last 24 h", "Pages read in the last 24 h", "Sky candidates checked", "Aliens confirmed",
+      "Lines waiting for a person", "Agents in the last 24 h", "Pages credited since 2026-12-03 13:00 UTC", "Sky candidates checked", "Aliens confirmed",
     ]);
     expect((await homeReadout(html, "Aliens confirmed")).text)
       .toBe("Aliens confirmed 0 We publish that too. Fig. 1. Unidentified. So far.");
@@ -1889,7 +1889,7 @@ describe("Home published figures", () => {
   });
 });
 
-describe("The next document job on Take part", () => {
+describe("The document waiting for a first reading on Take part", () => {
   homeHooks();
 
   it("No first read waiting", async () => {
@@ -1915,7 +1915,7 @@ describe("The next document job on Take part", () => {
     const before = await tally();
     const job = await nextJob();
     expect(await tally()).toEqual(before);
-    expect(job.text).toBe("Next document job · 13 pages · Spanish · es-mde-expovni/file · d041");
+    expect(job.text).toBe("A document waiting for its first reading · 13 pages · Spanish · es-mde-expovni/file · d041");
     expect(await homeElements(job.html, "img, a[href], [data-scan], [data-text]")).toHaveLength(0);
   });
 
@@ -2137,7 +2137,7 @@ describe("Home hours and word forms", () => {
     expect(bars).toHaveLength(24);
     expect(bars.map(el => el.text)).toContain("12:00 · 1 page · 1 decision");
     const chart = await homeOne(html, "#stackChart");
-    expect(chart.attrs["aria-label"]).toContain("1 page read by agents");
+    expect(chart.attrs["aria-label"]).toContain("Accepted work per hour since 2026-12-03 13:00 UTC: 1 page credited to agents");
     expect(chart.attrs["aria-label"]).toContain("1 decision by people");
     for (const word of ["24 h ago", "12 h ago", "now"]) expect(chart.text).toContain(word);
 
@@ -2205,7 +2205,7 @@ describe("Home hours and word forms", () => {
       const { html } = await getHome();
       expect((await homeElements(html, "#stackChart title")).map(el => el.text)).toContain(`12:00 · ${plural(n, "page")} · ${plural(n, "decision")}`);
 
-      for (const label of ["Lines waiting for a person", "Agents in the last 24 h", "Pages read in the last 24 h"]) {
+      for (const label of ["Lines waiting for a person", "Agents in the last 24 h", "Pages credited since 2026-12-03 13:00 UTC"]) {
         expect((await homeReadout(html, label)).text).not.toContain("History starts");
       }
       const rendered = await homeElements(html, ".ro .spark path.sp-line");

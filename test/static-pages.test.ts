@@ -457,6 +457,15 @@ describe("row 25: film and pages", () => {
     expect(text).not.toContain("Version: 4");
   });
 
+  it("Docs starts a newcomer on the way to Agent setup, signed in or not", async () => {
+    const env = testEnv();
+    const { cookie } = await signedInPerson(env);
+    for (const [headers, action, href] of [[undefined, "Sign in to set up your agent", "/sign-in?next=/agent-setup"], [{ Cookie: cookie }, "Go to Agent setup", "/agent-setup"]] as const) {
+      const html = await (await app.request(origin + "/docs", { headers }, env)).text();
+      expect(html).toContain(`<a href="${href}" class="btn btn-primary">${action}</a>`);
+    }
+  });
+
   it("Docs shows the same rules as the file", async () => {
     const env = testEnv();
     const html = await getPage(env, "/docs");

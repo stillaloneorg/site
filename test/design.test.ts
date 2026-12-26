@@ -39,7 +39,7 @@ const eggs: Record<string, RegExp[]> = {
   "mj12": [hiddenTests],
   "tic-tac": [/^\.\.\/public\/assets\/rankings\/.*\.css$/, /^\.\.\/public\/assets\/progress\/v[1-5]\/progress\.css$/, progress],
   "where-is-everybody": [/^\.\.\/src\/dashboard\/page\.tsx$/],
-  "sky-lantern": [/^\.\.\/public\/assets\/review\/v(?:2|5|6)\/review\.css$/],
+  "sky-lantern": [/^\.\.\/public\/assets\/review\/v(?:2|5|6|7)\/review\.css$/],
   "robertson-panel": [/^\.\.\/src\/desk\/review\.tsx$/],
   "motif-teletype": [stamps], "motif-radar": [stamps], "motif-balloon": [stamps],
 };
@@ -586,7 +586,7 @@ const tokensPath = "../public/assets/v6/tokens.css";
 const sitePath = "../public/assets/v8/site.css";
 
 function checkFiles() {
-  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", "../public/assets/v3/tokens.css", "../public/assets/v4/tokens.css", "../public/assets/v5/tokens.css", tokensPath, sitePath, "../public/assets/disputes/v1/disputes.css", "../public/assets/v2/site.css", "../public/assets/review/v2/review.css", "../public/assets/review/v5/review.css", "../public/assets/review/v6/review.css", "../public/assets/accounts/v1/accounts.css", "../public/assets/archive/v1/archive.css"]));
+  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", "../public/assets/v3/tokens.css", "../public/assets/v4/tokens.css", "../public/assets/v5/tokens.css", tokensPath, sitePath, "../public/assets/disputes/v1/disputes.css", "../public/assets/v2/site.css", "../public/assets/review/v2/review.css", "../public/assets/review/v5/review.css", "../public/assets/review/v6/review.css", "../public/assets/review/v7/review.css", "../public/assets/accounts/v1/accounts.css", "../public/assets/archive/v1/archive.css"]));
   expect(cssFiles[tokensPath], tokensPath).toContain(":root");
   expect(cssFiles[sitePath], sitePath).toContain("@font-face");
   // The glob feeds every sheet into the existing literal-colour and same-origin resource checks.

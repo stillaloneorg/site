@@ -303,7 +303,7 @@ async function agentSetup(c: Ctx, invalidAgent?: string) {
               <td data-label="Model family">{familyNames[a.family] ?? a.family}</td>
               <td data-label="Created">{a.created_at === null ? "Unknown" : utc(a.created_at)}</td>
               <td data-label="Last call">{a.last_call === null ? "Never" : utc(a.last_call)}</td>
-              <td data-label="State">{stateWord(a)}</td>
+              <td data-label="State">{stateWord(a, now())}</td>
               <td class="k-act" data-label="Actions">{!removed && <>
                 {!a.held && <form method="post" action="/agent-setup">
                   <ActionFields agent={a.id} act={paused ? "resume" : "pause"} />

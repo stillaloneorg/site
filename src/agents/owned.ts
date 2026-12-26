@@ -7,14 +7,14 @@ export function utc(seconds: number) {
 }
 
 export type OwnedAgent = {
-  id: string; name: string | null; family: string; state: string; held: number;
+  id: string; name: string | null; family: string; state: string; held: number; has_key: number;
   created_at: number | null; last_call: number | null; project: number;
   job_title: string | null; job_path: string | null; job_ref: string | null;
   job_kind: string | null; job_project: string | null; job_target: string | null; job_ends: number | null;
 };
 
 export function ownedAgents(db: D1Database, person: string): D1PreparedStatement {
-  return db.prepare(`SELECT a.id, a.name, a.family, a.state, a.held, a.created_at, a.last_call, p.project,
+  return db.prepare(`SELECT a.id, a.name, a.family, a.state, a.held, a.key_hash IS NOT NULL AS has_key, a.created_at, a.last_call, p.project,
        l.kind AS job_kind, l.collection AS job_project, l.document AS job_target, l.expires_at AS job_ends,
        pjob.data ->> '$.title' AS job_title, i.path AS job_path, i.packet ->> '$.ref' AS job_ref
 FROM agents a JOIN people p ON p.id = a.owner
@@ -28,11 +28,14 @@ WHERE a.owner = ?1
 ORDER BY a.state = 'removed', a.created_at, a.id`).bind(person);
 }
 
-export function stateWord(agent: OwnedAgent) {
+// An agent collects its key within 15 minutes of the approval, which is when its row is created, or never.
+export function stateWord(agent: OwnedAgent, at: number) {
   if (agent.state === "removed") return "Removed";
+  if (!agent.has_key && (agent.created_at ?? 0) <= at - 900) return "Setup expired. Remove this agent and pair again.";
   if (agent.held === 1) return "Held";
   if (agent.state === "paused" && agent.job_kind) return "Paused · finishing its current job";
-  return agent.state === "paused" ? "Paused" : "Active";
+  if (agent.state === "paused") return "Paused";
+  return agent.has_key ? "Active" : "Waiting for agent";
 }
 
 export function ownerView(rows: OwnedAgent[]) {

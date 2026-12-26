@@ -344,7 +344,7 @@ New versioned paths (CLAUDE.md rule), each in the part that first needs it:
 - `green-fireball`: `src/analytics/page.tsx` and `src/home/work.tsx` leave its row; `src/progress/page.tsx` (part B) and `src/home/take-part.tsx` (part A) join it, and the test file that replaces `test/analytics.test.ts`.
 - `fata-morgana`: `src/analytics/page.tsx` and `src/home/work.tsx` leave; `src/progress/page.tsx` and `src/home/take-part.tsx` join; `src/archive/browse.tsx` and `src/home/page.tsx` stay.
 - `tic-tac`: the season chip moves to Progress, so `public/assets/progress/v1/progress.css` and `src/progress/page.tsx` join (part B); the rankings rows stay while those files still carry it.
-- `sky-lantern`: `public/assets/review/v6/review.css` joins (part D).
+- `sky-lantern`: `public/assets/review/v6/review.css` joins (part D), then `v7` (decision 471).
 - `robertson-panel`: stays in `src/desk/review.tsx`.
 - `mcminnville-flyby`: `home/v5/home.css` is already covered by its pattern.
 - `workRegistryData` (P175's case chips on `/work`) goes with Work: Take part shows no case chip.

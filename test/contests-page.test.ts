@@ -1102,7 +1102,7 @@ describe("3.10 Home Take part Docs gallery and page safeguards", () => {
     const html = await page("/take-part"), block = await science(html, "/take-part");
     const frames = await pieces(block.html, "li.fr");
     expect(frames).toHaveLength(17);
-    for (const frame of frames) expect(frame.text).toMatch(/(?:In preparation|On the list) .*Opens with /);
+    for (const frame of frames) expect(frame.text).toMatch(/(?:In preparation|On the list) .*(?:Opens with|Checking starts when) /);
     expect(block.html).not.toContain("/contests/"); expect(await pieces(block.html, "li.br")).toHaveLength(0);
     expect(block.text).not.toContain("Not available yet"); expect(block.text).not.toMatch(/\b0 open\b/);
   });

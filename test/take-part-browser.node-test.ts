@@ -7,6 +7,7 @@
 // both themes, at desktop and phone widths (Fred NB1a, decision 418).
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -59,6 +60,19 @@ const statement = (sql: string): unknown => ({
 });
 const emptyDb = { prepare: (sql: string) => statement(sql), batch: async (list: unknown[]) => list.map(() => ({ results: [], success: true, meta: {} })) };
 
+// One line of Review: two raw readings of one page, for the test that shows a real line.
+const readings = ["Pin copper", "Pin silver"].map(text => ({ page: "notes/file/p001", text, sha256: createHash("sha256").update(text).digest("hex") }));
+const scans = {
+  get: async (key: string) => ({ json: async () => [readings[key === "a" ? 0 : 1]] }),
+  head: async () => ({ customMetadata: { sha256: "scan" } }),
+};
+const reviewRows = (sql: string) => sql.includes("FROM sessions s JOIN people p") ? [{ id: "member", handle: "member", last_seen: Math.floor(Date.now() / 1000), points: 0 }]
+  : sql.includes("FROM tally LEFT JOIN picks") ? [{ id: "l1", own_work: 0 }]
+  : sql.includes("CROSS JOIN json_each(c.detail) side") ? ["a", "b"].map((object, i) => ({ id: "l1", page: "notes/file/p001", document: "notes/file/d001", collection: "notes",
+    file: "notes/file", title: "Notes", holder_page: 1, scan_use: "shown", scan_sha256: "scan", scan_page_sha256: null, scan_read_sha256: null, holder_url: null,
+    page_kind: "typed_text", scan_key: "scan", a_start: 4, a_end: 10, b_start: 4, b_end: 10, object, digest: readings[i].sha256 }))
+  : [];
+
 const ga = "G-PRACTICE00", clarity = "practice00";
 let server: Server, origin = "";
 let clearHomeKept: () => void;
@@ -89,7 +103,7 @@ before(async () => {
     archiveInline = String(art.ArtDefs()) + art.ArtSymbols({ ids: tileIds, placements: ["tile"] })
       + `<svg width="0" height="0" class="drawing-defs"><defs>${countries.join("")}${fallback}</defs></svg>`;
   } finally { await vite.close(); }
-  const env = { DB: emptyDb, ENVIRONMENT: "staging", GA4_MEASUREMENT_ID: ga, CLARITY_PROJECT_ID: clarity };
+  const env = { DB: emptyDb, SCANS: scans, ENVIRONMENT: "staging", GA4_MEASUREMENT_ID: ga, CLARITY_PROJECT_ID: clarity };
   server = createServer(async (request, response) => {
     served.push(request.method + " " + request.url);
     const path = new URL(request.url!, origin).pathname;
@@ -709,5 +723,44 @@ test("Both headers collapse at the same width", async () => {
         }
       }
     });
+  } finally { rows = () => []; }
+});
+
+test("On a phone Review's answer bar leaves the measurement notice's buttons free", async () => {
+  rows = reviewRows;
+  try {
+    await browser(375, true, memberCookie, async page => {
+      await page.devtools("Emulation.setDeviceMetricsOverride", { width: 375, height: 667, deviceScaleFactor: 1, mobile: true });
+      // The element at each control's centre is that control (or a part of it).
+      const reached = (selector: string, scroll: boolean) => page.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].map(el => {
+        if (${scroll}) el.scrollIntoView({ block: "center", behavior: "instant" });
+        const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return el.textContent.trim() + ": " + (!!hit && el.contains(hit)); })`);
+      assert.deepEqual(await page.evaluate("[innerWidth, innerHeight, document.documentElement.scrollWidth]"), [375, 667, 375]);
+      const notice = ["Save choices: true", "Decline: true"];
+      assert.deepEqual(await reached(".consent button", false), notice);
+      const answers = await reached(".reading, .qrow .qb, #find", true);
+      assert.equal(answers.length, 6);
+      for (const answer of answers) assert.match(answer, /: true$/);
+      assert.deepEqual(await reached(".consent button", false), notice);
+      // Without the notice the bar stays fixed at the bottom.
+      assert.equal(await page.evaluate('document.querySelector(".consent").remove(); getComputedStyle(document.querySelector(".qrow")).position'), "fixed");
+    }, "/review");
+  } finally { rows = () => []; }
+});
+
+test("Holding Enter on a focused reading answers one line", async () => {
+  rows = reviewRows;
+  try {
+    await browser(1440, true, memberCookie, async page => {
+      await page.evaluate('document.querySelector(".reading").focus()');
+      const enter = { key: "Enter", code: "Enter", text: "\r", windowsVirtualKeyCode: 13 };
+      for (let i = 0; i < 40; i++) {
+        await page.devtools("Input.dispatchKeyEvent", { type: "keyDown", ...enter, autoRepeat: i > 0 });
+        await new Promise(resolve => setTimeout(resolve, 40));
+      }
+      await page.devtools("Input.dispatchKeyEvent", { type: "keyUp", ...enter, text: "" });
+      assert.equal(await page.evaluate('document.querySelector("#s-n").textContent'), "1");
+    }, "/review");
   } finally { rows = () => []; }
 });

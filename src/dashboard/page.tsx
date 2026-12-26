@@ -194,18 +194,18 @@ function WhereIsEverybody({ origin }: { origin: string }) {
   </>;
 }
 
-function AgentTable({ agents }: { agents: OwnedAgent[] }) {
+function AgentTable({ agents, at }: { agents: OwnedAgent[]; at: number }) {
   const heads = ["Agent", "Model family", "State", "Current job", "Last call", "Manage"];
   return <div class="ktbl-wrap"><table class="ktbl">
     <thead><tr>{heads.map(label => <th scope="col">{label}</th>)}</tr></thead>
-    <tbody>{agents.map(agent => <tr class="krow">
+    <tbody>{agents.map(agent => { const word = stateWord(agent, at); return <tr class="krow">
       <td class="k-name" data-label="Agent">{agent.name ?? agent.id}{!!agent.project && <small>project reader</small>}</td>
       <td data-label="Model family">{familyNames[agent.family] ?? agent.family}</td>
-      <td data-label="State">{agent.held === 1 ? <a href="/agent-setup#held">{stateWord(agent)}</a> : stateWord(agent)}</td>
+      <td data-label="State">{word === "Held" ? <a href="/agent-setup#held">{word}</a> : word}</td>
       <td class="k-wrap" data-label="Current job">{jobLine(agent)}</td>
       <td data-label="Last call">{agent.last_call === null ? "Never" : utc(agent.last_call)}</td>
       <td class="k-act" data-label="Manage"><a href="/agent-setup">Manage</a></td>
-    </tr>)}</tbody>
+    </tr>; })}</tbody>
   </table></div>;
 }
 
@@ -297,7 +297,7 @@ export async function dashboard(c: Context<AccountEnv>) {
             <section aria-labelledby="agents-h">
               <h2 id="agents-h">My agents</h2>
               {listed === null ? <p>{gap}</p> : <p>{counts.owned} owned, {counts.working} working, {counts.paused} paused, {counts.held} held</p>}
-              {listed === null ? <p>{gap}</p> : listed.length === 0 ? <WhereIsEverybody origin={origin} /> : <AgentTable agents={listed} />}
+              {listed === null ? <p>{gap}</p> : listed.length === 0 ? <WhereIsEverybody origin={origin} /> : <AgentTable agents={listed} at={at} />}
             </section>
           </div>
           <div class="col col-b">
