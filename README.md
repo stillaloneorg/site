@@ -290,6 +290,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Short collection lists and their full lists (`?all=1`, 75 a page): Home 12 (its link opens Take part's list), Take part 10, Archive 10, Progress 6 rivers and 10 menu choices | `allPage`, `allSlice` and `frontOf` in `src/home/shared.ts` |
 | Fixture of 70 or 200 open collections for the size tests of those four pages (each under 120,000 B) | `test/fixtures/collections.ts` |
 | Collection page, file page (50 documents per page) and line address | `src/archive/collection.tsx` |
+| Files that repeat a record on the site in another file (held file id to the id of the file that stays; a new pair is one line, keys sorted) | `src/archive/repeats.json`, read by `otherCopies` in `src/archive/collection.tsx` |
 | Document page, its reader, scan pane, Source and Proof | `src/archive/document.tsx`; "How this text was made" in `src/archive/record.tsx` |
 | Document states (D-5 order) and their words | `src/archive/state.ts` (`documentState`, `fileDocuments`, `documentWords`) |
 | Document descriptions on the Archive pages (the copy's columns, the summary and its line) | `src/archive/descriptions.ts` (`descriptionColumns`, `readDescription`) |

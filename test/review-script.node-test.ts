@@ -772,7 +772,7 @@ test("An older refusal leaves the newer answer's Undo and its deadline alone", (
   for (const [refusal, words] of [["P.refused", "Someone else settled an earlier line."], ["'LOST', 'LOST'", "That answer was not recorded."]]) {
     const start = `T.next.push(P.next, P.next3, P.line); T.post.push(${refusal});
       key('1'); await T.tick(3000); key('2'); await T.tick(2500);
-      const toasts = [...document.querySelectorAll('#toast .toast')], boxes = toasts.map(e => e.getBoundingClientRect());
+      const toasts = [...document.querySelectorAll('#toast .toast')], boxes = toasts.map(e => ({ top: e.offsetTop, bottom: e.offsetTop + e.offsetHeight, height: e.offsetHeight })); // At rest: a message slides 10px in.
       T.ok('Both messages are there', toasts.length === 2 && txt('#toast').includes('Settled') && txt('#toast').includes('${words}') && q('#undo'));
       T.ok('Neither covers the other', boxes[1].bottom <= boxes[0].top && boxes[1].top >= 0 && boxes[1].height > 0);`;
     settling("older refusal, Undo", start + `await T.tick(1500); key('u'); await T.tick(6000);

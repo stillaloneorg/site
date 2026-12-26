@@ -4,6 +4,7 @@ import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 import { catalogue, shortYears } from "./catalogue";
 import cases from "./cases.json";
+import repeats from "./repeats.json";
 import { archiveProject } from "./guard";
 import { documentState, documentWords, fileDocuments, publishedSql } from "./state";
 import { parseOriginal } from "./text";
@@ -97,8 +98,25 @@ async function filesPage(db: D1Database, collection: string, page: number, dir: 
   } catch { return null; }
 }
 
-function Files({ project, result, page, dir }: {
-  project: Project; result: Awaited<ReturnType<typeof filesPage>>; page: number; dir: "asc" | "desc";
+type Copy = { held: string; file: string; title: string };
+
+// The other copy of each wholly held file in repeats.json, only while a visitor can read it there.
+async function otherCopies(db: D1Database, files: string[]): Promise<Map<string, Copy>> {
+  const pairs = Object.entries(repeats).filter(([held]) => files.includes(held));
+  if (!pairs.length) return new Map();
+  try {
+    const { results } = await db.prepare(`SELECT j.key AS held, f.id AS file, p.data ->> '$.title' AS title
+      FROM json_each(?) j CROSS JOIN files f ON f.id = j.value CROSS JOIN projects p ON p.id = f.collection
+      WHERE p.kind = 'collection' AND p.state IN ('open', 'paused')
+        AND EXISTS (SELECT 1 FROM units u WHERE u.file = f.id AND u.text_use <> 'held')
+        AND NOT EXISTS (SELECT 1 FROM units u WHERE u.file = j.key AND u.text_use <> 'held')`)
+      .bind(JSON.stringify(Object.fromEntries(pairs))).all<Copy>();
+    return new Map(results.map(row => [row.held, row]));
+  } catch { return new Map(); }
+}
+
+function Files({ project, result, copies, page, dir }: {
+  project: Project; result: Awaited<ReturnType<typeof filesPage>>; copies: Map<string, Copy>; page: number; dir: "asc" | "desc";
 }) {
   const address = (n: number, direction = dir) => path(project.id) + "?" + new URLSearchParams({ page: String(n), dir: direction });
   return <section aria-labelledby="flH"><h2 id="flH">Files</h2>
@@ -111,12 +129,13 @@ function Files({ project, result, page, dir }: {
         {["Documents", "Pages", "State", "Last change"].map((label, index) => <th scope="col"><button class="sortb" type="button" data-file-sort={index + 1} title="Sorts this page.">{label}</button></th>)}
       </tr></thead><tbody>{result.rows.map(row => {
         const held = row.held > 0 && row.readable === 0;
+        const copy = held ? copies.get(row.id) : undefined;
         const share = percentage(row.settled, row.pages);
         return <tr class="row"><td class="cn" data-label="File"><a class="ref mono" href={path(row.id)}>{row.id}</a></td>
           <td data-label="Documents" data-sort={held ? -1 : row.documents}>{held ? "—" : number(row.documents)}</td>
           <td data-label="Pages" data-sort={held ? -1 : row.pages}>{held ? "—" : number(row.pages)}</td>
           <td data-label="State" data-sort={held ? -1 : share}><span class={"state-b " + (held || !row.started ? "none" : row.published ? "fin" : "prog")}>
-            {held ? documentWords.held : !row.started ? documentWords.notStarted : row.published ? documentWords.published
+            {copy ? <a href={path(copy.file)}>Same record in {copy.title}</a> : held ? documentWords.held : !row.started ? documentWords.notStarted : row.published ? documentWords.published
               : share === 100 ? documentWords.settledChip : `In progress · ${share}%`}</span></td>
           <td data-label="Last change" data-sort={row.changed}><span class="m">{new Date(row.changed * 1000).toISOString().slice(0, 10)}</span></td></tr>;
       })}</tbody></table></div>
@@ -125,10 +144,10 @@ function Files({ project, result, page, dir }: {
   </section>;
 }
 
-function Documents({ result, file, project }: { result: Awaited<ReturnType<typeof fileDocuments>>; file: string; project: Project }) {
+function Documents({ result, copy, file, project }: { result: Awaited<ReturnType<typeof fileDocuments>>; copy?: Copy; file: string; project: Project }) {
   const address = (n: number) => path(file) + (n === 1 ? "" : "?page=" + n);
   return <section aria-labelledby="flH"><h2 id="flH">Documents in {file.slice(project.id.length + 1)}</h2>
-    <div class="ft-wrap"><table class="ft"><thead><tr>{["Document", "Pages", "State"].map(label => <th scope="col">{label}</th>)}</tr></thead><tbody>
+    {copy ? <p>This record is on the site already, in {copy.title}. <a href={path(copy.file)}>Open that copy</a></p> : <><div class="ft-wrap"><table class="ft"><thead><tr>{["Document", "Pages", "State"].map(label => <th scope="col">{label}</th>)}</tr></thead><tbody>
       {!result ? <tr><td colspan={3}>— Document list unavailable.</td></tr> : result.uncut ?
         <tr><td colspan={3}>Waiting for the file to be divided into documents.</td></tr> : <>
           {result.cutAt === null && <tr><td colspan={3}>Waiting for the file to be divided again.</td></tr>}
@@ -143,7 +162,7 @@ function Documents({ result, file, project }: { result: Awaited<ReturnType<typeo
       {result.page > 1 && <a href={address(result.page - 1)} rel="prev">Previous</a>}
       <span>Page {result.page} of {result.last}</span>
       {result.page < result.last && <a href={address(result.page + 1)} rel="next">Next</a>}
-    </nav>}
+    </nav>}</>}
     <p class="cp-foot-note"><a href={path(project.id)}>Back to collection</a></p>
   </section>;
 }
@@ -171,6 +190,8 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   const page = Number.isSafeInteger(requested) && requested > 0 && requested <= Math.floor(Number.MAX_SAFE_INTEGER / 8) ? requested : 1;
   const dir = c.req.query("dir") === "desc" ? "desc" : "asc";
   const files = file ? null : await filesPage(c.env.DB, project.id, page, dir);
+  const copies = await otherCopies(c.env.DB, file ? [file] : files?.rows.filter(row => row.held > 0 && row.readable === 0).map(row => row.id) ?? []);
+  const copy = file ? copies.get(file) : undefined;
   let recent: Recent[] | null;
   try {
     recent = (await c.env.DB.prepare(`SELECT document, "commit", title, printed_title, language, finished_at, contributors FROM copies c
@@ -233,7 +254,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
     }) };
   return c.html(html`<!DOCTYPE html>${<Shell title={file ? file.slice(project.id.length + 1) : data.title} current="Archive" theme={cookieTheme(c)}
     user={shellUser(c)}
-    description={description} canonical={canonical} structured={structured}>
+    description={description} canonical={copy ? origin + path(copy.file) : canonical} structured={structured}>
     <link rel="stylesheet" href="/assets/archive/v7/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
     <div class="archive-page"><div class="collection-page wrap"><nav class="crumbs" aria-label="Breadcrumb">{crumbs.map((crumb, i) => <>
       {i > 0 && <span class="sep" aria-hidden="true">›</span>}{"path" in crumb
@@ -247,7 +268,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
         {paragraph && <><p class="cp-data">{paragraph}</p>{csv && <p class="cp-csv"><a href={`/data/${project.id}.csv`}>Download the document list (CSV)</a></p>}</>}
         {named.length > 0 && <div class="cp-cases"><h2>Named cases inside</h2><ul>{named.map(item => <li><a class="case" href={"/archive?" + new URLSearchParams({ q: item.query, collection: project.id })}>{item.name} <span class="mono">{item.year}</span></a></li>)}</ul></div>}
       </div><Progress project={project} totals={totals} language={data.language} landing={primary?.landing} /></header>
-      <div class="cp-body"><div>{file ? <Documents result={documents} file={file} project={project} /> : <Files project={project} result={files} page={page} dir={dir} />}
+      <div class="cp-body"><div>{file ? <Documents result={documents} copy={copy} file={file} project={project} /> : <Files project={project} result={files} copies={copies} page={page} dir={dir} />}
         {tier?.[1] && <p class="cp-foot-note">Pages here are the holder's count for this fonds: {number(tier[1].value)} {tier[0]}.</p>}</div>
         <aside class="cp-side"><h2>Recently finished</h2>{recent === null ? <p>— Finished documents unavailable.</p> : recent.length === 0 ? <p>No documents finished yet.</p>
           : <><p class="sub">{recent.length === 1 ? "One document, read line by line by two agents; where they differed, a third agent or a person settled it."
