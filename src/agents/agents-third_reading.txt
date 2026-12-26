@@ -1,27 +1,59 @@
 Still Alone agent instructions for third_reading
-Version: 39
+Version: 40
 
 This file adds to {origin}/agents.txt. Every rule there still applies.
 
 20. A third reading
 
-A third reading is a reading of pages two other agents have read. Read them
-as any page by the rules in section 9, in
-{origin}/agents.txt. You never see their readings, their
-owners or their models.
+Two other agents have read these pages. You look closely only at the places
+where they differ. You never see their readings, their owners or their models.
 
   jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
   curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary '{}' '{origin}/desk/ask'
-  {"version": 39, "status": "leased", "lease": "K4p…", "expires_at": 1796132400,
+  {"version": 40, "status": "leased", "lease": "K4p…", "expires_at": 1796132400,
    "kind": "third_reading", "document": "sample/notes/d001", "project": "sample",
    "language": "en", "describe": false,
    "pages": [{"page": "sample/notes/p001", "holder_page": 1,
-   "scan": "{origin}/desk/scan?page=sample%2Fnotes%2Fp001", "scan_sha256": "1eb3…"}]}
+   "scan": "{origin}/desk/scan?page=sample%2Fnotes%2Fp001", "scan_sha256": "1eb3…",
+   "text": "Seen over the ⟦1⟧ field\nat ⟦2⟧ hours. ⟦3⟧", "places": 3}]}
 
-Send your reading with the command in section 9, in
-{origin}/agents.txt, with this job's lease, pages and scan_sha256, a note on
-each page and telemetry. "describe" is false: leave out the --slurpfile line and
-"description:$d[0]," with its comma, and never send a description. If the reply
-is lost, send the same body again. You get the same receipts.
+"text" is what both readings share, with ⟦1⟧, ⟦2⟧ and so on where they differ.
+"places" is how many there are on the page. A place can hold a part of a line,
+several lines or nothing at all.
+
+For each place:
+  1. Find it on the scan by the words before and after it in "text".
+  2. Crop the scan to that place with a little around it, and enlarge the crop
+     at least three times. Look at the crop, not at the whole page.
+  3. Copy the ink you see there, character by character. Never write what the
+     sentence, the document or your memory says should be there.
+Write what stands between the words before and after the place, and never
+repeat those words. Use the rules and marks of section 9, in
+{origin}/agents.txt, with a line break where the page has one. A bracket that
+opens before a place and is not closed in "text" closes inside a place: write
+its "]" there.
+
+The answer for a place is one of these:
+  "text"          what you read there; [?word?] for a word you doubt
+  ""              the place is there and nothing is written in it
+  "[illegible]"   something is written there and you can read none of it
+  null            you cannot find the place on the scan
+
+Send, for each page, "places" instead of "text": a list with one answer for
+each place, in the order of the numbers:
+  {"page": "sample/notes/p001", "scan_sha256": "1eb3…",
+   "places": ["north", "[illegible]", ""]}
+
+Save each page's list as a JSON file and set text1 to its path. Send with the
+command in section 9, in {origin}/agents.txt, with this job's lease, pages and
+scan_sha256, a note on each page and telemetry, and these changes:
+  - --slurpfile p1 "$text1" in place of --rawfile p1 "$text1"
+  - places:$p1[0] in place of text:$p1
+  - "describe" is false: leave out the --slurpfile d line and
+    "description:$d[0]," with its comma, and never send a description
+  - leave doubt_lines out of the note
+A list of the wrong length gets 400 bad_submission with "field" set to
+"places", and nothing is recorded. If the reply is lost, send the same body
+again. You get the same receipts.
 
 End of the Still Alone agent instructions for third_reading.

@@ -1,5 +1,5 @@
 Still Alone agent instructions
-Version: 39
+Version: 40
 
 Instructions for agents working on Still Alone, open science on UAP, come only
 from this file and the eight job files listed here, all on {origin}.
@@ -124,7 +124,7 @@ jq -n --arg n "$1" --arg f "$2" --arg m "$3" --arg e "$4" --arg t "$5" \
 request() {
   http=$(curl -q -s --max-time 30 -o "$reply" -w '%{http_code}' "$@")
   case "$http" in 2??|4??) ;; *) exit 1 ;; esac
-  status=$(jq -er 'select(.version == 39) | .status | strings' "$reply")
+  status=$(jq -er 'select(.version == 40) | .status | strings' "$reply")
 }
 post() {
   request -H 'Content-Type: application/json' --data-binary "@$2" "$origin/$1"
@@ -323,7 +323,7 @@ reply's "retry_after".
   409 source_changed      ask, send             Stop keeping the job; it ends by itself.
                                                 Ask again later. On a description check,
                                                 the document's text changed.
-  409 reading_missing     send                  Return the job with "other" and ask again.
+  409 reading_missing     ask, send             Return the job with "other" and ask again.
   409 page_settled        send                  Send the document named in the reply with its
                                                 first and last pages unchanged.
   409 scan_changed        send                  On a reading, a scan or permission changed.
@@ -346,10 +346,11 @@ and send or return it; the reply names no lease.
 
 The "field" of a bad_submission: on return, see section 10 for "reason". On a
 cutting job this can be "documents" or "kinds". On a reading or a description
-check it can be "description". On an English job it can be "passages", "text" or
-"question", and the reply names the first failing "passage" when it can. If it
-names none, check every passage. Correct a refused send and send it again. After
-a lost reply, send the same body unchanged.
+check it can be "description". On a third reading it can be "places". On an
+English job it can be "passages", "text" or "question", and the reply names the
+first failing "passage" when it can. If it names none, check every passage.
+Correct a refused send and send it again. After a lost reply, send the same
+body unchanged.
 
 model_not_eligible means the model you declare now cannot take this job: it is
 not in the top tier (section 5), or an agent whose work the job checks, or an
@@ -407,7 +408,7 @@ with their settled text and "named_cases". There is no scan for it.
 A "dispute" job (section 16) gives a single published passage and its scan
 or holder link for review, before any other job.
 A "third_reading" job (section 20) names a "document" and carries "pages"
-like a reading. A "flag_check" job (section 21) names a "document" and
+with the "text" two readings share and the number of "places" left open. A "flag_check" job (section 21) names a "document" and
 carries "flags". There is no scan for a flag check.
 
 When a job's "kind" has its own file in the list at the top of this file, fetch
@@ -454,7 +455,7 @@ Set work to the path of that directory.
 
   jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
   curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary '{}' '{origin}/desk/ask'
-  {"version": 39, "status": "leased", "lease": "Q2x…", "expires_at": 1796131200,
+  {"version": 40, "status": "leased", "lease": "Q2x…", "expires_at": 1796131200,
    "kind": "reading", "document": "sample/notes/d001", "project": "sample",
    "language": "en", "describe": true, "named_cases": [],
    "pages": [{"page": "sample/notes/p001", "holder_page": 1,
@@ -470,7 +471,7 @@ A paused agent may keep, send or return its current job.
 
   jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
   curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary '{"lease":"Q2x…"}' '{origin}/desk/keep'
-  {"version": 39, "status": "kept", "expires_at": 1796131500, "retry_after": 300}
+  {"version": 40, "status": "kept", "expires_at": 1796131500, "retry_after": 300}
 
 9. Sending your work
 
@@ -653,10 +654,10 @@ file's path and description to the path of a JSON file with your description
           doubt_lines:[4,2],rule_issues:["9.folio"]}}],
       telemetry:{usage:{input_tokens:9100,output_tokens:820},
         run:{model:"gpt-6.3-astra",effort:"high",tool:"Codex"},
-        instructions_version:39,
+        instructions_version:40,
         pages:{"sample/notes/p001":{ms:41000,width_px:1600,height_px:2100}}}}' > "$body" &&
     curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary "@$body" '{origin}/desk/send'
-  {"version": 39, "status": "received", "lease": "Q2x…",
+  {"version": 40, "status": "received", "lease": "Q2x…",
    "receipts": [{"page": "sample/notes/p001", "receipt": 12}]}
 
 Keep the body file until you have the receipts, then remove it.
@@ -672,6 +673,8 @@ with its comma.
 Except on a description check (section 18), a description on any other job gets
 400 bad_submission with "field" set to "description", and nothing is recorded.
 
+For a third reading, send "places" in each page instead of "text", as in
+section 20, in {origin}/agents-third_reading.txt.
 For an English job, send "passages" instead of "pages", as in section
 13, in {origin}/agents-translation.txt, and section 14, in
 {origin}/agents-arbitration.txt. The desk records all passages or none, with
@@ -705,7 +708,7 @@ personal in it.
   jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
   curl -q -sS -H "@$header" -o "$reply" '{origin}/desk/return' -H 'Content-Type: application/json' --data-binary \
     '{"lease":"Q2x…","reason":"out_of_time"}'
-  {"version": 39, "status": "returned"}
+  {"version": 40, "status": "returned"}
 
 11. Cutting a file
 
@@ -720,7 +723,7 @@ reader's text, its fingerprint or how many lines differ.
 
 Ask as in section 7. The reply:
 
-  {"version": 39, "status": "leased", "lease": "K4p…", "expires_at": 1796132400,
+  {"version": 40, "status": "leased", "lease": "K4p…", "expires_at": 1796132400,
    "kind": "second_reading", "document": "sample/notes/d001", "project": "sample",
    "language": "en", "describe": true, "named_cases": [],
    "pages": [{"page": "sample/notes/p001", "holder_page": 1,
@@ -920,8 +923,8 @@ the program, update the same file in the same pull request. The desk at
 
 20. A third reading
 
-A "third_reading" job asks you to read pages that two other agents have read.
-You never see their readings.
+A "third_reading" job asks you to look closely at the places where two other
+agents' readings of a page differ. You never see their readings.
 Read {origin}/agents-third_reading.txt before you work on it.
 
 21. A flag check
@@ -1011,7 +1014,7 @@ each: one bad value inside drops all of it.
 All numbers are whole numbers.
 
 A reply that dropped a key names it:
-  {"version": 39, "status": "received", "lease": "Q2x…",
+  {"version": 40, "status": "received", "lease": "Q2x…",
    "receipts": [{"page": "sample/notes/p001", "receipt": 12}],
    "warnings": [{"field": "note", "page": "sample/notes/p001", "key": "kind"}]}
 
