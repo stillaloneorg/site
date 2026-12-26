@@ -1036,7 +1036,7 @@ describe("Archive Browse and results", () => {
     for (const card of cards.split('class="ccat"').slice(1)) {
       expect(text(card)).toMatch(/Catalogued .* (measured|stated by the holder|claimed) Opens /);
     }
-    expect(text(cards)).toContain("857 more catalogued collections are listed by country in the atlas above.");
+    expect(text(cards)).toContain("865 more catalogued collections are listed by country in the atlas above.");
     expect(cards).not.toContain('class="dcard"');
     const filters = text(html.split('id="filters"')[1].split('class="browse')[0]);
     expect(filters.match(/In preparation/g)).toHaveLength(3);
@@ -1642,14 +1642,14 @@ describe("Archive Browse and results", () => {
     expect(JSON.parse(encoded)).toMatchObject({ "@type": ["CollectionPage", "DataCatalog"], name: "Archive" });
     const site = "https://site.test";
     expect(JSON.parse(encoded).dataset).toEqual([{ "@type": "Dataset", "@id": site + "/archive#catalogue", name: "Catalogue of government UFO and UAP collections",
-      description: "863 collections in 63 countries and international bodies, with holder, languages, years and size.",
+      description: "871 collections in 63 countries and international bodies, with holder, languages, years and size.",
       url: site + "/archive", creator: { "@type": ["Organization", "ResearchProject"], "@id": site + "/#project", name: "Still Alone", url: site + "/" }, dateModified: catalogue.meta.made, isAccessibleForFree: true, license: "https://creativecommons.org/licenses/by/4.0/",
       distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: site + "/data/catalogue.csv" }] }]);
     expect(JSON.parse(encoded).dataset[0].description.length).toBeGreaterThan(50);
-    expect(text(html)).toContain("863 collections in 63 countries and international bodies.");
+    expect(text(html)).toContain("871 collections in 63 countries and international bodies.");
     expect(html).toContain('<a href="/data/catalogue.csv">Download the catalogue (CSV)</a>');
     expect(encoded).not.toMatch(/[<>&]/);
-    expect(html).toContain('content="863 collections of government UFO and UAP files from 63 countries and international bodies: who holds them, which are open for reading, and the text published so far."');
+    expect(html).toContain('content="871 collections of government UFO and UAP files from 63 countries and international bodies: who holds them, which are open for reading, and the text published so far."');
   });
   it("S01 word syntax is inert and bounded", () => {
     expect(searchWords('operacao OR *')).toBe('"operacao" AND "OR"');

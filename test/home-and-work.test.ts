@@ -1454,7 +1454,7 @@ describe("Home words and shipped slots", () => {
     const us = countries.find(country => country.attrs["data-country"] === "us")!;
     expect(us.attrs.href).toBe("/archive?country=us");
     expect(us.text).toContain("Open now · 1 of ");
-    expect((await homeOne(panel.html, ".ap-strip")).text).toBe("863 collections · 63 countries · international bodies · 1 open now Browse the archive");
+    expect((await homeOne(panel.html, ".ap-strip")).text).toBe("871 collections · 63 countries · international bodies · 1 open now Browse the archive");
   });
 
   it("Failed read of the open collections", async () => {
@@ -1474,7 +1474,7 @@ describe("Home words and shipped slots", () => {
     const { html } = await getHome();
     const panel = await homeBox(html, "figure", "The archive atlas");
     const strip = (await homeOne(panel.html, ".ap-strip .mono")).text;
-    expect(strip).toBe(`863 collections · 63 countries · international bodies · ${gap}`);
+    expect(strip).toBe(`871 collections · 63 countries · international bodies · ${gap}`);
     expect(strip).not.toMatch(/\b0 open/);
     expect(await homeElements(panel.html, 'a.ctry[data-country="us"] circle.c-open')).toHaveLength(1);
   });
@@ -1486,7 +1486,7 @@ describe("Home words and shipped slots", () => {
     const home = await labels(html);
     expect(home).toEqual(await labels(archive));
     expect(home).toHaveLength(9);
-    expect(home[0]).toBe("202 National archives and presidential libraries");
+    expect(home[0]).toBe("203 National archives and presidential libraries");
   });
 
   it("A missing Review count does not become zero or hide working agents", async () => {
