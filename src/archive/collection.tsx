@@ -3,6 +3,7 @@ import { html } from "hono/html";
 import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 import { catalogue, shortYears } from "./catalogue";
+import { BlueBookFinder, fileFilter, type FileFilter } from "./bluebook";
 import cases from "./cases.json";
 import repeats from "./repeats.json";
 import { archiveProject } from "./guard";
@@ -16,7 +17,8 @@ import { projectRef } from "../discovery/site";
 
 type Project = NonNullable<Awaited<ReturnType<typeof archiveProject>>>;
 type Totals = Record<string, number | undefined>;
-type FileRow = { id: string; documents: number; pages: number; held: number; readable: number; started: number; settled: number; published: number | null; changed: number };
+type FileTitle = { title: string | null; source: "catalogue" | "agent" | null };
+type FileRow = FileTitle & { id: string; documents: number; pages: number; held: number; readable: number; started: number; settled: number; published: number | null; changed: number };
 type Recent = { document: string; commit: string; title: string | null; printed_title: string | null; language: string; finished_at: number; contributors: number | null };
 const number = (n: number) => n.toLocaleString("en-US");
 export const path = (id: string) => "/archive/" + id.split("/").map(encodeURIComponent).join("/");
@@ -69,20 +71,45 @@ function Progress({ project, totals, language, landing }: { project: Project; to
   </aside>;
 }
 
-async function filesPage(db: D1Database, collection: string, page: number, dir: "asc" | "desc") {
+// Check pages, not whole documents. A file can have a readable page in a partly held document.
+const visibleTitle = `(EXISTS (SELECT 1 FROM units u WHERE u.file = t.file AND u.text_use <> 'held')
+  OR NOT EXISTS (SELECT 1 FROM units u WHERE u.file = t.file))`;
+
+async function fileTitle(db: D1Database, file: string) {
   try {
-    const total = await db.prepare("SELECT count(*) AS n FROM files WHERE collection = ?").bind(collection).first<number>("n");
+    return await db.prepare(`SELECT title, source FROM file_titles t WHERE t.file = ? AND ${visibleTitle}`).bind(file).first<FileTitle>();
+  } catch { return null; }
+}
+
+type FilePage = { total: number; rows: FileRow[]; titles: boolean; filter?: FileFilter };
+
+async function filesPage(db: D1Database, collection: string, page: number, dir: "asc" | "desc", filter?: FileFilter, titles = true): Promise<FilePage | null> {
+  try {
+    const order = dir === "asc" ? "ASC" : "DESC";
+    const match = filter?.key === "state" ? "t.state = ?" : filter?.key === "year" ? "t.year = ?"
+      : `t.title LIKE ? ESCAPE '!' AND ${visibleTitle}`;
+    const value = filter?.key === "find" ? "%" + filter.value.replace(/[!%_]/g, "!$&") + "%" : filter?.value;
+    const args = value === undefined ? [collection] : [collection, value];
+    const total = filter?.total ?? await db.prepare(filter
+      ? `SELECT count(*) AS n FROM file_titles t WHERE t.collection = ? AND ${match}`
+      : "SELECT count(*) AS n FROM files WHERE collection = ?").bind(...args).first<number>("n");
     if (total === null) return null;
-    if ((page - 1) * 8 >= total) return { total, rows: [] };
+    if ((page - 1) * 8 >= total) return { total, rows: [], titles, filter };
+    // Keep the filtered range in file order. Only the title search needs a live result count.
+    const selected = filter
+      ? `SELECT f.*, t.title, t.source FROM file_titles t CROSS JOIN files f ON f.id = t.file AND f.collection = t.collection
+          WHERE t.collection = ? AND ${match} ORDER BY t.file ${order}`
+      : `SELECT f.*${titles ? ", t.title, t.source" : ", NULL AS title, NULL AS source"} FROM files f
+          ${titles ? "LEFT JOIN file_titles t ON t.file = f.id" : ""} WHERE f.collection = ? ORDER BY f.id ${order}`;
     // Limit first. Each document is counted once before any file aggregation;
     // held documents contribute neither figures nor unit change times.
     const { results } = await db.prepare(`WITH selected AS (
-        SELECT * FROM files WHERE collection = ?1 ORDER BY id ${dir === "asc" ? "ASC" : "DESC"} LIMIT 8 OFFSET ?2
+        ${selected} LIMIT 8 OFFSET ?
       ), documents AS (
-        SELECT u.file, u.document, count(*) AS pages, max(u.text_use = 'held') AS held,
+        SELECT u.file, u.document, count(*) AS pages, max(u.text_use = 'held') AS held, min(u.text_use = 'held') AS all_held,
           sum(u.state <> 'not_started') AS started, sum(u.settled_at IS NOT NULL) AS settled, max(u.changed_at) AS changed
         FROM selected f CROSS JOIN units u ON u.file = f.id GROUP BY u.file, u.document
-      ) SELECT f.id,
+      ) SELECT f.id, CASE WHEN min(d.all_held) THEN NULL ELSE f.title END AS title, f.source,
         sum(CASE WHEN d.held = 0 AND d.document <> f.id || '/d000' THEN 1 ELSE 0 END) AS documents,
         sum(CASE WHEN d.held = 0 AND d.document <> f.id || '/d000' THEN d.pages ELSE 0 END) AS pages,
         coalesce(sum(d.held), 0) AS held, count(CASE WHEN d.held = 0 THEN 1 END) AS readable,
@@ -92,10 +119,12 @@ async function filesPage(db: D1Database, collection: string, page: number, dir: 
         max(f.opened_at, coalesce(f.cut_at, (SELECT max(e.at) FROM leases k CROSS JOIN events e
           ON e.kind = 'work' AND e.idem_key = 'cut:' || k.id WHERE k.document = f.id AND k.kind = 'cutting'), f.opened_at),
           coalesce(max(CASE WHEN d.held = 0 THEN d.changed END), f.opened_at)) AS changed
-      FROM selected f LEFT JOIN documents d ON d.file = f.id GROUP BY f.id ORDER BY f.id ${dir === "asc" ? "ASC" : "DESC"}`)
-      .bind(collection, (page - 1) * 8).all<FileRow>();
-    return { total, rows: results };
-  } catch { return null; }
+      FROM selected f LEFT JOIN documents d ON d.file = f.id GROUP BY f.id ORDER BY f.id ${order}`)
+      .bind(...args, (page - 1) * 8).all<FileRow>();
+    return { total, rows: results, titles, filter };
+  } catch {
+    return titles ? filesPage(db, collection, page, dir, undefined, false) : null;
+  }
 }
 
 type Copy = { held: string; file: string; title: string };
@@ -116,22 +145,32 @@ async function otherCopies(db: D1Database, files: string[]): Promise<Map<string,
 }
 
 function Files({ project, result, copies, page, dir }: {
-  project: Project; result: Awaited<ReturnType<typeof filesPage>>; copies: Map<string, Copy>; page: number; dir: "asc" | "desc";
+  project: Project; result: FilePage | null; copies: Map<string, Copy>; page: number; dir: "asc" | "desc";
 }) {
-  const address = (n: number, direction = dir) => path(project.id) + "?" + new URLSearchParams({ page: String(n), dir: direction });
-  return <section aria-labelledby="flH"><h2 id="flH">Files</h2>
-    {!result ? <p>— Files unavailable.</p> : !result.total ? <p>No files listed yet.</p> : <>
+  const filter = result?.filter;
+  const address = (n: number, direction = dir) => path(project.id) + "?" + new URLSearchParams({
+    page: String(n), dir: direction, ...(filter && { [filter.key]: filter.value }),
+  }) + (filter ? "#flH" : "");
+  return <>
+    {project.id === "us-bluebook" && result?.titles && <BlueBookFinder filter={filter} />}
+    <section aria-labelledby="flH"><h2 id="flH">{filter && result
+      ? `${number(result.total)} file${result.total === 1 ? "" : "s"} ${filter.label}` : "Files"}</h2>
+    {filter && <a href={path(project.id) + "#flH"}>Show all files</a>}
+    {!result ? <p>— Files unavailable.</p> : !result.total ? !filter && <p>No files listed yet.</p> : <>
       <p class="sub">{!result.rows.length ? "No files on this page." : result.total === 1 ? "One file."
         : result.total <= 8 ? `All ${number(result.total)} files. Click a heading to sort.` : page === 1 ? `The first eight of ${number(result.total)}. Click a heading to sort.`
         : `Files ${number(8 * (page - 1) + 1)} to ${number(Math.min(8 * page, result.total))} of ${number(result.total)}. Click a heading to sort.`}</p>
       <div class="ft-wrap"><table class="ft" id="fileTable"><thead><tr>
-        <th scope="col" aria-sort={dir === "asc" ? "ascending" : "descending"}><a class="sortb" href={address(1, dir === "asc" ? "desc" : "asc")}>File reference</a></th>
+        <th scope="col" aria-sort={dir === "asc" ? "ascending" : "descending"}><a class="sortb" href={address(1, dir === "asc" ? "desc" : "asc")}>{result.rows.some(row => row.title) ? "File" : "File reference"}</a></th>
         {["Documents", "Pages", "State", "Last change"].map((label, index) => <th scope="col"><button class="sortb" type="button" data-file-sort={index + 1} title="Sorts this page.">{label}</button></th>)}
       </tr></thead><tbody>{result.rows.map(row => {
         const held = row.held > 0 && row.readable === 0;
         const copy = held ? copies.get(row.id) : undefined;
         const share = percentage(row.settled, row.pages);
-        return <tr class="row"><td class="cn" data-label="File"><a class="ref mono" href={path(row.id)}>{row.id}</a></td>
+        return <tr class="row"><td class="cn" data-label="File">{row.title ? <>
+          <a class="file-title" href={path(row.id)}>{row.title}</a>
+          <span class="file-name"><span class="mono">{row.id.slice(project.id.length + 1)}</span>{row.source === "agent" && " · Agent's title"}</span>
+        </> : <a class="ref mono" href={path(row.id)}>{row.id}</a>}</td>
           <td data-label="Documents" data-sort={held ? -1 : row.documents}>{held ? "—" : number(row.documents)}</td>
           <td data-label="Pages" data-sort={held ? -1 : row.pages}>{held ? "—" : number(row.pages)}</td>
           <td data-label="State" data-sort={held ? -1 : share}><span class={"state-b " + (held || !row.started ? "none" : row.published ? "fin" : "prog")}>
@@ -141,12 +180,15 @@ function Files({ project, result, copies, page, dir }: {
       })}</tbody></table></div>
       <nav class="file-paging">{page > 1 && <a href={address(page - 1)}>Previous</a>}{page * 8 < result.total && <a href={address(page + 1)}>Next</a>}</nav>
     </>}
-  </section>;
+    </section>
+  </>;
 }
 
-function Documents({ result, copy, file, project }: { result: Awaited<ReturnType<typeof fileDocuments>>; copy?: Copy; file: string; project: Project }) {
+function Documents({ result, copy, file, project, heading }: {
+  result: Awaited<ReturnType<typeof fileDocuments>>; copy?: Copy; file: string; project: Project; heading: string;
+}) {
   const address = (n: number) => path(file) + (n === 1 ? "" : "?page=" + n);
-  return <section aria-labelledby="flH"><h2 id="flH">Documents in {file.slice(project.id.length + 1)}</h2>
+  return <section aria-labelledby="flH"><h2 id="flH">Documents in {heading}</h2>
     {copy ? <p>This record is on the site already, in {copy.title}. <a href={path(copy.file)}>Open that copy</a></p> : <><div class="ft-wrap"><table class="ft"><thead><tr>{["Document", "Pages", "State"].map(label => <th scope="col">{label}</th>)}</tr></thead><tbody>
       {!result ? <tr><td colspan={3}>— Document list unavailable.</td></tr> : result.uncut ?
         <tr><td colspan={3}>Waiting for the file to be divided into documents.</td></tr> : <>
@@ -186,10 +228,13 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   const tiers = [["measured", only?.pages.measured], ["stated by the holder", only?.pages.stated], ["claimed by others", only?.pages.claimed]] as const;
   const tier = tiers.find(([, pages]) => pages);
   const size = tier?.[1]?.as_written || data.holder_units;
-  const totals = await readProgress(c.env.DB, project.id);
+  const [totals, name] = await Promise.all([readProgress(c.env.DB, project.id), file ? fileTitle(c.env.DB, file) : null]);
   const page = Number.isSafeInteger(requested) && requested > 0 && requested <= Math.floor(Number.MAX_SAFE_INTEGER / 8) ? requested : 1;
   const dir = c.req.query("dir") === "desc" ? "desc" : "asc";
-  const files = file ? null : await filesPage(c.env.DB, project.id, page, dir);
+  const filter = !file && project.id === "us-bluebook" ? fileFilter(new URL(c.req.url).searchParams) : undefined;
+  const files = file ? null : await filesPage(c.env.DB, project.id, page, dir, filter);
+  const fileName = file?.slice(project.id.length + 1);
+  const heading = name?.title || fileName || data.title;
   const copies = await otherCopies(c.env.DB, file ? [file] : files?.rows.filter(row => row.held > 0 && row.readable === 0).map(row => row.id) ?? []);
   const copy = file ? copies.get(file) : undefined;
   let recent: Recent[] | null;
@@ -206,7 +251,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   const crumbs = [{ name: "Archive", path: "/archive" },
     ...(countryName ? [{ name: countryName, path: "/archive/country/" + heldIn }] : []),
     ...(file ? [{ name: data.title, path: path(project.id) }] : []),
-    { name: file ? file.slice(project.id.length + 1) : data.title }];
+    { name: heading }];
   const breadcrumb = { "@type": "BreadcrumbList", itemListElement: crumbs.map((crumb, i) => ({
     "@type": "ListItem", position: i + 1, name: crumb.name, ...("path" in crumb ? { item: origin + crumb.path } : {}),
   })) };
@@ -224,8 +269,6 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
     } catch { /* An unavailable export has no download link and no coverage. */ }
   }
   const shownDocuments = documents?.documents.filter(row => row.found) ?? [];
-  // A file page is named by its file, with the collection beneath (Fred's UI sweep, 20 Dec).
-  const heading = file ? file.slice(project.id.length + 1) : data.title;
   // One catalogue entry is one holder and one page of theirs; a project made of several entries names its holders in text only.
   const single = catalogueIds(project.id).length === 1;
   const years = shortYears(only?.years);
@@ -252,23 +295,25 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
         ...(csv ? { distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: origin + `/data/${project.id}.csv` }] } : {}),
       } } : {}),
     }) };
-  return c.html(html`<!DOCTYPE html>${<Shell title={file ? file.slice(project.id.length + 1) : data.title} current="Archive" theme={cookieTheme(c)}
+  return c.html(html`<!DOCTYPE html>${<Shell title={heading} current="Archive" theme={cookieTheme(c)}
     user={shellUser(c)}
     description={description} canonical={copy ? origin + path(copy.file) : canonical} structured={structured}>
-    <link rel="stylesheet" href="/assets/archive/v7/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
+    <link rel="stylesheet" href="/assets/archive/v8/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
     <div class="archive-page"><div class="collection-page wrap"><nav class="crumbs" aria-label="Breadcrumb">{crumbs.map((crumb, i) => <>
       {i > 0 && <span class="sep" aria-hidden="true">›</span>}{"path" in crumb
         ? <a href={crumb.path}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</>)}</nav>
       <header class="cp-head"><div><h1>{heading}</h1>{file ? <p class="en">{data.title}</p> : otherName && otherName !== data.title && <p class="en">{otherName}</p>}
+        {name?.source === "agent" && <p class="cp-foot-note">Title written by an agent.</p>}
         <dl class="cp-facts"><dt>Holder</dt><dd>{oneSource ? <a href={sources[0].landing!}>{data.holder}</a> : data.holder}
           {!oneSource && sources.length > 0 && <details><summary>{sources.length} parts at their holders</summary><ul>{sources.map(entry => <li><a href={entry.landing!}>{entry.english}</a></li>)}</ul></details>}</dd><dt>Reference</dt><dd class="mono">{project.id}</dd>
+          {name?.title && <><dt>File</dt><dd class="mono">{fileName}</dd></>}
           {shortYears(only?.years) && <><dt>Years</dt><dd class="mono">{shortYears(only?.years)}</dd></>}
           {size && <><dt>Size</dt><dd class="mono">{size} · {languageName(data.language)}</dd></>}
           {done !== null && <><dt>Finished</dt><dd class="mono">{done}</dd></>}</dl>
         {paragraph && <><p class="cp-data">{paragraph}</p>{csv && <p class="cp-csv"><a href={`/data/${project.id}.csv`}>Download the document list (CSV)</a></p>}</>}
         {named.length > 0 && <div class="cp-cases"><h2>Named cases inside</h2><ul>{named.map(item => <li><a class="case" href={"/archive?" + new URLSearchParams({ q: item.query, collection: project.id })}>{item.name} <span class="mono">{item.year}</span></a></li>)}</ul></div>}
       </div><Progress project={project} totals={totals} language={data.language} landing={primary?.landing} /></header>
-      <div class="cp-body"><div>{file ? <Documents result={documents} copy={copy} file={file} project={project} /> : <Files project={project} result={files} copies={copies} page={page} dir={dir} />}
+      <div class="cp-body"><div>{file ? <Documents heading={heading} result={documents} copy={copy} file={file} project={project} /> : <Files project={project} result={files} copies={copies} page={page} dir={dir} />}
         {tier?.[1] && <p class="cp-foot-note">Pages here are the holder's count for this fonds: {number(tier[1].value)} {tier[0]}.</p>}</div>
         <aside class="cp-side"><h2>Recently finished</h2>{recent === null ? <p>— Finished documents unavailable.</p> : recent.length === 0 ? <p>No documents finished yet.</p>
           : <><p class="sub">{recent.length === 1 ? "One document, read line by line by two agents; where they differed, a third agent or a person settled it."

@@ -2119,6 +2119,71 @@ describe("Archive collection, file and document states", () => {
     expect(await state()).toContain("Finished");
   });
 
+  it("A file keeps its reference and marks an agent's title until every page is held", async () => {
+    await unit(); await unit(2);
+    await db.prepare("INSERT INTO file_titles (file, collection, title, source) VALUES (?, ?, 'A slip of paper', 'agent')").bind(file, collection).run();
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE holder_page = 1").run();
+    const list = await (await get("?find=other")).text();
+    expect(list).not.toContain("Did anyone see something");
+    expect(list).toContain('href="/archive/br-paper/slips">A slip of paper</a>');
+    expect(plain(list)).toContain("slips · Agent's title");
+    const html = await (await get("/slips")).text();
+    expect(html).toContain('<span aria-current="page">A slip of paper</span>');
+    expect(html).toContain("<h1>A slip of paper</h1>");
+    expect(html).toContain('<dt>File</dt><dd class="mono">slips</dd>');
+    expect(html).toContain("Title written by an agent.");
+    await db.prepare("UPDATE units SET text_use = 'held'").run();
+    for (const suffix of ["", "/slips"]) expect(await (await get(suffix)).text()).not.toMatch(/A slip of paper|Title written by/);
+    await db.prepare("DROP TABLE file_titles").run();
+    expect(await (await get()).text()).toContain('href="/archive/br-paper/slips">br-paper/slips</a>');
+    expect(await (await get("/slips")).text()).toContain("<h1>slips</h1>");
+  });
+
+  it("Blue Book links use indexed ranges in reference order and title searches take wildcards literally", async () => {
+    await db.prepare("UPDATE projects SET id = 'us-bluebook'").run();
+    await db.prepare(`INSERT INTO files (id, collection, opened_at)
+      WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 9)
+      SELECT 'us-bluebook/' || i, 'us-bluebook', 1 FROM n`).run();
+    await db.prepare(`INSERT INTO file_titles SELECT id, collection,
+      CASE WHEN id = 'us-bluebook/9' THEN 'Roswell 10%_off' ELSE 'Roswell' END, 'catalogue', 'NM', 1952
+      FROM files WHERE collection = 'us-bluebook'`).run();
+    const read = async (query: string) => (await device(environment).get("/archive/us-bluebook?" + query)).text();
+    const prepare = vi.spyOn(db, "prepare");
+    for (const [key, value, heading] of [["state", "NM", "232 files from New Mexico"], ["year", "1952", "575 files from 1952"]]) {
+      prepare.mockClear();
+      const html = await read(key + "=" + value);
+      expect(html).toContain(heading);
+      expect(html).toContain('rel="canonical" href="https://site.test/archive/us-bluebook"');
+      expect(html).toContain("Show all files");
+      expect(html).toContain(`?page=2&amp;dir=asc&amp;${key}=${value}`);
+      expect(html).toContain(`?page=1&amp;dir=desc&amp;${key}=${value}`);
+      expect(html).toContain('aria-label="New Mexico, 232 files"');
+      expect(html).toContain('aria-label="1952, 575 files"');
+      expect(html.match(/href="\?state=/g)).toHaveLength(51);
+      expect(html.match(/href="\?year=/g)).toHaveLength(23);
+      expect(plain(html)).not.toContain("Agent's title");
+      expect(new TextEncoder().encode(html).length).toBeLessThan(120_000);
+      const sql = prepare.mock.calls.find(([q]) => q.includes("WITH selected"))![0];
+      const plan = await db.prepare("EXPLAIN QUERY PLAN " + sql).bind("us-bluebook", value, 0).all<{ detail: string }>();
+      expect(plan.results.map(r => r.detail).join("\n")).toContain(`file_titles_${key} (collection=? AND ${key}=?)`);
+    }
+    expect(await read("state=nm&dir=desc")).toContain("Roswell 10%_off");
+    const next = await read("find=roswell&page=2");
+    expect(next).toContain("Roswell 10%_off");
+    expect(next).toContain("?page=1&amp;dir=asc&amp;find=roswell");
+    expect(await read("find=ROSWELL")).toContain("9 files matching “ROSWELL”");
+    expect(await read("find=%25_")).toContain("1 file matching “%_”");
+    expect(await read("find=x&state=XY&year=1970")).toContain('<h2 id="flH">Files</h2>');
+    expect(await read("find=" + "a".repeat(61))).not.toContain("Show all files");
+    await db.prepare(`INSERT INTO units (id, collection, file, document, holder_page, state, text_use, opened_at, changed_at)
+      VALUES ('us-bluebook/9/p001', 'us-bluebook', 'us-bluebook/9', 'us-bluebook/9/d000', 1, 'not_started', 'held', 1, 2)`).run();
+    expect(await read("find=%25_")).toContain("0 files matching");
+    await db.prepare("DROP TABLE file_titles").run();
+    const fallback = await read("state=NM");
+    expect(fallback).toContain('href="/archive/us-bluebook/1">us-bluebook/1</a>');
+    expect(fallback).not.toContain("Did anyone see something");
+  });
+
   it("S06 files page eight references only, with paging and local sort controls", async () => {
     await unit();
     for (let n = 9; n >= 1; n--) await db.prepare("INSERT INTO files (id, collection, opened_at, cut_at) VALUES (?, ?, 1, 2)")
