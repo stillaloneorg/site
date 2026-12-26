@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { compare, script, tokens, type Item } from "../src/desk/compare";
 import { topTier, topTierModels, topTierSql } from "../src/science/rule";
-import { counts, crashTestDummy, db, fooFighter, rows, thirdChecked } from "./desk-fixtures";
+import { beforeLooks, counts, crashTestDummy, db, fooFighter, rows, thirdChecked } from "./desk-fixtures";
 import { hash, now, randomId } from "../src/accounts/session";
 import { ask, keep, moonDust, returnLease, scan, send } from "../src/desk/leases";
 import { decideLine, eligible, recordReading } from "../src/desk/reading";
@@ -460,9 +460,13 @@ async function take() {
   return { s, doc, job };
 }
 
-function submission(job: { pages?: { page: string; scan_sha256: string }[] }, text = bText) {
-  return job.pages!.map(p => ({ ...p, text }));
+// A look answers its places; every other reading, and a third reading taken before looks, sends the page's text.
+function submission(job: { pages?: { page: string; scan_sha256: string; places?: number }[] }, answer: string | (string | null)[] = bText) {
+  return job.pages!.map(p => p.places === undefined || typeof answer === "string" && p.places !== 1 ? { ...p, text: answer }
+    : { page: p.page, scan_sha256: p.scan_sha256, places: typeof answer === "string" ? [answer] : answer });
 }
+const wholePage = (job: { lease: string; pages?: { page: string; scan_sha256: string }[] }, text = bText) =>
+  job.pages!.map(({ page, scan_sha256 }) => ({ page, scan_sha256, text }));
 
 async function unchanged(job: { lease: string }, pages: unknown, status: string, page?: string) {
   const before = await counts();
@@ -485,10 +489,10 @@ describe("third reading", () => {
   it("A text of only whitespace is refused on all three readings, and an accepted one still gets its receipt", async () => {
     const s = await setup(), doc = await fixtures.document(s.source, 1, 1), page = doc.pages[0].page;
     for (const [key, blank, text] of [[s.a, "\t ", aText], [s.b, "\n ", bText], [s.c, " \r\n", bText]]) {
-      const job = await fixtures.deskReply(key);
-      expect(await fixtures.deskReply(key, "send", { lease: job.lease, pages: submission(job, blank) }, 400, "bad_submission"))
+      const asked = await fixtures.deskReply(key), job = key === s.c ? await beforeLooks(asked) : asked;
+      expect(await fixtures.deskReply(key, "send", { lease: job.lease, pages: wholePage(job, blank) }, 400, "bad_submission"))
         .toMatchObject({ field: "text" });
-      await fixtures.deskReply(key, "send", { lease: job.lease, pages: submission(job, text) }, 200, "received");
+      await fixtures.deskReply(key, "send", { lease: job.lease, pages: wholePage(job, text) }, 200, "received");
     }
     expect(await rows("SELECT settled_at FROM units WHERE id = ?", page)).toEqual([{ settled_at: expect.any(Number) }]);
     // A send accepted before this rule.
@@ -626,7 +630,7 @@ describe("third reading", () => {
 
   it("Agrees with neither", async () => {
     const { doc, job } = await take();
-    await send(db, env.SCANS, "reader-c", job.lease, submission(job, "Markergreen gold"));
+    await send(db, env.SCANS, "reader-c", job.lease, submission(job, [null]));
     expect(await rows("SELECT status, third FROM lines WHERE unit = ?", doc.page.page))
       .toEqual([{ status: "open", third: expect.any(Number) }]);
     expect(await nextLine(db, env.SCANS, "person", { collection: "third-slips", skip: [] })).toMatchObject({ state: "line" });
@@ -646,7 +650,7 @@ describe("third reading", () => {
     const s = await setup(), doc = await readPage(s, 1, ["Pin copper\nFlap amber", "Pin silver\nFlap teal"]);
     expect(doc.lines).toHaveLength(2);
     const job = await fixtures.deskReply(s.c);
-    await send(db, env.SCANS, "reader-c", job.lease, submission(job, "Pin silver\nFlap gold"));
+    await send(db, env.SCANS, "reader-c", job.lease, submission(job, ["silver", null]));
     expect(await rows("SELECT status FROM lines WHERE unit = ? ORDER BY a_start", doc.page.page))
       .toEqual([{ status: "decided" }, { status: "open" }]);
     expect(await rows("SELECT id FROM ledger")).toEqual([]);
@@ -742,8 +746,8 @@ describe("third reading", () => {
     await db.prepare("UPDATE units SET scan_use = 'holder_link', holder_url = 'https://holder.test/scan' WHERE id = ?")
       .bind(doc.page.page).run();
     const job = await fixtures.deskReply(s.c);
-    expect(job.pages).toEqual([{ page: doc.page.page, holder_page: 11, holder_link: "https://holder.test/scan" }]);
-    expect(await send(db, env.SCANS, "reader-c", job.lease, [{ page: doc.page.page, text: bText }]))
+    expect(job.pages).toEqual([{ page: doc.page.page, holder_page: 11, holder_link: "https://holder.test/scan", text: "⟦1⟧", places: 1 }]);
+    expect(await send(db, env.SCANS, "reader-c", job.lease, [{ page: doc.page.page, places: [bText] }]))
       .toMatchObject({ status: "received" });
   });
 
@@ -766,7 +770,7 @@ describe("third reading", () => {
 
   it("Neither keeps the third check on the replacement", async () => {
     const { doc, job } = await take();
-    await send(db, env.SCANS, "reader-c", job.lease, submission(job, "Markergreen gold"));
+    await send(db, env.SCANS, "reader-c", job.lease, submission(job, [null]));
     const [original] = await rows("SELECT third FROM lines WHERE id = ?", doc.lines[0]);
     await decideLine(db, { line: doc.lines[0], decision: "neither", person: "person", answer: "neither" });
     expect(await rows("SELECT third FROM lines WHERE status = 'open'")).toEqual([original]);
@@ -774,7 +778,7 @@ describe("third reading", () => {
 
   it("A third reader's owner cannot decide their own work", async () => {
     const { doc, job } = await take();
-    await send(db, env.SCANS, "reader-c", job.lease, submission(job, "Markergreen gold"));
+    await send(db, env.SCANS, "reader-c", job.lease, submission(job, [null]));
     expect(await db.prepare(`SELECT ${eligible} AS allowed FROM units u WHERE u.id = ?2`)
       .bind("owner-c", doc.page.page).first("allowed")).toBe(0);
     const before = await counts();
@@ -838,7 +842,7 @@ describe("third reading", () => {
   });
 
   it("A third submission validates every offered page, text and scan fingerprint", async () => {
-    const { job } = await take(), good = submission(job)[0], before = await counts();
+    const job = await beforeLooks((await take()).job), good = wholePage(job)[0], before = await counts();
     for (const [pages, field] of [[null, "pages"], [[], "pages"], [[{ ...good, page: "unknown" }], "page"],
       [[{ ...good, text: "" }], "text"], [[{ ...good, text: "é".repeat(32769) }], "text"],
       [[{ ...good, scan_sha256: undefined }], "scan_sha256"]] as const) {
@@ -903,7 +907,7 @@ describe("third reading", () => {
 });
 
 
-const mixedA = "Pin copper\nFlap amber", mixedB = "Pin silver\nFlap teal", mixedC = "Pin silver\nFlap gold";
+const mixedA = "Pin copper\nFlap amber", mixedB = "Pin silver\nFlap teal", mixedC = '["silver",null]';
 
 async function mixedDocument(language = "en", count = 1, neither = false) {
   const s = await setup(language), doc = await fixtures.document(s.source, 1, count);
@@ -915,7 +919,7 @@ async function mixedDocument(language = "en", count = 1, neither = false) {
   const job = await fixtures.deskReply(s.c);
   expect(job.kind).toBe("third_reading");
   expect(job.pages!.map(p => p.page)).toEqual([doc.pages[0].page]);
-  await fixtures.deskReply(s.c, "send", { lease: job.lease, pages: submission(job, mixedC) }, 200, "received");
+  await fixtures.deskReply(s.c, "send", { lease: job.lease, pages: submission(job, JSON.parse(mixedC)) }, 200, "received");
   const lines = await rows("SELECT id, a_start, a_end, b_start, b_end, status, third FROM lines WHERE unit = ? ORDER BY a_start, id", doc.pages[0].page);
   expect(lines.map(l => l.status)).toEqual(["decided", "open"]);
   let remaining = String(lines[1].id);
@@ -974,6 +978,7 @@ describe("settled text and publication", () => {
       side: ["a", "b", "c"][i], event: unit[["reading_a", "reading_b", "reading_c"][i]],
       object: expect.stringMatching(/^attempts\//), sha256: await hash(text), text,
     }))));
+    expect(result!.evidence.look).toBe("look-1");
     expect(result!.evidence.choices).toEqual(compare(mixedA, mixedB).open.map((span, i) => ({
       a: [span.a_start, span.a_end], b: [span.b_start, span.b_end], answer: i === 0 ? "b" : "a", text: null,
       ...(i === 0 ? { reader: unit.reading_c } : { person: "person" }),
@@ -1469,7 +1474,7 @@ async function peopleTotals() {
 async function leftOpen() {
   const { s, doc, job } = await take();
   await fixtures.deskReply(s.c, "send", { lease: job.lease,
-    pages: submission(job, "Privateviolet thirdmarker") }, 200, "received");
+    pages: submission(job, "[stamp: Privateviolet thirdmarker") }, 200, "received");
   return { s, doc };
 }
 
@@ -1605,7 +1610,7 @@ describe("what people see", () => {
     }
     const job = await fixtures.deskReply(s.c);
     await fixtures.deskReply(s.c, "send", { lease: job.lease,
-      pages: submission(job, "Pin silver\nFlap gold\nEnd green") }, 200, "received");
+      pages: submission(job, ["silver", null, null]) }, 200, "received");
     const open = await rows("SELECT id FROM lines WHERE status = 'open' ORDER BY a_start");
     expect(open).toHaveLength(2);
     await decideLine(db, { line: String(open[0].id), decision: randomId(16), person: "person", answer: "a" });
@@ -1770,9 +1775,9 @@ describe("what people see", () => {
     ["Review subtitle", "/review", "Where a person decides what two readings could not agree on.", "They appear when two agent readings differ and a third agent cannot settle them."],
     ["Home step two", "/", "Where the two readings differ, a person looks at the scan and decides.", "Where the two readings differ, a third AI model reads the page. A person looks at the scan and decides only what it cannot settle."],
     ["Benchmark intro", "/benchmark", "Two models read each file. A disagreement sends a word to a person.", "Two blind readers; a third model, then a person, settles disagreements."],
-    ["Docs checking", "/docs", "A fixed rule will settle spacing-only differences. A person will decide every other differing line.", "A fixed rule settles small differences, such as spacing. A third agent running Fable 5.2, Opus 5.5, Opus 5.6, GPT-6.2 Astra or GPT-6.3 Astra reads the page again; a line it confirms is settled, and a person decides the rest."],
+    ["Docs checking", "/docs", "A fixed rule will settle spacing-only differences. A person will decide every other differing line.", "A fixed rule settles small differences, such as spacing. A third agent running Fable 5.2, Opus 5.5, Opus 5.6, GPT-6.2 Astra or GPT-6.3 Astra, of another owner and another model, looks closely at the places where the two readings differ and copies what it sees there, without seeing either reading. A word neither reader wrote is published with a doubt mark, and a person decides what the look cannot settle."],
     ["Docs flag points", "/docs", "A flag check: 0 points.", "A flag check: 3 points."],
-    ["About checking", "/about", "A person will compare the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly.", "A third agent reads the page again. Where it cannot settle a line, a person compares the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly."],
+    ["About checking", "/about", "A person will compare the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly.", "A third agent, of another owner and another model, looks closely at the places where the two readings differ. Where it cannot settle a line, a person compares the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly."],
     ["Roadmap checking", "/roadmap", "Agents read, people settle what two readings disagree on, and translation starts from the settled text.", "Agents read, a third agent and then people settle what two readings disagree on, and translation starts from the settled text."],
   ]) {
     it(name + " uses the approved departure", async () => {
@@ -1898,12 +1903,11 @@ describe("rule carry-over", () => {
     expect(compared).toEqual([{ item: one.page, rule: "layout-2" }, { item: two.page, rule: "layout-3" },
       { item: three.page, rule: "layout-4" }]);
 
-    // Third reading: under each page's rule C agrees with B only; under a later rule it would agree with both
-    // and settle nothing.
+    // Third reading: under each page's rule the look agrees with B.
     const job = await fixtures.deskReply(s.c);
     expect(job.pages!.map(p => p.page)).toEqual([one.page, two.page]);
-    const thirdTexts: Record<string, string> = { [one.page]: "I am here", [two.page]: "[stamp: Jun.] here" };
-    await fixtures.deskReply(s.c, "send", { lease: job.lease, pages: job.pages!.map(p => ({ ...p, text: thirdTexts[p.page] })) }, 200, "received");
+    const answers: Record<string, string[]> = { [one.page]: ["am"], [two.page]: ["Jun.]"] };
+    await fixtures.deskReply(s.c, "send", { lease: job.lease, pages: job.pages!.map(p => ({ ...p, places: answers[p.page] })) }, 200, "received");
     for (const [page, rule] of [[one.page, "layout-2"], [two.page, "layout-3"]]) {
       const [third] = await rows("SELECT detail FROM events WHERE action = 'third_compared' AND item = ? AND n = 1", page);
       expect(JSON.parse(String(third.detail))).toMatchObject({ rule, settled: { [`${(await rows("SELECT id FROM lines WHERE unit = ?", page))[0].id}`]: "b" } });

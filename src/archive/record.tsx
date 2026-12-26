@@ -2,7 +2,7 @@ import { ruleNamed } from "../desk/rules";
 
 type Reader = { owner: string; family: string; model: string };
 type Choice = { a: [number, number]; b: [number, number]; answer: "a" | "b" | "text"; text?: string; by?: string; reader?: string };
-type AuditPage = { page: string; rule: string; raw: { reader: string; bytes: number }[]; choices: Choice[] };
+type AuditPage = { page: string; rule: string; look?: string; raw: { reader: string; bytes: number }[]; choices: Choice[] };
 type Flag = { id: string; lines: [number, number]; question?: string; answer?: "a" | "b" | "arbiter" | "text";
   a?: string; b?: string; arbiter?: string; text?: string; by?: string; reader?: string;
   check?: { reader: string; answer: "cannot_tell"; reason: string } };
@@ -26,7 +26,7 @@ export function readAudit(text: string | undefined, document: string): Audit | n
       if (!/^p\d{3,}$/.test(page.page) || !Array.isArray(page.raw) || ![2, 3].includes(page.raw.length) || !Array.isArray(page.choices)
         || page.raw.some(raw => !audit.readers[raw.reader] || !Number.isSafeInteger(raw.bytes) || raw.bytes < 0)
         || page.choices.some(choice => !["a", "b", "text"].includes(choice.answer) || (choice.reader === undefined ? typeof choice.by !== "string"
-            : choice.by !== undefined || choice.reader !== page.raw[2]?.reader || choice.answer === "text")
+            : choice.by !== undefined || choice.reader !== page.raw[2]?.reader || choice.answer === "text" && page.look !== "look-1")
           || choice.answer === "text" && typeof choice.text !== "string"
           || [choice.a, choice.b].some(span => !Array.isArray(span) || span.length !== 2
             || span.some(n => !Number.isSafeInteger(n) || n < 0) || span[0] > span[1]))) return null;

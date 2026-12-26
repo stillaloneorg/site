@@ -1,6 +1,7 @@
 import { hash, now } from "../accounts/session";
 import { thirdAgentSql, topTierSql } from "../science/rule";
 import { type Item, type Token } from "./compare";
+import { settle, type Answer as Look, type Outcome } from "./look-1";
 import { current, ruleNamed, type Rule } from "./rules";
 import { actor, askFailure, endLease, eventColumns, jobFailure, leaseFrom, live,
   readable, readingTextSource, refusedGuard, scanChanged, storedTexts } from "./leases";
@@ -130,6 +131,19 @@ export function thirdOutcome(a: string, b: string, c: string, lines: Item[], { t
   return answers;
 }
 
+// A close look: the text both readings give under the page's own rule, with ⟦n⟧ at its n-th open place.
+function placedText(a: string, b: string, lines: Item[], { compare, agreedText }: Rule) {
+  return agreedText(a, b, [...compare(a, b).fromB.map(span => ({ span, side: "B" as const })),
+    ...lines.map((span, i) => ({ span, text: `⟦${i + 1}⟧` }))]);
+}
+
+function lookOutcome(a: string, b: string, looks: Look[], lines: Item[], rule: Rule): Outcome[] {
+  const bytesA = new TextEncoder().encode(a), bytesB = new TextEncoder().encode(b), decoder = new TextDecoder();
+  return settle(placedText(a, b, lines, rule), lines.map(line => ({
+    a: decoder.decode(bytesA.subarray(line.a_start, line.a_end)), b: decoder.decode(bytesB.subarray(line.b_start, line.b_end)),
+  })), looks, { a, b });
+}
+
 const { sameOwner: earlierOwner, modelAllowed } = thirdAgentSql("a", ["u.reading_a", "u.reading_b"]);
 const pairedLine = `ln.comparison IS NOT NULL AND ln.a_start IS NOT NULL AND ln.a_end IS NOT NULL
   AND ln.b_start IS NOT NULL AND ln.b_end IS NOT NULL`;
@@ -164,20 +178,22 @@ export function thirdTaken(db: D1Database, agent: string, collection: string, do
     db.prepare(`WITH offered AS (
       SELECT u.id, u.scan_use, u.reading_a, u.reading_b,
         (SELECT min(ln.comparison) FROM lines ln WHERE ln.unit = u.id AND ln.status = 'open' AND ln.third IS NULL) AS comparison,
+        (SELECT json_group_array(ln.id ORDER BY ln.a_start, ln.b_start, ln.id) FROM lines ln
+          WHERE ln.unit = u.id AND ln.status = 'open' AND ln.third IS NULL) AS places,
         ${readingTextSource("u.reading_a", "u.id")} AS a_source, ${readingTextSource("u.reading_b", "u.id")} AS b_source
       FROM units u JOIN agents a ON a.id = ?1
       WHERE u.collection = ?2 AND u.document = ?3 AND ${candidate} AND ${notReturned}),
       pages AS (SELECT count(*) AS n, json_group_object(id, scan_use) AS pages,
         json_group_object(id, json_object('a', reading_a, 'b', reading_b, 'comparison', comparison,
           'a_object', a_source ->> '$.object', 'a_sha256', a_source ->> '$.sha256',
-          'b_object', b_source ->> '$.object', 'b_sha256', b_source ->> '$.sha256')) AS pins FROM offered)
+          'b_object', b_source ->> '$.object', 'b_sha256', b_source ->> '$.sha256', 'places', json(places))) AS pins FROM offered)
       INSERT INTO events ${eventColumns}
       SELECT unixepoch(), 'lease', 'taken', CASE WHEN ${askFailure} IS NULL AND ${topTierSql("a.model")}
         AND pages.n > 0 AND EXISTS (SELECT 1 FROM projects WHERE id = ?2 AND state = 'open' AND kind = 'collection')
         AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.agent = ?1 AND ${live})
         AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = ?3 AND ${live})
         THEN ?4 || ':taken' END, p.id, ${actor}, ?2, ?3, ?4,
-        json_object('kind', 'third_reading', 'expires_at', unixepoch() + 1200, 'pages', json(pages.pages), 'pins', json(pages.pins))
+        json_object('kind', 'third_reading', 'look', 'look-1', 'expires_at', unixepoch() + 1200, 'pages', json(pages.pages), 'pins', json(pages.pins))
       FROM pages LEFT JOIN agents a ON a.id = ?1 LEFT JOIN people p ON p.id = a.owner RETURNING id, at`)
       .bind(agent, collection, document, id),
     db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, kind)
@@ -187,7 +203,7 @@ export function thirdTaken(db: D1Database, agent: string, collection: string, do
 }
 
 type Pin = { a: number; b: number; comparison: number;
-  a_object: string | null; a_sha256: string | null; b_object: string | null; b_sha256: string | null };
+  a_object: string | null; a_sha256: string | null; b_object: string | null; b_sha256: string | null; places: string[] };
 type Line = Item & { id: string };
 type Text = { page: string; text: string; sha256: string };
 type Check = { page: string; scan_use: string; scan_sha256: string | null };
@@ -220,10 +236,32 @@ async function pinnedText(bucket: R2Bucket, objects: Map<string, unknown>, objec
   return matching[0].text as string;
 }
 
+// What a look's lease shows of each page beside its scan; null for a lease taken before looks.
+export async function lookPacket(db: D1Database, bucket: R2Bucket, lease: string) {
+  const { results } = await db.prepare(`SELECT pin.key AS page, pin.value AS pin, c.detail ->> '$.rule' AS rule,
+      (SELECT json_group_array(json(span)) FROM (
+        SELECT json_object('a_start', ln.a_start, 'a_end', ln.a_end, 'b_start', ln.b_start, 'b_end', ln.b_end) AS span
+        FROM json_each(pin.value, '$.places') place JOIN lines ln ON ln.id = place.value ORDER BY place.key)) AS lines
+    FROM events t JOIN json_each(t.detail, '$.pins') pin JOIN events c ON c.id = pin.value ->> '$.comparison'
+    WHERE t.kind = 'lease' AND t.idem_key = ? AND t.detail ->> '$.look' = 'look-1'`)
+    .bind(lease + ":taken").all<{ page: string; pin: string; rule: string; lines: string }>();
+  if (!results.length) return null;
+  const objects = new Map<string, unknown>(), pages = new Map<string, { text: string; places: number }>();
+  for (const { page, rule, ...row } of results) {
+    const pin: Pin = JSON.parse(row.pin), lines: Item[] = JSON.parse(row.lines);
+    const a = await pinnedText(bucket, objects, pin.a_object, pin.a_sha256, page);
+    const b = await pinnedText(bucket, objects, pin.b_object, pin.b_sha256, page);
+    if (a === null || b === null) return { status: "reading_missing", page } as const;
+    pages.set(page, { text: placedText(a, b, lines, ruleNamed(rule)), places: lines.length });
+  }
+  return pages;
+}
+
 export async function sendThird(db: D1Database, bucket: R2Bucket, agent: string, lease: string,
   texts: Text[], checks: Check[], hashes: Map<string, string>, stamps: Record<string, unknown>) {
-  const pins = JSON.parse((await db.prepare("SELECT detail ->> '$.pins' AS pins FROM events WHERE kind = 'lease' AND idem_key = ?")
-    .bind(lease + ":taken").first<string>("pins"))!) as Record<string, Pin>;
+  const taken = (await db.prepare("SELECT detail ->> '$.pins' AS pins, detail ->> '$.look' AS look FROM events WHERE kind = 'lease' AND idem_key = ?")
+    .bind(lease + ":taken").first<{ pins: string; look: string | null }>())!;
+  const pins: Record<string, Pin> = JSON.parse(taken.pins), { look } = taken;
   const objects = new Map<string, unknown>(), at = now();
   const statements: D1PreparedStatement[] = [], checked = [];
   for (const { page, text } of texts) {
@@ -231,18 +269,23 @@ export async function sendThird(db: D1Database, bucket: R2Bucket, agent: string,
     const a = await pinnedText(bucket, objects, pin.a_object, pin.a_sha256, page);
     const b = await pinnedText(bucket, objects, pin.b_object, pin.b_sha256, page);
     if (a === null || b === null) return { status: "reading_missing", page } as const;
-    const { results: lines } = await db.prepare(`SELECT id, a_start, a_end, b_start, b_end FROM lines
+    const { results: open } = await db.prepare(`SELECT id, a_start, a_end, b_start, b_end FROM lines
       WHERE unit = ? AND status = 'open' AND third IS NULL ORDER BY id`).bind(page).all<Line>();
     // The page keeps the rule its E4 event names.
     const rule = (await db.prepare("SELECT detail ->> '$.rule' AS rule FROM events WHERE id = ? AND kind = 'items' AND action = 'compared'")
       .bind(pin.comparison).first<string>("rule"));
-    const outcomes = thirdOutcome(a, b, text, lines, ruleNamed(rule));
-    const settled: Record<string, "a" | "b"> = {}, open: string[] = [];
+    // A look answers the places its lease pinned, in that order; the guard below refuses any other set of lines.
+    // TODO: remove the whole-page path (no `look`) once no lease from before looks is live.
+    const lines = look ? pin.places.flatMap(id => open.filter(line => line.id === id)) : open;
+    const outcomes: Outcome[] = !look ? thirdOutcome(a, b, text, lines, ruleNamed(rule)).map(answer => answer && { answer })
+      : lines.length === pin.places.length ? lookOutcome(a, b, JSON.parse(text), lines, ruleNamed(rule)) : lines.map(() => null);
+    const settled: Record<string, "a" | "b" | "text"> = {}, typed: Record<string, string> = {}, left: string[] = [];
     for (const [i, line] of lines.entries()) {
-      const answer = outcomes[i];
-      if (answer === null) open.push(line.id); else settled[line.id] = answer;
+      const outcome = outcomes[i];
+      if (outcome === null) left.push(line.id); else settled[line.id] = outcome.answer;
+      if (outcome?.answer === "text") typed[line.id] = outcome.text;
     }
-    const input = { ...checks.find(check => check.page === page)!, pin, lines: lines.map(line => line.id) };
+    const input = { ...checks.find(check => check.page === page)!, pin, lines: look ? pin.places : lines.map(line => line.id) };
     checked.push(input);
     const key = "attempt:" + lease + ":" + page, comparisonKey = "third:" + page + ":" + lease;
     statements.push(
@@ -256,9 +299,10 @@ export async function sendThird(db: D1Database, bucket: R2Bucket, agent: string,
         WHERE id = ?`).bind(key, page),
       db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, document, item, n, detail)
         SELECT at, 'items', 'third_compared', ?, collection, document, item, ?,
-          json_object('rule', ?, 'a', ?, 'b', ?, 'c', id, 'settled', json(?), 'open', json(?))
+          json_patch(json_object('rule', ?, 'a', ?, 'b', ?, 'c', id, 'settled', json(?), 'open', json(?)), ?)
         FROM events WHERE kind = 'work' AND idem_key = ?`)
-        .bind(comparisonKey, Object.keys(settled).length, rule, pin.a, pin.b, JSON.stringify(settled), JSON.stringify(open), key),
+        .bind(comparisonKey, Object.keys(settled).length, rule, pin.a, pin.b, JSON.stringify(settled), JSON.stringify(left),
+          JSON.stringify(look ? { look, texts: typed } : {}), key),
       db.prepare(`UPDATE lines SET third = (SELECT id FROM events WHERE kind = 'items' AND idem_key = ?1),
         status = CASE WHEN id IN (SELECT key FROM json_each(?2)) THEN 'decided' ELSE status END,
         closed_at = CASE WHEN id IN (SELECT key FROM json_each(?2)) THEN ?3 ELSE closed_at END

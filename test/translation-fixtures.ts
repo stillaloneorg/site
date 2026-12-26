@@ -18,7 +18,7 @@ export type Job = {
   version: number; status: string; lease: string; expires_at: number; kind: string; document: string;
   project: string; language: string; round: string; receipt: number; field?: string; passage?: string;
   passages: { id: string; text: string; a?: string; b?: string }[];
-  pages?: { page: string; scan_sha256: string }[];
+  pages?: { page: string; scan_sha256: string; text?: string; places?: number }[];
 };
 
 export function translationFixtures(environment: () => Cloudflare.StagingEnv) {
