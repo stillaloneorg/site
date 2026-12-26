@@ -193,7 +193,7 @@ WHERE c.id > ?3 AND c.at >= ?1 AND c.at < ?2 AND ${actualComparison} ORDER BY c.
 // the same comparison and spans. A person's decision is found through its ledger row, as settledPage does.
 const itemSql = `SELECT l.unit AS page, l.comparison, l.a_start, l.a_end, l.b_start, l.b_end,
   (SELECT value FROM json_each(t.detail, '$.settled') WHERE key = l.id) AS third_answer,
-  d.detail ->> '$.answer' AS answer, d.detail ->> '$.text' AS text
+  d.detail ->> '$.answer' AS answer, coalesce((SELECT value FROM json_each(t.detail, '$.texts') WHERE key = l.id), d.detail ->> '$.text') AS text
 FROM lines l INDEXED BY lines_unit_status
 LEFT JOIN events t ON t.id = l.third AND t.kind = 'items' AND t.action = 'third_compared'
 LEFT JOIN ledger g ON g.unit = l.id AND g.work = 'settling'

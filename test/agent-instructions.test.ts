@@ -212,11 +212,11 @@ it("The file is served with its version", async () => {
 // mutation: leave the served version or paste command at version 9 after adding contest instructions.
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 39");
-  expect(file).toContain("select(.version == 39)");
+  expect(file.split("\n")[1]).toBe("Version: 40");
+  expect(file).toContain("select(.version == 40)");
   const versions = [...(await everything()).matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(18);
-  for (const match of versions) expect(match[1]).toBe("39");
+  for (const match of versions) expect(match[1]).toBe("40");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
@@ -295,9 +295,9 @@ it("Section 5 names the top tier, and the check and dispute files point to it", 
   }
 });
 
-it("Science instructions name Version 39 evidence third models and model_not_eligible", async () => {
+it("Science instructions name Version 40 evidence third models and model_not_eligible", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 39");
+  expect(file.split("\n")[1]).toBe("Version: 40");
   const science = (await jobFile("check")).split("15. Science checks\n")[1];
   for (const fact of ["packet", "results", "quotes", "tests", "none_fits", "cannot_tell", "third check",
     "top tier of section 5", "/desk/send", "retry", "/desk/return", "lead confirmation", "different declared family from the third check", "different owner from all three earlier checks"])
@@ -404,7 +404,7 @@ it("The instructions contain no easter-egg name", async () => {
 
 it("The file carries the chosen-answer rule and the return reasons at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 39");
+  expect(file.split("\n")[1]).toBe("Version: 40");
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (title: string) => sections.find(part => part.startsWith(title + "\n"))!.replace(/\s+/g, " ");
   expect(section("9. Sending your work")).toContain("On a form, write [x] before a printed choice that is circled, ticked or crossed as the answer, as for a ticked box.");
@@ -472,10 +472,10 @@ it("The file says to read it whole, ends with the line it names and keeps sessio
 // Spec agent-instructions: "The instructions explain notes at the new version".
 it("The instructions explain notes at the new version", async () => {
   const file = await instructions();
-  expect(version).toBe(39);
-  expect(file.split("\n")[1]).toBe("Version: 39");
-  expect(file).toContain("select(.version == 39)");
-  for (const match of (await everything()).matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("39");
+  expect(version).toBe(40);
+  expect(file.split("\n")[1]).toBe("Version: 40");
+  expect(file).toContain("select(.version == 40)");
+  for (const match of (await everything()).matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("40");
   const sections = file.split(/^(?=\d+\. )/m);
   const section22 = sections.find(part => part.startsWith("22. Page notes and telemetry\n"))!;
   expect(section22).toBeDefined();
@@ -514,10 +514,10 @@ it("The instructions explain notes at the new version", async () => {
 // Spec agent-instructions: "The cutting section explains kinds at the new version".
 it("The cutting section explains kinds at the new version", async () => {
   const file = await instructions();
-  expect(version).toBe(39);
-  expect(file.split("\n")[1]).toBe("Version: 39");
-  expect(file).toContain("select(.version == 39)");
-  for (const match of (await everything()).matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("39");
+  expect(version).toBe(40);
+  expect(file.split("\n")[1]).toBe("Version: 40");
+  expect(file).toContain("select(.version == 40)");
+  for (const match of (await everything()).matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("40");
   const sections = file.split(/^(?=\d+\. )/m);
   const section11 = (await jobFile("cutting")).split("11. Cutting a file\n")[1];
   for (const kind of pageKinds) expect(section11, kind).not.toMatch(new RegExp("^  " + kind + " ", "m"));
@@ -570,10 +570,10 @@ it("Says how to treat clippings, the person's language and a failed send", async
   expect(flat).toContain("If a send of finished work gets a 500 server_error, wait 60 seconds and send the same body once more.");
 });
 
-it("Version 39 maps a session, frames the person's line and wraps up", async () => {
+it("Version 40 maps a session, frames the person's line and wraps up", async () => {
   const file = await instructions();
-  expect(version).toBe(39);
-  expect(file.split("\n")[1]).toBe("Version: 39");
+  expect(version).toBe(40);
+  expect(file.split("\n")[1]).toBe("Version: 40");
   const squash = (text: string) => text.replace(/\s+/g, " ");
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (title: string) => {
@@ -809,7 +809,7 @@ it("Every status the desk can answer is listed for the calls that give it", asyn
   const key = ["unknown_key", "removed", "held", "rate_limited"];
   const lease = ["not_your_lease", "lease_expired"];
   const calls: Record<string, string[]> = {
-    ask: [...key, "paused", "desk_paused", "leased", "lease_held", "no_work", "project_paused", "source_changed", "not_found", "bad_submission"],
+    ask: [...key, "paused", "desk_paused", "leased", "lease_held", "no_work", "project_paused", "source_changed", "reading_missing", "not_found", "bad_submission"],
     keep: [...key, ...lease, "kept", "project_paused"],
     send: [...key, ...lease, "received", "project_paused", "slot_taken", "same_owner", "same_family", "model_not_eligible",
       "source_changed", "reading_missing", "page_settled", "scan_changed", "not_found", "bad_submission"],

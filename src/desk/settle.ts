@@ -285,29 +285,33 @@ export async function settledPage(db: D1Database, scans: R2Bucket, page: string)
   const { results: decisions } = await db.prepare(`SELECT l.a_start, l.a_end, l.b_start, l.b_end, l.status,
       d.event AS event, e.id AS person_decision, e.person, e.detail ->> '$.answer' AS answer, e.detail ->> '$.text' AS text,
       t.id AS third_event, t.detail ->> '$.c' AS reader,
-      (SELECT value FROM json_each(t.detail, '$.settled') WHERE key = l.id) AS third_answer
+      (SELECT value FROM json_each(t.detail, '$.settled') WHERE key = l.id) AS third_answer,
+      (SELECT value FROM json_each(t.detail, '$.texts') WHERE key = l.id) AS third_text, t.detail ->> '$.look' AS look
     FROM lines l INDEXED BY lines_unit_status
     LEFT JOIN ledger d ON d.unit = l.id AND d.work = 'settling'
     LEFT JOIN events e ON e.id = d.event AND e.kind = 'decision' AND e.action = 'line_settled' AND e.item = l.id
     LEFT JOIN events t ON t.id = l.third AND t.kind = 'items' AND t.action = 'third_compared' AND t.item = l.unit
     WHERE l.unit = ? AND l.status IN ('decided', 'returned') AND l.comparison = ? ORDER BY l.a_start, l.id`)
     .bind(page, pair[0].comparison).all<Closed & { event: number | null; person_decision: number | null; person: string | null;
-      third_event: number | null; reader: number | null; third_answer: string | null }>();
+      third_event: number | null; reader: number | null; third_answer: string | null; third_text: string | null; look: string | null }>();
   const lines = decisions.map(line => {
     if (line.third_answer !== null) {
-      if (line.person_decision !== null || line.status !== "decided" || !["a", "b"].includes(line.third_answer)
-        || line.reader === null || line.reader !== unit.reading_c) throw new Error(page + ": line decision missing");
-      return { ...line, answer: line.third_answer as "a" | "b", text: null, event: line.third_event! };
+      if (line.person_decision !== null || line.status !== "decided" || !["a", "b", "text"].includes(line.third_answer)
+        || (line.third_answer === "text") !== (line.third_text !== null) || line.reader === null || line.reader !== unit.reading_c) throw new Error(page + ": line decision missing");
+      return { ...line, answer: line.third_answer as "a" | "b" | "text", text: line.third_text, event: line.third_event! };
     }
     if (line.event === null || line.person === null) throw new Error(page + ": line decision missing");
     return line;
   });
   const { text, passages } = settledText(a, b, pair[0].rule, lines);
   const revision = lines.reduce((latest, line) => Math.max(latest, line.event!), lines.length ? 0 : unit.reading_b);
+  // Every line of a page a look read carries the look, whoever settled it.
+  const look = lines.find(line => line.look !== null)?.look;
   return { page, document: unit.document, revision, rule: pair[0].rule, text,
     passages: passages.map(p => ({ id: page + "/l" + p.line, text: p.text })),
     evidence: {
       settled_at: unit.settled_at,
+      ...(look && { look }),
       raw,
       choices: lines.filter(line => line.status === "decided").map(line => ({
         a: [line.a_start, line.a_end] as [number, number], b: [line.b_start, line.b_end] as [number, number],

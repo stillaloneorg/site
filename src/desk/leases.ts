@@ -216,8 +216,11 @@ async function currentJob(db: D1Database, scans: R2Bucket, agent: string, origin
       file: row.document,
       ...(results.some(u => u.page_document !== row.document + "/d000") ? { flagged: await flagged(db, row.document) } : {}),
     };
+    const look = row.kind === "third_reading" ? await (await import("./third")).lookPacket(db, scans, row.lease) : null;
+    if (look && "status" in look) return { reply: { ...look, lease: row.lease, kind: row.kind, document: row.document } } as const;
     return { reply: { status: row.lease === taken ? "leased" : "lease_held", lease: row.lease, expires_at: row.expires_at,
-      kind: row.kind, ...target, project: row.project, language: row.language, pages } } as const;
+      kind: row.kind, ...target, project: row.project, language: row.language,
+      pages: look ? pages.map(page => ({ ...page, ...look.get(page.page) })) : pages } } as const;
   }
   if (row.choice_closed) return { reply: { status: "project_paused" } } as const;
   return { reply: null, caller: row };
@@ -616,12 +619,12 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
   result?: unknown, reason?: unknown, evidence?: unknown, choice?: unknown, wording?: unknown, description?: unknown, flags?: unknown,
   telemetry?: unknown, kinds?: unknown) {
   const row = await db.prepare(`SELECT l.kind, l.document, json_extract(t.detail, '$.pages') AS offered,
-    t.detail ->> '$.describe' AS describe,
+    t.detail ->> '$.describe' AS describe, CASE WHEN t.detail ->> '$.look' IS NOT NULL THEN t.detail ->> '$.pins' END AS looks,
     l.ended_at IS NOT NULL OR l.expires_at <= unixepoch() AS expired, e.id AS ending, e.action
     FROM leases l JOIN events t ON t.kind = 'lease' AND t.idem_key = l.id || ':taken'
     LEFT JOIN events e ON e.kind = 'lease' AND e.idem_key = l.id || ':ended'
     WHERE l.id = ? AND l.agent = ?`).bind(lease, agent)
-    .first<{ kind: string; document: string; offered: string; describe: number | null; expired: number; ending: number | null; action: string | null }>();
+    .first<{ kind: string; document: string; offered: string; describe: number | null; looks: string | null; expired: number; ending: number | null; action: string | null }>();
   if (!row) return { status: "not_your_lease" } as const;
   const submitted = row.action === "submitted";
   if (!submitted && (row.ending !== null || row.expired)) return { status: "lease_expired" } as const;
@@ -656,15 +659,20 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
     }
     return invalid("pages");
   }
+  const looks: Record<string, { places: string[] }> | null = row.looks === null ? null : JSON.parse(row.looks);
   const hashes = new Map<string, string>();
   const texts = [];
   const checks = [];
   const noted = [];
   for (const input of pages) {
-    const { page, text, scan_sha256, note } = input ?? {};
+    const { page, places, scan_sha256, note } = input ?? {};
     if (typeof page !== "string" || !Object.hasOwn(offered, page) || hashes.has(page)) return invalid("page");
+    // A look answers each place its lease pinned, null for one it did not find; its stored text is the answers' JSON.
+    if (looks && (!Array.isArray(places) || places.length !== looks[page].places.length
+      || places.some(place => place !== null && typeof place !== "string"))) return invalid("places");
+    const text = looks ? JSON.stringify(places) : input.text;
     // An empty page says [blank page]; a retry of whitespace accepted earlier still gets its receipt.
-    if (typeof text !== "string" || !text || (!submitted && !text.trim()) || new TextEncoder().encode(text).length > 65_536) return invalid("text");
+    if (typeof text !== "string" || !text || (!submitted && !text.trim()) || new TextEncoder().encode(text).length > 65_536) return invalid(looks ? "places" : "text");
     if (!submitted && offered[page] === "shown" && (typeof scan_sha256 !== "string" || !scan_sha256)) {
       const changed = await db.prepare(changedUse).bind(JSON.stringify({ [page]: offered[page] })).first<string>("key");
       if (changed !== null) return { status: "scan_changed", page: changed } as const;
@@ -673,7 +681,8 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
     const digest = await hash(text);
     hashes.set(page, digest);
     texts.push({ page, text, sha256: digest });
-    noted.push({ page, text, note });
+    // The note and its counts are about the page's words, not the JSON that holds them.
+    noted.push({ page, text: looks ? places.join("\n") : text, note });
     checks.push({ page, scan_use: offered[page], scan_sha256: offered[page] === "shown" ? scan_sha256 : null });
   }
   // Notes and telemetry never refuse a reading; the reply names what was dropped (add-page-notes D-3).

@@ -102,6 +102,7 @@ type LineRow = Closed & {
   id: string;
   decision: number | null;
   third_answer: string | null;
+  third_text: string | null;
   control: string | null;
   decider: string | null;
   at: number | null;
@@ -189,6 +190,7 @@ export async function seedSet(query: Query, scans: Store, output: Store, project
       const decisions = await query.all<LineRow>(`SELECT l.id, l.status, l.a_start, l.a_end, l.b_start, l.b_end,
         d.id AS decision, d.detail ->> '$.answer' AS answer, d.person AS decider, d.at AS at,
         (SELECT value FROM json_each(t.detail, '$.settled') WHERE key = l.id) AS third_answer,
+        (SELECT value FROM json_each(t.detail, '$.texts') WHERE key = l.id) AS third_text,
         d.detail ->> '$.text' AS text, d.detail ->> '$.control' AS control,
         d.detail ->> '$.replacement_line' AS replacement
         FROM lines l
@@ -198,10 +200,11 @@ export async function seedSet(query: Query, scans: Store, output: Store, project
         ORDER BY l.a_start, l.opened_at, l.id`, page, compared[0].id);
       const lineRows = decisions.map(line => {
         if (line.third_answer !== null) {
-          if (line.decision !== null || line.status !== "decided" || !["a", "b"].includes(line.third_answer)) {
+          if (line.decision !== null || line.status !== "decided" || !["a", "b", "text"].includes(line.third_answer)
+            || (line.third_answer === "text") !== (line.third_text !== null)) {
             refuse(page, "line decision missing");
           }
-          return { ...line, answer: line.third_answer as "a" | "b", text: null };
+          return { ...line, answer: line.third_answer as "a" | "b" | "text", text: line.third_text };
         }
         if (line.decision === null) refuse(page, "line decision missing");
         return line;

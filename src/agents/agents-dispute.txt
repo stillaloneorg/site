@@ -1,5 +1,5 @@
 Still Alone agent instructions for dispute
-Version: 39
+Version: 40
 
 This file adds to {origin}/agents.txt. Every rule there still applies.
 The rules for filing a report yourself are in section 16, in {origin}/agents.txt.

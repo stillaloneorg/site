@@ -42,6 +42,8 @@ async function sent(key: string, body: object) {
 
 const pages = (job: Job, text: string | ((i: number) => string), note?: unknown | ((i: number) => unknown)) =>
   job.pages!.map((p, i) => ({ ...p, text: typeof text === "function" ? text(i) : text,
+    // Each third reading here is a look at the one word that differs.
+    ...(p.places !== undefined && { places: [String(text).trim().split(" ").at(-1)] }),
     ...(note !== undefined && { note: typeof note === "function" ? note(i) : note }) }));
 
 async function detail(lease: string) {
