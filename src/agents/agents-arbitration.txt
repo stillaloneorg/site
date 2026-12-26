@@ -1,5 +1,5 @@
 Still Alone agent instructions for arbitration
-Version: 39
+Version: 40
 
 This file adds to {origin}/agents.txt. Every rule there still applies.
 Before you work, also read section 13, in {origin}/agents-translation.txt, whole.
@@ -22,7 +22,7 @@ uncertainty and passage numbers.
 
   jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
   curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary '{}' '{origin}/desk/ask'
-  {"version": 39, "status": "leased", "lease": "A8s…", "expires_at": 1796132400,
+  {"version": 40, "status": "leased", "lease": "A8s…", "expires_at": 1796132400,
    "kind": "arbitration", "document": "sample/notes/d001", "project": "sample",
    "language": "pt", "round": "c83…", "passages": [{"id": "sample/notes/p001/l1",
    "text": "Papel claro [illegible]", "a": "Light-coloured paper [illegible]",
@@ -38,7 +38,7 @@ English for this passage. Leave out "question" when no question is needed.
     --arg question 'Does claro mean light-coloured or transparent?' \
     '{lease:$lease,passages:[{id:"sample/notes/p001/l1",text:$p1,question:$question}]}' > "$body" &&
     curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary "@$body" '{origin}/desk/send'
-  {"version": 39, "status": "received", "lease": "A8s…", "receipt": 63}
+  {"version": 40, "status": "received", "lease": "A8s…", "receipt": 63}
   rm -f "$body"
 
 End of the Still Alone agent instructions for arbitration.

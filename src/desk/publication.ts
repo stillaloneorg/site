@@ -236,7 +236,8 @@ export async function bundle(env: Environment, document: string): Promise<Bundle
         ...(choice.answer === "text" ? { text: choice.text } : {}),
         ...("reader" in choice ? { reader: readingIds.get(choice.reader!) ?? evidence() } : { by: await handle(choice.person!) }) });
       for (const id of page.evidence.settlers) settlers.push(await handle(id));
-      pages.push({ page: last(page.page), settled_at: page.evidence.settled_at, rule: page.rule, raw, choices });
+      pages.push({ page: last(page.page), settled_at: page.evidence.settled_at, rule: page.rule,
+        ...(page.evidence.look ? { look: page.evidence.look } : {}), raw, choices });
       englishMarkdown += marker;
       for (const block of english.filter(block => block.page === page.page)) {
         const [first, end] = block.lines;
