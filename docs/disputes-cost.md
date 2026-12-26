@@ -37,7 +37,7 @@ The filing reads the settled page twice through R2 (both raw readings of revisio
 
 ## Bytes and Lighthouse
 
-- `public/assets/disputes/v1/disputes.css` is 17,280 bytes (4,103 gzip), loaded only by `/disputes/…` and `/review/disputes…`. `public/assets/dashboard/v2/dashboard.css` is 4,831 bytes (1,438 gzip), up from 2,690 in `v1`. No page in this row adds a script.
+- `public/assets/disputes/v2/disputes.css` is 17,429 bytes (4,142 gzip), loaded only by `/disputes/…` and `/review/disputes…`. `public/assets/dashboard/v2/dashboard.css` is 4,831 bytes (1,438 gzip), up from 2,690 in `v1`. No page in this row adds a script.
 - Lighthouse 13.7 mobile ran on a static copy of the Worker's HTML served with `public/assets/`, with a placeholder scan [measured]:
 
 | Page | Performance | Accessibility | LCP | CLS | TBT | Total |

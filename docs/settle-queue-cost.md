@@ -116,4 +116,4 @@ Measured locally with the Workers test fixtures, `wc -c` and `gzip -9`. The HTML
 | Empty, including the Solar images drawing | 21,111 | 5,720 |
 | End, one reading chosen | 8,419 | 2,773 |
 | `review/v7/review.css` | 25,801 | 6,423 |
-| `review/v7/review.js` | 5,828 | 2,743 |
+| `review/v7/review.js` | 5,863 | 2,758 |

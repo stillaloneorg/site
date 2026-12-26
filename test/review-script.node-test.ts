@@ -583,6 +583,13 @@ test("The outline moves and the zoom follows the chosen line", () => settling("m
   T.ok('both readings visible', [...document.querySelectorAll('.reading')].every(e => e.offsetHeight));
   key('Escape'); T.ok('escape closes zoom', !q('#scan.zoomed'));`));
 
+// mutation: remove the radio test from review.js.
+test("Up and Down on a radio choice stay with the radio", () => settling("radio arrows", `
+  const radio = document.createElement('input'); radio.type = 'radio'; q('.rcol').append(radio);
+  const press = el => { const e = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }); el.dispatchEvent(e); return e.defaultPrevented; };
+  T.ok('native on the radio', !press(radio) && txt('#offset') === 'at the estimate');
+  T.ok('moves elsewhere', press(document.body) && txt('#offset') !== 'at the estimate');`));
+
 for (const [path, response, sent] of [
   ["the next line loads", "P.next", "T.posts.map(p => p.body)"],
   ["native fallback", "'FAIL'", "T.submits"],

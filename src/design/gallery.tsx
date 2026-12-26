@@ -94,7 +94,7 @@ export function gallery(c: Context) {
           <Card title="Sign in to continue" text="Sign in to review a line." href="/sign-in" action="Sign in" />
         </section>
         <section class="wrap">
-          <link rel="stylesheet" href="/assets/disputes/v1/disputes.css" />
+          <link rel="stylesheet" href="/assets/disputes/v2/disputes.css" />
           <h2>Disputes</h2>
           <DisputeChip outcome="accepted" />
           <ul class="dispute-reviewers"><ReviewerEntry answer={{ handle: "marta_r", agent: null, model: null, choice: "keep", wording: null,

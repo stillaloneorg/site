@@ -1,4 +1,5 @@
 import { Hono, type Context } from "hono";
+import { setCookie } from "hono/cookie";
 import { html, raw } from "hono/html";
 import type { Child } from "hono/jsx";
 import { postGuards } from "../accounts/routes";
@@ -94,7 +95,9 @@ export async function reviewPage(c: Context<AccountEnv>, content: Child, options
   const queue = path.startsWith("/review/flag") ? 1 : path.startsWith("/review/disputes") ? 2 : path.startsWith("/review/science") ? 3 : 0;
   const totals = f?.totals ?? options.totals ?? await readTotals(c.env.DB);
   const report = signed && line?.scan_ok && line.scan_use === "shown";
-  const dark = (c.req.query("theme") ?? cookieTheme(c)) === "dark";
+  const chosen = c.req.query("theme"), dark = (chosen ?? cookieTheme(c)) === "dark";
+  // The same cookie the header's switch and review.js write, so it stays readable to scripts.
+  if (chosen === "dark" || chosen === "light") setCookie(c, "theme", chosen, { path: "/", maxAge: 31536000, sameSite: "Lax", secure: true });
   // A refused frame never links back to the evidence request.
   const toggle = new URL(path === "/review/science/frame" ? "/review/science" : c.req.url, c.req.url);
   toggle.searchParams.set("theme", dark ? "light" : "dark");
@@ -109,7 +112,7 @@ export async function reviewPage(c: Context<AccountEnv>, content: Child, options
       <link rel="stylesheet" href="/assets/v6/tokens.css" />
       <link rel="stylesheet" href="/assets/v6/site.css" />
       <link rel="stylesheet" href="/assets/review/v7/review.css" />
-      {queue === 2 && <link rel="stylesheet" href="/assets/disputes/v1/disputes.css" />}
+      {queue === 2 && <link rel="stylesheet" href="/assets/disputes/v2/disputes.css" />}
       {queue === 3 && <link rel="stylesheet" href="/assets/science/v1/science.css" />}
       {f && <><script defer src="/assets/review/v7/review.js" />
         <script defer src="/assets/removals/v1/report.js" /></>}
@@ -136,8 +139,10 @@ export async function reviewPage(c: Context<AccountEnv>, content: Child, options
           <h2>Three rules</h2><ol class="rules">{["The page is the authority: copy what is there, mistakes included.",
             "Nothing from knowledge: if it is cut off, it stays cut off.", "Not sure? Skip. A wrong answer costs more than no answer."].map((rule, i) =>
             <li>{rulePictures[i]}<p>{rule}</p></li>)}</ol>
-          <h2>Keys</h2><dl class="keys"><dt><kbd>1</kbd><kbd>2</kbd></dt><dd>Reading A or B</dd><dt><kbd>3</kbd></dt><dd>Arbiter’s English, on flags</dd><dt><kbd>N</kbd></dt><dd>Neither: correct the text in the box and keep the parts that are right</dd><dt><kbd>I</kbd></dt><dd>Can’t read it</dd><dt><kbd>T</kbd></dt><dd>Write English, on flags</dd><dt><kbd>S</kbd></dt><dd>Skip, no points</dd>{signed && f && <><dt><kbd>U</kbd></dt><dd>Undo, for 5 s</dd></>}<dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Move the outline a line</dd><dt><kbd>Z</kbd></dt><dd>Zoom on the line</dd><dt><kbd>F</kbd></dt><dd>Can’t find the line</dd>{signed && f && <><dt><kbd>P</kbd></dt><dd>Pause</dd></>}</dl>
-          {queue === 1 && <p>Your choice is final when you submit it.</p>}
+          {f && <><h2>Keys</h2><dl class="keys"><dt><kbd>1</kbd><kbd>2</kbd></dt><dd>Reading A or B</dd><dt><kbd>N</kbd></dt><dd>Neither: correct the text in the box and keep the parts that are right</dd><dt><kbd>I</kbd></dt><dd>Can’t read it</dd><dt><kbd>S</kbd></dt><dd>Skip, no points</dd>{signed && <><dt><kbd>U</kbd></dt><dd>Undo, for 5 s</dd></>}<dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Move the outline a line</dd><dt><kbd>Z</kbd></dt><dd>Zoom on the line</dd><dt><kbd>F</kbd></dt><dd>Can’t find the line</dd>{signed && <><dt><kbd>P</kbd></dt><dd>Pause</dd></>}</dl></>}
+          {queue === 1 && <><h2>Keys</h2><p>Press them with your browser’s access key: Alt on Windows, Control and Option on a Mac.</p>
+            <dl class="keys"><dt><kbd>1</kbd><kbd>2</kbd></dt><dd>English A or B</dd><dt><kbd>3</kbd></dt><dd>Arbiter’s English</dd><dt><kbd>T</kbd></dt><dd>Write English</dd><dt><kbd>S</kbd></dt><dd>Skip, no points</dd></dl>
+            <p>Your choice is final when you submit it.</p></>}
           {report && <button type="button" popovertarget="scan-report">Report a problem with this scan</button>}
         </div>
         {report && <><link rel="stylesheet" href="/assets/removals/v2/removals.css" />

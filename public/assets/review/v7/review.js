@@ -124,7 +124,7 @@ else if(!(K&&box)&&!/^Arrow/.test(k))return(box||k=='Enter')&&e.preventDefault()
 if(k=='Escape'&&$('#scan.zoomed')&&!op())return zoom();
 if(k=='Enter'&&(e.ctrlKey||e.metaKey)&&t.id=='text')return e.preventDefault(),$('[value=text]',rv()).click();
 if(k=='Escape'&&$('#neither:checked')&&!op())return $('#decide').reset();
-if(e.ctrlKey||e.metaKey||e.altKey||box||op())return;
+if(e.ctrlKey||e.metaKey||e.altKey||box||op()||t.type=='radio'&&/^Arrow/.test(k))return;
 if(x=='u')return un();
 const el=$(`[aria-keyshortcuts="${CSS.escape(k)}" i]`);if(el)e.preventDefault(),el.click();
 });

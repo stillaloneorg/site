@@ -1067,7 +1067,7 @@ it("shows the source, three anonymous texts, age and script-free flag controls",
     "Translation A", "<u>A</u>", "Translation B", "<u>B</u>", "The arbiter&#39;s English", "<u>English</u>"]) {
     expect(html).toContain(text);
   }
-  expect(html).toContain('<div class="lbl">Settled original · <span>Portuguese</span></div><p class="otext">Papel cobre</p>');
+  expect(html).toContain('<div class="lbl">Settled original · <span>Portuguese</span></div><p class="otext" lang="pt">Papel cobre</p>');
   let readings = 0, buttons = 0;
   const readingTexts: string[] = [];
   await new HTMLRewriter().on(".tcard", { element(el) {
@@ -1570,12 +1570,20 @@ it("selects the flag queue on both pages and leaves a gap after a failed totals 
   await flaggedRound();
   const reviewer = await flagReviewer("flag_tabs");
   await publishTotals(db, now());
+  // Flags, Disputes and Science have no script: the theme link itself keeps the choice, and only a real one.
+  for (const path of ["/review/flags", "/review/disputes", "/review/science"]) {
+    for (const theme of ["dark", "light"]) expect((await reviewer.browser.get(path + "?theme=" + theme)).headers.get("Set-Cookie"))
+      .toBe(`theme=${theme}; Max-Age=31536000; Path=/; Secure; SameSite=Lax`);
+    for (const query of ["", "?theme=other"]) expect((await reviewer.browser.get(path + query)).headers.get("Set-Cookie") ?? "").not.toContain("theme=");
+  }
   for (const path of ["/review/flags", "/review/flag?lang=pt"]) {
     const html = await (await reviewer.browser.get(path)).text();
     expect(html).toContain('href="/review/flags" aria-current="page">Translation flags <span class="n">1</span>');
     expect(html).toContain("TRANSLATION FLAG");
     expect(html).toContain("Your choice is final when you submit it.");
     expect(html).not.toContain("Undo, for 5 s");
+    expect(html).toContain("browser’s access key");
+    for (const line of ["Zoom on the line", "Move the outline a line", "Can’t find the line"]) expect(html).not.toContain(line);
     expect(html).not.toMatch(/<header|<footer|<script|class="tabs"/);
     expect(html).toContain('/assets/review/v7/review.css');
     expect(html).not.toContain('/assets/review/v1/');

@@ -373,8 +373,8 @@ it("totals missing dispute keys render gaps rather than zero", async () => {
   expect((await readTotals(db)).values.disputes_waiting).toBeNull();
 });
 it("design includes the immutable disputes stylesheet and explicit measurement exclusion", async () => {
-  const sheets = import.meta.glob<string>("../public/assets/disputes/v1/disputes.css", { query: "?raw", import: "default", eager: true });
-  const css = sheets["../public/assets/disputes/v1/disputes.css"]; expect(css).toBeDefined();
+  const sheets = import.meta.glob<string>("../public/assets/disputes/v2/disputes.css", { query: "?raw", import: "default", eager: true });
+  const css = sheets["../public/assets/disputes/v2/disputes.css"]; expect(css).toBeDefined();
   expect(css).toContain(":has("); expect(css).toContain("1240px"); expect(css).toContain("820px"); expect(css).not.toMatch(/#[\da-f]{3,8}\b|\brgba?\(/i);
   expect(eligiblePath("/disputes/:ref")).toBe(false);
 });

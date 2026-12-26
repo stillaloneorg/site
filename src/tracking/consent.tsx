@@ -102,15 +102,15 @@ export function CookieChoices({ c }: { c: Context<AccountEnv> }) {
       <h3 id="cookie-choices">Your choice</h3>
       {shown.length === 0 ? null : <p>In the European Union, Iceland, Liechtenstein, Norway, the United Kingdom and Switzerland, and wherever the site cannot tell your country, each tool listed below stays off until you allow it. Elsewhere each is on until you decline it here.</p>}
       {shown.length === 0 ? <p>This site measures no visits now.</p> : shown.map(tool => {
-        const choice = savedChoice(c, tool);
+        const choice = savedChoice(c, tool), service = tool.label.toLowerCase();
         const state = choice === "granted" ? "allowed" : choice === "denied" ? "declined" : undecided;
         return (
           <>
             <p>{tool.label}: {state}.</p>
             <form method="post" action="/terms">
               <input type="hidden" name="offer" value={tool.name} />
-              <button class="btn btn-outline btn-sm" name={tool.name} value="granted">Allow</button>
-              <button class="btn btn-outline btn-sm" name="decline" value="all">Decline</button>
+              <button class="btn btn-outline btn-sm" name={tool.name} value="granted" aria-label={"Allow " + service}>Allow</button>
+              <button class="btn btn-outline btn-sm" name="decline" value="all" aria-label={"Decline " + service}>Decline</button>
             </form>
           </>
         );

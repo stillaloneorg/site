@@ -174,7 +174,7 @@ function ProofDetails({ event, proof, pages, copy, repository, document }: { eve
 }
 
 function Commands({ commands }: { commands: string[] }) {
-  return <ol>{commands.map(command => <li><code>{command}</code><button class="copy-ico" type="button" data-copy={command} aria-label="Copy">{raw(copyIcon)}</button></li>)}</ol>;
+  return <ol>{commands.map(command => <li><code>{command}</code><button class="copy-ico js-only" type="button" data-copy={command} aria-label="Copy">{raw(copyIcon)}</button></li>)}</ol>;
 }
 
 function BentwatersWoodbridge({ c, pages, state, original, english, audit, comparisons, language, mode, source }: {
@@ -188,7 +188,7 @@ function BentwatersWoodbridge({ c, pages, state, original, english, audit, compa
   const holderOnly = pages.every(page => page.scan_use === "holder_link");
   return <div class="wrap panes" id="panes">
     <aside class={"scan-pane" + (holderOnly ? " holder-only" : "")} id="scanPane" aria-label="Scan" data-page={last(chosen.id)}>
-      <div class="phone-scan-head"><h2 id="sheetTitle">Scan {last(chosen.id)}</h2><p>Scan of the page you are reading</p><button id="scanClose" type="button">Close</button></div>
+      <div class="phone-scan-head"><h2 id="sheetTitle">Scan {last(chosen.id)}</h2><p>Scan of the page you are reading</p><button class="js-only" id="scanClose" type="button">Close</button></div>
       {holderOnly && <div class="tonly"><svg class="pic" viewBox="0 0 300 150" fill="none" aria-hidden="true"><rect x="20" y="22" width="92" height="120" rx="3" fill="var(--band)" stroke="var(--hair)" />
         <rect x="34" y="12" width="92" height="120" rx="3" fill="var(--surface)" stroke="var(--text-2)" /><g stroke="var(--hair)" stroke-width="3" stroke-linecap="round"><path d="M48 34h62M48 46h54M48 58h62M48 70h40M48 82h58M48 94h46" /></g>
         <path d="M58 104l44 0" stroke="var(--text-2)" stroke-width="1.4" stroke-dasharray="3 3" /><g transform="translate(138 34)"><rect width="142" height="84" rx="8" fill="var(--surface)" stroke="var(--text-2)" />
@@ -200,14 +200,14 @@ function BentwatersWoodbridge({ c, pages, state, original, english, audit, compa
       <div class="sp-bar" hidden={holderOnly}><div class="tb-grp"><a class="tb" href={pageLink(index - 1)} id="pgPrev" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></a>
         <span class="pg-l mono" id="pgLabel">{last(chosen.id)} <span>of {pages.length}</span></span>
         <a class="tb" href={pageLink(index + 1)} id="pgNext" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></a></div><span class="grow" />
-        <div class="tb-grp"><button class="tb" id="zOut" type="button" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M8 11h6M16 16l4 4" /></svg></button><span class="zoom-v" id="zVal">100%</span>
+        <div class="tb-grp js-only"><button class="tb" id="zOut" type="button" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M8 11h6M16 16l4 4" /></svg></button><span class="zoom-v" id="zVal">100%</span>
           <button class="tb" id="zIn" type="button" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M8 11h6M11 8v6M16 16l4 4" /></svg></button></div>
-        <button class="tb" id="rot" type="button" aria-label="Rotate the page a quarter turn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 1-2.6-5.9M20 4v5h-5" /></svg></button></div>
+        <button class="tb js-only" id="rot" type="button" aria-label="Rotate the page a quarter turn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 1-2.6-5.9M20 4v5h-5" /></svg></button></div>
       <div class="viewer" hidden={holderOnly}><nav class="thumbs" id="thumbs" aria-label="Pages">{pages.map((page, n) => <a class="th" href={pageLink(n)} data-scan-page={last(page.id)} aria-current={page === chosen ? "true" : undefined}>
         {!signedOut && page.scan_use === "shown" && page.scan_page_sha256 && page.scan_small_sha256 && <img src={scanAddress(page, "small")} width="60" height="85" loading="lazy" alt={last(page.id)} />}
-        <span>{last(page.id)}</span></a>)}</nav><div class="pv" id="scanFrame"><ScanContent page={chosen} signedOut={signedOut} eager /></div></div>
+        <span>{last(page.id)}</span></a>)}</nav><div class="pv" id="scanFrame" role="region" aria-label="Page scan" tabindex={0}><ScanContent page={chosen} signedOut={signedOut} eager /></div></div>
       <div class="sp-cap" hidden={holderOnly}><span class="mono" id="scanId">{last(chosen.id)}</span><span>Scan as released by the holder</span></div>
-      <p class="phone-scan-foot">Follows the page you are reading.</p>
+      <p class="phone-scan-foot js-only">Follows the page you are reading.</p>
       {pages.map(page => <template data-scan-template={last(page.id)}><ScanContent page={page} signedOut={signedOut} /></template>)}
     </aside>
     <article class="text-pane" aria-labelledby="textH"><h2 class="sr-only" id="textH">The text</h2>
@@ -216,7 +216,7 @@ function BentwatersWoodbridge({ c, pages, state, original, english, audit, compa
         ? <a href={"?view=" + view + (c.req.query("page") ? "&page=" + last(chosen.id) : "")} aria-current={mode === view ? "true" : undefined} data-reader-mode={view}>{view[0].toUpperCase() + view.slice(1)}</a>
         : <button type="button" disabled>{view[0].toUpperCase() + view.slice(1)}</button>)}</nav>}
         <label class="switch"><input type="checkbox" id="rawSw" disabled={!published} /><span class="tr" aria-hidden="true" />Show marks as written</label>
-        <div class="find" role="search"><input id="findIn" type="search" placeholder="Find a word" aria-label="Find a word in this document" disabled={!published} autocomplete="off" />
+        <div class="find js-only" role="search"><input id="findIn" type="search" placeholder="Find a word" aria-label="Find a word in this document" disabled={!published} autocomplete="off" />
           <span class="find-n" id="findN" role="status" /></div><button class="phone-scan-open" id="openScan" type="button" hidden>Scan of the page you are reading</button></div>
       {published && (original ? <Reader original={original} english={english} audit={audit} comparisons={comparisons} language={language} mode={mode} /> : <p class="text-gap">{documentWords.copyUnavailable}</p>)}
       <details class="src acc" id="src" open><summary><h2>Source</h2><span aria-hidden="true">⌄</span></summary><div class="src-body"><dl class="kv">
@@ -346,7 +346,7 @@ export async function archiveDocument(c: Context<AccountEnv>) {
     } };
   return c.html(html`<!DOCTYPE html>${<Shell title={title} current="Archive" theme={cookieTheme(c)}
     user={shellUser(c)} description={description.summary || title} canonical={canonical} structured={structured}>
-    <link rel="stylesheet" href="/assets/archive/v6/archive.css" /><script defer src="/assets/archive/v1/document.js" />
+    <link rel="stylesheet" href="/assets/archive/v7/archive.css" /><script defer src="/assets/archive/v7/document.js" />
     <div class="archive-page document-page"><header class="dhead wrap"><nav class="crumbs" aria-label="Breadcrumb">{crumbs.map((crumb, i) => <>
       {i > 0 && <span aria-hidden="true">›</span>}{"path" in crumb
         ? <a href={crumb.path}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</>)}</nav>
@@ -358,7 +358,7 @@ export async function archiveDocument(c: Context<AccountEnv>) {
         {description.summary && <><p class="document-summary">{description.summary}</p><p class="addr-note">{description.summaryLine}</p></>}
         {published && waitWords(proof) && <p class="wait-line"><Clock />{waitWords(proof)}</p>}</div>
         <div class="addr-box"><span class="addr-l" id="addrL">Permanent address</span><div class="addr"><code id="addrCode" tabindex={0} aria-labelledby="addrL">{canonical}</code>
-          <button class="copy-ico" id="addrCopy" type="button" aria-label="Copy the address">{raw(copyIcon)}</button></div><p class="addr-note">Every page and line has its own address. Click a line number to copy it.</p>
+          <button class="copy-ico js-only" id="addrCopy" type="button" aria-label="Copy the address">{raw(copyIcon)}</button></div><p class="addr-note">Every page and line has its own address.<span class="js-only"> Click a line number to copy it.</span></p>
           <p id="copyStatus" role="status" /></div></div>
       {!!description.tags?.length && <div class="tags" id="tags">{description.tags.map(tag => {
         const href = tagLink(tag.kind, tag.text), inner = <><small>{tag.kind}</small>{tag.text}</>;
