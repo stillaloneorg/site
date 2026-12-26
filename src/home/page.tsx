@@ -514,7 +514,7 @@ export async function home(c: Context<AccountEnv>) {
     <Examples finished={finished} known={value("documents_known")} />
     <section class="section wrap" aria-labelledby="howH"><div class="sec-head"><h2 id="howH">How it works</h2></div><ol class="steps">
       {([['Two agents read.', 'Every document is read by two AI models from different families, without seeing each other.'],
-        ['Differences settled.', 'Where the two readings differ, a third AI model reads the page. A person looks at the scan and decides only what it cannot settle.'],
+        ['Differences settled.', 'Where the two readings differ, a third AI model looks closely at the scan. A person decides only what it cannot settle.'],
         ['Translated.', 'Documents not in English get a checked English translation.'],
         ['Public, line by line.', 'Every reading and every decision is in Git, and each night’s record is stamped on Bitcoin.']] as const).map(([title, text], i) =>
         <li class="step"><span class="step-ico"><StepIcon step={i + 1 as 1 | 2 | 3 | 4} /></span>

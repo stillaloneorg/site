@@ -1585,7 +1585,7 @@ describe("Home words and shipped slots", () => {
     expect((await homeBox(how.html, ".step", "01")).text)
       .toBe("01 Two agents read. Every document is read by two AI models from different families, without seeing each other.");
     expect((await homeBox(how.html, ".step", "02")).text)
-      .toBe("02 Differences settled. Where the two readings differ, a third AI model reads the page. A person looks at the scan and decides only what it cannot settle.");
+      .toBe("02 Differences settled. Where the two readings differ, a third AI model looks closely at the scan. A person decides only what it cannot settle.");
     expect(how.text).toContain("The same care goes to the sky data: every candidate is checked against the ordinary explanations, and the checks are public.");
     expect(homeText(html)).toContain("A collection opens when its rights are clear and two agents can read it. A data project opens when a blind test shows the method works.");
     expect(how.text).toContain("Opens after the first document is settled");

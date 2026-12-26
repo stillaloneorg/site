@@ -110,11 +110,12 @@ it("A look that differs from both readings publishes its text, and only a word a
   expect(report.reader_rows.map(row => [row.items, row.items_against])).toEqual([[2, 2], [2, 2]]);
 });
 
-it("A lost word, a doubled word, a dropped [redacted], unbalanced brackets and null each stay open for a person", async () => {
+it("A lost word, a doubled word, a dropped [redacted], unbalanced brackets, null, a control character and an endless answer each stay open for a person", async () => {
   const pair: [string, string] = ["Pin red lamp old", "Pin blue lamp new"];
-  const { job, pages } = await look([pair, pair, ["Pin red [redacted] old", "Pin blue [redacted] new"], pair, pair]);
-  expect(job.pages!.map(p => p.text)).toEqual(Array(5).fill("Pin ⟦1⟧"));
-  expect(await sendLook(job, [["red old"], ["red lamp lamp old"], ["red old"], ["[stamp: red lamp old"], [null]]))
+  const { job, pages } = await look([pair, pair, ["Pin red [redacted] old", "Pin blue [redacted] new"], pair, pair, pair, pair]);
+  expect(job.pages!.map(p => p.text)).toEqual(Array(7).fill("Pin ⟦1⟧"));
+  expect(await sendLook(job, [["red old"], ["red lamp lamp old"], ["red old"], ["[stamp: red lamp old"], [null],
+    ["red lamp old\u0000"], ["red lamp old " + "x ".repeat(2000)]]))
     .toMatchObject({ status: "received" });
   for (const page of pages) {
     const lines = await lineRows(page);

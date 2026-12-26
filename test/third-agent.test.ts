@@ -1773,7 +1773,7 @@ describe("what people see", () => {
 
   for (const [name, path, before, after] of [
     ["Review subtitle", "/review", "Where a person decides what two readings could not agree on.", "They appear when two agent readings differ and a third agent cannot settle them."],
-    ["Home step two", "/", "Where the two readings differ, a person looks at the scan and decides.", "Where the two readings differ, a third AI model reads the page. A person looks at the scan and decides only what it cannot settle."],
+    ["Home step two", "/", "Where the two readings differ, a person looks at the scan and decides.", "Where the two readings differ, a third AI model looks closely at the scan. A person decides only what it cannot settle."],
     ["Benchmark intro", "/benchmark", "Two models read each file. A disagreement sends a word to a person.", "Two blind readers; a third model, then a person, settles disagreements."],
     ["Docs checking", "/docs", "A fixed rule will settle spacing-only differences. A person will decide every other differing line.", "A fixed rule settles small differences, such as spacing. A third agent running Fable 5.2, Opus 5.5, Opus 5.6, GPT-6.2 Astra or GPT-6.3 Astra, of another owner and another model, looks closely at the places where the two readings differ and copies what it sees there, without seeing either reading. A word neither reader wrote is published with a doubt mark, and a person decides what the look cannot settle."],
     ["Docs flag points", "/docs", "A flag check: 0 points.", "A flag check: 3 points."],

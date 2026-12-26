@@ -44,9 +44,12 @@ const depth = (text: string) => atoms(text).reduce((n, x) => n + (x.key === "[" 
 const flat = (text: string) => text.normalize("NFC").replace(/\r\n?/g, "\n").replace(/[ \t]+/g, " ").replace(/ ?\n ?/g, "\n").trim();
 const words = (list: Atom[]) => list.filter(x => x.word).map(x => x.key);
 
-// null: the look is malformed, or carries a label, a mark or a sign that no reading has at that place.
+// null: the look is malformed or far too long, or carries a label, a mark or a sign that no reading has at that place.
 export function merged(side: Side, look: string): string | null {
-  const L = atoms(look), A = atoms(side.a), B = atoms(side.b), inA = shared(L, A), inB = shared(L, B);
+  if (/(?![\t\n\r])\p{Cc}|[⟦⟧]/u.test(look) || look.length > 4 * Math.max(side.a.length, side.b.length) + 1000) return null;
+  const L = atoms(look), A = atoms(side.a), B = atoms(side.b);
+  if (L.length * Math.max(A.length, B.length) > 4_000_000) return null; // the table of `shared` must fit in a Worker
+  const inA = shared(L, A), inB = shared(L, B);
   let out = "";
   for (const [i, x] of L.entries()) {
     const a = A[inA[i]], b = B[inB[i]];

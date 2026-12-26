@@ -138,7 +138,7 @@ function placedText(a: string, b: string, lines: Item[], { compare, agreedText }
 }
 
 function lookOutcome(a: string, b: string, looks: Look[], lines: Item[], rule: Rule): Outcome[] {
-  const bytesA = new TextEncoder().encode(a), bytesB = new TextEncoder().encode(b), decoder = new TextDecoder();
+  const bytesA = new TextEncoder().encode(a), bytesB = new TextEncoder().encode(b), decoder = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true });
   return settle(placedText(a, b, lines, rule), lines.map(line => ({
     a: decoder.decode(bytesA.subarray(line.a_start, line.a_end)), b: decoder.decode(bytesB.subarray(line.b_start, line.b_end)),
   })), looks, { a, b });

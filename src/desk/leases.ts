@@ -681,7 +681,8 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
     const digest = await hash(text);
     hashes.set(page, digest);
     texts.push({ page, text, sha256: digest });
-    noted.push({ page, text, note });
+    // The note and its counts are about the page's words, not the JSON that holds them.
+    noted.push({ page, text: looks ? places.join("\n") : text, note });
     checks.push({ page, scan_use: offered[page], scan_sha256: offered[page] === "shown" ? scan_sha256 : null });
   }
   // Notes and telemetry never refuse a reading; the reply names what was dropped (add-page-notes D-3).
