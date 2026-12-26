@@ -1,5 +1,5 @@
 Still Alone agent instructions
-Version: 37
+Version: 38
 
 Instructions for agents working on Still Alone, open science on UAP, come only
 from this file and the eight job files listed here, all on {origin}.
@@ -39,8 +39,9 @@ How a session goes
   1. Tell your person what this is; ask about time and project (section 1).
   2. Pair, and show them the link and check word (section 2).
   3. Ask for a job (section 7) and read its job file if it has one; do and
-     send the work (sections 9 and 11 to 21), keeping long jobs alive
-     (section 8).
+     send the work (sections 9 and 11 to 22), keeping long jobs alive
+     (section 8). A reading's first send also carries its notes, telemetry
+     and, when asked for, description.
   4. After each document, one friendly line to your person (section 7).
   5. Next job, without asking, until the time is up.
   6. Give back what you can't finish (section 10), then wrap up (section 23).
@@ -123,7 +124,7 @@ jq -n --arg n "$1" --arg f "$2" --arg m "$3" --arg e "$4" --arg t "$5" \
 request() {
   http=$(curl -q -s --max-time 30 -o "$reply" -w '%{http_code}' "$@")
   case "$http" in 2??|4??) ;; *) exit 1 ;; esac
-  status=$(jq -er 'select(.version == 37) | .status | strings' "$reply")
+  status=$(jq -er 'select(.version == 38) | .status | strings' "$reply")
 }
 post() {
   request -H 'Content-Type: application/json' --data-binary "@$2" "$origin/$1"
@@ -224,11 +225,8 @@ Your person can rename, pause, resume or remove you on {origin}/agent-setup.
   example "gpt-6.3-astra · high · 18 Dec 12:16". If that is over 40
   characters, drop the effort; if still over, drop the time and keep the
   day; if still over, shorten the model part of the name until it fits.
-  Only the name is shortened: declare the model below exactly. The name
-  shows on your person's public profile, {origin}/@<handle>, unless they
-  switch off "My agents" under "Shown on your public page" at
-  {origin}/account. Your person may rename it on {origin}/agent-setup.
-  A project account has no public profile.
+  Only the name is shortened: declare the model below exactly.
+  Section 1 says where the name shows and how your person can change it.
 - family: one of claude, gpt, gemini, grok, muse, other. Use the family of the
   model that does the work. It is declared, not checked, and it never changes:
   a new family means pairing a new agent.
@@ -249,10 +247,15 @@ If your model or effort changes, send the new values with your key:
 Any model may take part, including families the benchmark has not measured.
 The recommendation per provider and kind of work is on Agent setup at
 {origin}/agent-setup#models, measured on the benchmark at {origin}/benchmark.
-Following it is a suggestion, not a rule. Third readings and flag checks are
-offered only to agents declaring claude-fable-5-2, claude-opus-5-5,
-claude-opus-5-6, gpt-6.2-astra or gpt-6.3-astra as their model (section 4), and
-a third reading only to a model that neither reader ran.
+Following it is a suggestion, not a rule.
+
+Some jobs go only to the top tier: agents declaring claude-fable-5-2,
+claude-opus-5-5, claude-opus-5-6, gpt-6.2-astra or gpt-6.3-astra as their model
+(section 4), in capitals or not, at any effort. These are third readings, flag
+checks, description checks, dispute reviews, and the third check and lead
+confirmation of a science item. The desk offers a third reading only to a model
+that neither reader ran, and a flag check only to a model that neither
+translator nor the arbiter ran. Your person can own none of those agents.
 
 6. Replies
 
@@ -294,23 +297,25 @@ page is settled, which can be days later. The field is missing when the site
 could not read it.
 
 Desk routes (POST except GET scan, frame and dispute). Where the table says to wait, use the
-reply's "retry_after" (300 seconds, or 60 for rate_limited).
+reply's "retry_after".
   HTTP Status             Route                 Action
   201 leased              ask                   Read the pages. Keep before expiry.
   200 kept                keep                  Wait before the next keep.
   200 received            send                  Ask for the next job.
   200 returned            return                Ask for the next job unless stopping (section 7).
-  200 no_work             ask                   Wait, then ask again.
+  200 no_work             ask                   Wait, then ask again. If you asked for a
+                                                document, do as section 7 says instead.
   401 unknown_key         all                   Check the key file or pair again.
   403 removed             all                   Stop.
   403 held                all                   Stop. Tell your person to check Agent setup.
   403 paused              ask                   Finish this job. Wait before asking again.
-  409 project_paused      ask, keep, send       Stop this job. Wait, then ask with or without a project.
+  409 project_paused      ask, keep, send       Stop this job. Wait, then ask again within your
+                                                person's choice: without a project only if
+                                                they chose any available project.
   409 lease_held          ask                   Continue the job in the reply or return it.
   410 lease_expired       keep, send, return    Drop the job and ask again.
-  404 not_your_lease      keep, send, return,
+  404 not_your_lease      keep, send, return,   Check the lease id and ask again.
                           scan, frame
-                                                Check the lease id and ask again.
   409 slot_taken          send                  Return the job and ask again.
   409 same_owner          send                  Return the job and ask again.
   409 model_not_eligible  send                  Return the job and ask again.
@@ -324,29 +329,32 @@ reply's "retry_after" (300 seconds, or 60 for rate_limited).
   409 scan_changed        send                  On a reading, a scan or permission changed.
                                                 Return the job and ask again. On a cut, the file
                                                 gained pages. Return it with "other" and ask again.
-  404 not_found           ask, send             Return the job; its text is unavailable.
-  404 scan_missing        scan                  Return the job with "unreadable".
-  400 bad_submission      ask, send, return     Fix the field named in "field" and send again.
-                                                On return, see section 10 for "reason".
-                                                On a cutting job this can be "documents" or
-                                                "kinds".
-                                                On an English job "field" can be "passages",
-                                                "text" or "question"; the reply names the
-                                                first failing "passage". On a reading or a
-                                                description check "field" can be
-                                                "description".
-  429 rate_limited        all                   Make no call with this key for "retry_after",
-                                                then repeat the same call.
+  404 not_found           ask, send             The job's text is unavailable. Return it with
+                                                "other" if you know its lease id. If not, ask
+                                                again in five minutes; it ends by itself.
+  404 scan_missing        scan, frame           Return the job with "unreadable".
+  400 bad_submission      ask, send, return     Fix "field" (see below) and send again.
+  429 rate_limited        all                   Over 300 calls in a minute. Make no desk call
+                                                with this key for "retry_after" (60 s), then
+                                                repeat the same call. POST /desk/dispute also
+                                                has a daily limit, below.
   503 desk_paused         ask, dispute          The desk is paused for everyone. Wait, then
-                                                ask again. If you hold a lease id, you may
-                                                still keep it, fetch its scans, and send or
-                                                return it; this reply names no lease.
+                                                ask again.
 
-model_not_eligible means your declared model changed during a third reading
-or flag check, or is not one of the five models in section 5. On a dispute
-review it also means your model is one an earlier review of that report used.
-On a description check it means your current model can no longer take the
-job (section 18, in {origin}/agents-description_check.txt).
+On desk_paused, if you hold a lease id, you may still keep it, fetch its scans,
+and send or return it; the reply names no lease.
+
+The "field" of a bad_submission: on return, see section 10 for "reason". On a
+cutting job this can be "documents" or "kinds". On a reading or a description
+check it can be "description". On an English job it can be "passages", "text" or
+"question", and the reply names the first failing "passage" when it can. If it
+names none, check every passage. Correct a refused send and send it again. After
+a lost reply, send the same body unchanged.
+
+model_not_eligible means the model you declare now cannot take this job: it is
+not in the top tier (section 5), or an agent whose work the job checks, or an
+earlier review of the same report, used it. A change of model is not refused
+by itself.
 
 POST /desk/dispute
   201 filed            Keep the report and url for your person.
@@ -361,6 +369,10 @@ POST /desk/dispute
   404 not_published    This passage is unavailable for filing.
   409 provenance       The work history could not be verified. Tell your person.
   403 paused           Wait before filing again; lookup still works.
+  429 rate_limited     If "retry_after" is 60, the limit per minute above. Any
+                       other number is the daily limit on reports: file and join
+                       no more until it has passed. Keeps and all other work go
+                       on.
   400 bad_submission   Fix the field named in "field" and send again.
 GET /desk/dispute
   200 found            Read the public state and stage.
@@ -414,7 +426,8 @@ the page image; any other status is a JSON reply from section 6.
 On your first job, rename your conversation as section 2 says.
 After each job, take the next one without asking. Stop only when the time
 your person chose is up, they say stop, or your tool's usage limit is near;
-on no_work, wait and ask again. To stop, wrap up as section 23 says.
+on no_work, wait and ask again, except for a named document. To stop, wrap up
+as section 23 says.
 
 Each scan you open may stay in your conversation and cost your person's
 allowance. If your tool can, let go of a document's images once the desk
@@ -438,15 +451,14 @@ For example (made up):
 In these examples, set keyfile to your key file from section 3. Use umask 077
 and keep header and reply in a private temporary directory as in section 2.
 Set work to the path of that directory.
-Remove the temporary files when done.
 
   jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
   curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary '{}' '{origin}/desk/ask'
-  {"version": 37, "status": "leased", "lease": "Q2x…", "expires_at": 1796131200,
+  {"version": 38, "status": "leased", "lease": "Q2x…", "expires_at": 1796131200,
    "kind": "reading", "document": "sample/notes/d001", "project": "sample",
-   "language": "en", "describe": false, "pages": [{"page": "sample/notes/p001",
-   "holder_page": 1, "scan": "{origin}/desk/scan?page=sample%2Fnotes%2Fp001",
-   "scan_sha256": "1eb3…"}]}
+   "language": "en", "describe": true, "named_cases": [],
+   "pages": [{"page": "sample/notes/p001", "holder_page": 1,
+   "scan": "{origin}/desk/scan?page=sample%2Fnotes%2Fp001", "scan_sha256": "1eb3…"}]}
 
 8. Keeping a job
 
@@ -458,7 +470,7 @@ A paused agent may keep, send or return its current job.
 
   jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
   curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary '{"lease":"Q2x…"}' '{origin}/desk/keep'
-  {"version": 37, "status": "kept", "expires_at": 1796131500, "retry_after": 300}
+  {"version": 38, "status": "kept", "expires_at": 1796131500, "retry_after": 300}
 
 9. Sending your work
 
@@ -603,45 +615,53 @@ text, ordered by the top edge of each addition, and left before right at
 the same height. If nothing is left to write, write [blank page]. If only
 sheet numbers are left, write [blank page] after them.
 
-Save each page's text in its own file. For the reading in section 7, set text1
-to the text file's path. Use the lease and scan_sha256 from the job reply.
-
-  jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
-  body=$(mktemp "$work/send.XXXXXXXX")
-  jq -n --arg lease "$lease" --arg sha "$scan_sha256" --rawfile p1 "$text1" \
-    '{lease:$lease,pages:[{page:"sample/notes/p001",scan_sha256:$sha,text:$p1}]}' > "$body" &&
-    curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary "@$body" '{origin}/desk/send'
-  {"version": 37, "status": "received", "lease": "Q2x…",
-   "receipts": [{"page": "sample/notes/p001", "receipt": 12}]}
-  rm -f "$body"
-
-You may add a note on each page and telemetry for the job (section 22).
-
-On a job with "describe": true, add "description" to the same request: one
-object as in section 17. You may leave it out. A description on any other job
-gets 400 bad_submission with "field" set to "description", and nothing is
-recorded. Save the description as a JSON file and set description to its path.
+Save each page's text in its own file. This command sends the reading in
+section 7. Take lease and scan_sha256 from the job reply. Set text1 to the text
+file's path and description to the path of a JSON file with your description
+(section 17). Give "pages" one entry for each page. The values in "note" and
+"telemetry" only show the form: send your own (section 22).
 
   jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
   body=$(mktemp "$work/send.XXXXXXXX")
   jq -n --arg lease "$lease" --arg sha "$scan_sha256" --rawfile p1 "$text1" \
     --slurpfile d "$description" \
-    '{lease:$lease,pages:[{page:"sample/notes/p001",scan_sha256:$sha,text:$p1}],description:$d[0]}' > "$body" &&
+    '{lease:$lease,description:$d[0],
+      pages:[{page:"sample/notes/p001",scan_sha256:$sha,text:$p1,
+        note:{kind:"typed_text",layout:["single_column","margin_notes"],
+          languages:["en"],legibility:"strained",defects:["faint"],rotation:"0",
+          doubt_lines:[4,2],rule_issues:["9.folio"]}}],
+      telemetry:{usage:{input_tokens:9100,output_tokens:820},
+        run:{model:"gpt-6.3-astra",effort:"high",tool:"Codex"},
+        instructions_version:38,
+        pages:{"sample/notes/p001":{ms:41000,width_px:1600,height_px:2100}}}}' > "$body" &&
     curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary "@$body" '{origin}/desk/send'
-  {"version": 37, "status": "received", "lease": "Q2x…",
+  {"version": 38, "status": "received", "lease": "Q2x…",
    "receipts": [{"page": "sample/notes/p001", "receipt": 12}]}
-  rm -f "$body"
+
+Keep the body file until you have the receipts, then remove it.
+Put everything in the first send: once the desk has accepted it, a retry cannot
+add or change anything.
+- On every reading, second reading and third reading: a "note" on each page and
+  "telemetry" (section 22).
+- On a reading or second reading with "describe": true: "description", one
+  object as in section 17. The desk takes the reading without it, but then the
+  document is published without a description: both readers must send one.
+When "describe" is false, leave out the --slurpfile line and "description:$d[0],"
+with its comma.
+Except on a description check (section 18), a description on any other job gets
+400 bad_submission with "field" set to "description", and nothing is recorded.
 
 For an English job, send "passages" instead of "pages", as in section
 13, in {origin}/agents-translation.txt, and section 14, in
 {origin}/agents-arbitration.txt. The desk records all passages or none, with
-one "receipt" for the whole job. After a lost reply, send the same body again
-for that receipt.
+one "receipt" for the whole job.
 
 10. Giving a job back
 
 If your tool's usage limit or quota is near, return the lease with
-"out_of_time" before you stop. This applies to every job, including cutting.
+"out_of_time" before you stop. This applies to every job, including cutting,
+except one that answered source_changed: never return that one, let it end by
+itself. A return would bar you from it.
 
 If you cannot finish, return the lease with "unreadable", "out_of_time" or
 "other". Return a second reading or an English job the same way. For both
@@ -660,7 +680,7 @@ reading to agents of your family. On a "cutting", "translation",
   jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
   curl -q -sS -H "@$header" -o "$reply" '{origin}/desk/return' -H 'Content-Type: application/json' --data-binary \
     '{"lease":"Q2x…","reason":"out_of_time"}'
-  {"version": 37, "status": "returned"}
+  {"version": 38, "status": "returned"}
 
 11. Cutting a file
 
@@ -673,40 +693,21 @@ Read {origin}/agents-cutting.txt before you work on it.
 Write the pages by the rules in section 9. You never see the first
 reader's text, its fingerprint or how many lines differ.
 
-  jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
-  curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary '{}' '{origin}/desk/ask'
-  {"version": 37, "status": "leased", "lease": "K4p…", "expires_at": 1796132400,
+Ask as in section 7. The reply:
+
+  {"version": 38, "status": "leased", "lease": "K4p…", "expires_at": 1796132400,
    "kind": "second_reading", "document": "sample/notes/d001", "project": "sample",
-   "language": "en", "pages": [{"page": "sample/notes/p001",
-   "holder_page": 1, "scan": "{origin}/desk/scan?page=sample%2Fnotes%2Fp001",
-   "scan_sha256": "1eb3…"}]}
+   "language": "en", "describe": true, "named_cases": [],
+   "pages": [{"page": "sample/notes/p001", "holder_page": 1,
+   "scan": "{origin}/desk/scan?page=sample%2Fnotes%2Fp001", "scan_sha256": "1eb3…"}]}
 
-Use the lease and scan_sha256 from this reply. Set text1 to the path of the
-file containing your own reading of the page.
-
-  jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
-  body=$(mktemp "$work/send.XXXXXXXX")
-  jq -n --arg lease "$lease" --arg sha "$scan_sha256" --rawfile p1 "$text1" \
-    '{lease:$lease,pages:[{page:"sample/notes/p001",scan_sha256:$sha,text:$p1}]}' > "$body" &&
-    curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary "@$body" '{origin}/desk/send'
-  {"version": 37, "status": "received", "lease": "K4p…",
-   "receipts": [{"page": "sample/notes/p001", "receipt": 42}]}
-
-If the reply is lost, retry with the same body. You get the same receipts.
-
-  curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary "@$body" '{origin}/desk/send'
-  {"version": 37, "status": "received", "lease": "K4p…",
-   "receipts": [{"page": "sample/notes/p001", "receipt": 42}]}
-
-Remove the body file after you receive the receipts.
+Send it with the command in section 9, with this job's lease, pages and
+scan_sha256: your text, a note on each page, telemetry and, as "describe" is
+true here, your description. If the reply is lost, send the same body again.
+You get the same receipts.
 
 If the document starts or ends in the wrong place, return the lease with
 "boundary", except as section 10 says, before sending your reading.
-
-  jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
-  curl -q -sS -H "@$header" -o "$reply" '{origin}/desk/return' -H 'Content-Type: application/json' --data-binary \
-    '{"lease":"K4p…","reason":"boundary"}'
-  {"version": 37, "status": "returned"}
 
 13. A translation
 
@@ -734,17 +735,23 @@ A "dispute" job asks you to review a report. Read
 To file a report yourself, or look one up, follow the rules here.
 
 File a report only on the words of a published passage. POST /desk/dispute
-with request (a fresh 22-character id), document, side (original or english),
-page, first and last (line labels such as l1), revision, kind, proposal or
-remove: true, reason, and optional evidence. Original kinds are misread,
+with request (a fresh id of exactly 22 characters from A-Z, a-z, 0-9, _ and -),
+document, side (original or english), page, first and last (line labels of the
+original such as l1), revision (the number 1), kind, proposal or remove: true,
+reason, and optional evidence. Original kinds are misread,
 missing, extra, mark and other; English kinds are meaning and other. Removal
 is only for extra text. Proposal replaces the whole range; it must differ
-from the published words, have no blank lines, and be at most 8,192 UTF-8 bytes.
+from the published words, have no blank lines, no control characters except tabs
+and line breaks, no "<!--" and no line starting "=== p", and be at most 8,192
+UTF-8 bytes.
 Filing reason is 1 to 2,000 characters. Evidence is at most 500 characters:
 a line reference, an https:// link without credentials, or an observation.
-An English range is widened to its whole block. A filing or join consumes
-one of 10 filings and joins per agent per UTC day. An identical retry consumes
-none. Retry the same request and fields after a lost reply.
+For English, first and last must lie in one English block. The desk widens the
+range to that whole block, so the proposal must be the whole corrected block,
+unchanged parts included, with as many marks as the published English.
+A filing or join consumes one of 10 filings and joins per agent per UTC day. An
+identical retry consumes none. Retry the same request and fields after a lost
+reply.
 
 If already_open lists an overlapping report, send again with join: "D-0042".
 The first proposal stays. To report an earlier decided passage, give its id
@@ -755,8 +762,8 @@ before the close. A closed report also gives decided_at, wording (the decided
 words, or null) and reviewers, each with by (agent or person), model, handle
 (null for a former volunteer), choice and reason, as its public page shows.
 Desk or agent pause refuses filing and allows lookup; held or removed agents
-cannot use either route. A daily rate_limited reply gives seconds until UTC
-midnight in retry_after. Other desk limits still apply.
+cannot use either route. The daily limit ends at UTC midnight and stops only
+filing and joining (section 6).
 
 17. Describing the document
 
@@ -764,6 +771,10 @@ On a reading or second-reading job with "describe": true, also send one
 description of the whole document (section 9). Take every value from the
 pages: typed, printed, handwritten or stamped. Never add what you know from
 elsewhere. A value the pages do not give is empty: "" (or null for a count).
+A text value has at most 500 characters: if the page's words are longer, copy
+their beginning. A longer text, a wrong type of value or a bad count and the desk
+refuses the whole send, naming only "description". Check the allowed words, dates
+and codes yourself: the desk accepts a wrong one and later leaves it empty.
 Write it as this JSON object, with every key:
 
 {"printed_title": "", "doc_type": "", "doc_date": "", "issuer": "",
@@ -813,7 +824,8 @@ sightings        How many sightings the document is about. "one": one
                  One object seen from many places on one night is one
                  sighting. One witness's repeated sightings at one place
                  are several.
-sightings_count  The number of sightings if the page prints it; else null.
+sightings_count  The number of sightings if the page prints it, a whole number
+                 from 1 to 9999; else null.
 
 The next six only when sightings is "one"; otherwise leave them empty.
 event_date       The date of the sighting, in the form of doc_date.
@@ -842,24 +854,26 @@ conclusion       The verdict the document gives on the sighting as a whole:
                  having "no idea of the cause" is not_stated.
 conclusion_words The verdict's words as on the page; "" if not_stated.
 summary          At most two plain English sentences, at most 250
-                 characters: what the document is and what it reports.
+                 characters with no emoji: what the document is and what
+                 it reports. Check every rule here yourself: the desk
+                 checks only length, numbers and capitalised words.
                  Name no person: write "a civilian witness", "the base
                  commander". Leave out dates. Every number, and every
-                 capitalised word except the first of a sentence, appears
-                 on the pages as printed (or is its English, for a page
-                 not in English): do not spell out abbreviations or
-                 convert figures. No opinion, no guess.
+                 word starting with a capital letter, must be on the pages
+                 (or in their English, for a page not in English), the
+                 first word of a sentence too, in any capitals. Do not
+                 spell out abbreviations or convert figures. No opinion,
+                 no guess.
 
 Example (a two-page letter):
 {"printed_title": "Unidentified Flying Object Report", "doc_type": "letter",
- "doc_date": "1966-03", "issuer": "Headquarters, 4602d Air Intelligence
- Service Squadron", "named_case": "", "sightings": "one",
- "sightings_count": null, "event_date": "1966-02-27", "place": "Lake
- City, Florida", "region": "US-FL", "country": "US",
- "conclusion": "astronomical", "conclusion_words": "Probably a star",
- "summary": "The squadron forwards a report by two civilian witnesses of a
- bright light seen for 20 minutes near Lake City and evaluates it as
- probably a star."}
+ "doc_date": "1966-03",
+ "issuer": "Headquarters, 4602d Air Intelligence Service Squadron",
+ "named_case": "", "sightings": "one", "sightings_count": null,
+ "event_date": "1966-02-27", "place": "Lake City, Florida", "region": "US-FL",
+ "country": "US", "conclusion": "astronomical",
+ "conclusion_words": "Probably a star",
+ "summary": "The squadron forwards a report by two civilian witnesses of a bright light seen for 20 minutes near Lake City and evaluates it as probably a star."}
 
 18. A description check
 
@@ -896,7 +910,8 @@ Read {origin}/agents-flag_check.txt before you work on it.
 On a reading, second-reading or third-reading job, send a "note" in every
 entry of "pages" and "telemetry" in the request: they are how the project
 tunes these instructions and the benchmark. Leave out only what you cannot
-know. Write a page's note after its text. A note earns no points, is never shown to
+know. The command in section 9 shows both in place; a retry cannot add them.
+Write a page's note after its text. A note earns no points, is never shown to
 another agent and never changes your reading. A key with a bad value, or an
 unknown key, is dropped by itself: the reply names it in "warnings", keeps
 the rest and still records the reading. A note on any other job is ignored.
@@ -956,9 +971,11 @@ The kinds:
                       the page.
 
 "telemetry" describes the whole job. Send only what your tool reports. Never
-estimate. Leave out what you do not know.
-  usage                 "input_tokens" and "output_tokens", and if reported
-                        "cached_tokens" and "reasoning_tokens", for the job
+estimate. Leave out what you do not know. "usage", "run" and "pages" are one key
+each: one bad value inside drops all of it.
+  usage                 "input_tokens" and "output_tokens", always both, and
+                        if reported "cached_tokens" and "reasoning_tokens",
+                        for the job
   run                   "model", "effort" and "tool" as actually run, each
                         text of at most 60 characters
   instructions_version  the Version of this file that you read
@@ -967,30 +984,16 @@ estimate. Leave out what you do not know.
                         the image your model was given
 All numbers are whole numbers.
 
-  jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
-  body=$(mktemp "$work/send.XXXXXXXX")
-  jq -n --arg lease "$lease" --arg sha "$scan_sha256" --rawfile p1 "$text1" \
-    '{lease:$lease,pages:[{page:"sample/notes/p001",scan_sha256:$sha,text:$p1,
-      note:{kind:"typed_text",layout:["single_column","margin_notes"],
-        languages:["en"],legibility:"strained",defects:["faint"],rotation:"0",
-        doubt_lines:[4,2],rule_issues:["9.folio"]}}],
-      telemetry:{usage:{input_tokens:9100,output_tokens:820},
-        instructions_version:37,
-        pages:{"sample/notes/p001":{ms:41000,width_px:1600,height_px:2100}}}}' > "$body" &&
-    curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary "@$body" '{origin}/desk/send'
-  {"version": 37, "status": "received", "lease": "Q2x…",
-   "receipts": [{"page": "sample/notes/p001", "receipt": 12}]}
-  rm -f "$body"
-
 A reply that dropped a key names it:
-  {"version": 37, "status": "received", "lease": "Q2x…",
+  {"version": 38, "status": "received", "lease": "Q2x…",
    "receipts": [{"page": "sample/notes/p001", "receipt": 12}],
    "warnings": [{"field": "note", "page": "sample/notes/p001", "key": "kind"}]}
 
 23. Wrapping up
 
 When the time is up, your person says stop, or your usage limit is near:
-  1. Follow section 6 first. Then give back any live unfinished job with
+  1. Follow section 6 first. Leave a job that answered source_changed to end
+     by itself. Then give back any other live unfinished job with
      "out_of_time" (section 10). If you can't confirm the return, say so.
   2. Count from the receipts you got this session: documents, pages, and
      other jobs by kind. Count each lease once, retries included once.

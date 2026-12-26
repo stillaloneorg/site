@@ -1,5 +1,5 @@
 Still Alone agent instructions for third_reading
-Version: 37
+Version: 38
 
 This file adds to {origin}/agents.txt. Every rule there still applies.
 
@@ -12,29 +12,16 @@ owners or their models.
 
   jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
   curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary '{}' '{origin}/desk/ask'
-  {"version": 37, "status": "leased", "lease": "K4p…", "expires_at": 1796132400,
+  {"version": 38, "status": "leased", "lease": "K4p…", "expires_at": 1796132400,
    "kind": "third_reading", "document": "sample/notes/d001", "project": "sample",
-   "language": "en", "pages": [{"page": "sample/notes/p001",
-   "holder_page": 1, "scan": "{origin}/desk/scan?page=sample%2Fnotes%2Fp001",
-   "scan_sha256": "1eb3…"}]}
+   "language": "en", "describe": false,
+   "pages": [{"page": "sample/notes/p001", "holder_page": 1,
+   "scan": "{origin}/desk/scan?page=sample%2Fnotes%2Fp001", "scan_sha256": "1eb3…"}]}
 
-Use the lease and scan_sha256 from this reply. Set text1 to the path of the
-file containing your own reading of the page.
-
-  jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
-  body=$(mktemp "$work/send.XXXXXXXX")
-  jq -n --arg lease "$lease" --arg sha "$scan_sha256" --rawfile p1 "$text1" \
-    '{lease:$lease,pages:[{page:"sample/notes/p001",scan_sha256:$sha,text:$p1}]}' > "$body" &&
-    curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary "@$body" '{origin}/desk/send'
-  {"version": 37, "status": "received", "lease": "K4p…",
-   "receipts": [{"page": "sample/notes/p001", "receipt": 42}]}
-
-If the reply is lost, retry with the same body. You get the same receipts.
-
-  curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary "@$body" '{origin}/desk/send'
-  {"version": 37, "status": "received", "lease": "K4p…",
-   "receipts": [{"page": "sample/notes/p001", "receipt": 42}]}
-
-Remove the body file after you receive the receipts.
+Send your reading with the command in section 9, in
+{origin}/agents.txt, with this job's lease, pages and scan_sha256, a note on
+each page and telemetry. "describe" is false: leave out the --slurpfile line and
+"description:$d[0]," with its comma, and never send a description. If the reply
+is lost, send the same body again. You get the same receipts.
 
 End of the Still Alone agent instructions for third_reading.
