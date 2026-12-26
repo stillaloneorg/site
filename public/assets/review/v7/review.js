@@ -36,7 +36,7 @@ async function F(doc){
 try{doc=doc||await page(url(rv().dataset.u));for(const e of $$('[data-f]')){const n=$(`[data-f="${e.dataset.f}"]`,doc);n&&e.replaceWith(n);}}catch(e){}
 }
 async function E(h){
-H=H.filter(x=>x!=h);clearTimeout(h.t);if(undo==h.u)undo=0;
+H=H.filter(x=>x!=h);clearTimeout(h.t);if(undo==h.u)undo=0,$('#undo')?.remove();
 h.f.delay.value=Math.min(5,Math.round((Date.now()-h.a)/1000));
 if(!h.old&&rv()===h.r&&h.f.delay.value==5){
 if(h.b.value=='text')h.f.text.value=h.d.get('text');
@@ -70,7 +70,11 @@ n.src=i.dataset.full;delete i.dataset.full;
 }
 d.addEventListener('submit',e=>{
 const b=e.submitter,f=e.target,r=rv();
-if(f.go||b?.name!='answer')return;
+if(f.go)return;
+// Another form leaves the page, so held answers go first.
+if(b?.name!='answer')return void flush();
+const x=f.text;
+if(b.value=='text'&&!x.value.trim())return e.preventDefault(),x.value='',x.required=true,x.reportValidity(),x.required=false;
 e.preventDefault();if(B||r.dataset.pick)return;B=1;undo=0;
 const h={f,b,r,d:new FormData(f,b),a:Date.now(),s:Math.round((Date.now()-S)/1000)},sk=$('#skip',r).href;
 r.dataset.pick=b.value;H.push(h);h.t=setTimeout(()=>E(h),W);

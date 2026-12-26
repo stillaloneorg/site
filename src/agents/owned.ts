@@ -31,8 +31,8 @@ ORDER BY a.state = 'removed', a.created_at, a.id`).bind(person);
 // An agent collects its key within 15 minutes of the approval, which is when its row is created, or never.
 export function stateWord(agent: OwnedAgent, at: number) {
   if (agent.state === "removed") return "Removed";
-  if (!agent.has_key && (agent.created_at ?? 0) <= at - 900) return "Setup expired. Remove this agent and pair again.";
   if (agent.held === 1) return "Held";
+  if (!agent.has_key && (agent.created_at ?? 0) <= at - 900) return "Setup expired. Remove this agent and pair again.";
   if (agent.state === "paused" && agent.job_kind) return "Paused · finishing its current job";
   if (agent.state === "paused") return "Paused";
   return agent.has_key ? "Active" : "Waiting for agent";

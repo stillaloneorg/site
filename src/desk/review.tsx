@@ -154,7 +154,7 @@ export async function reviewPage(c: Context<AccountEnv>, content: Child, options
 }
 
 const refusals: Record<string, string> = {
-  already_settled: "Someone else settled the previous line.",
+  already_settled: "Someone else settled an earlier line.",
   own_work: "Your agents read this page. Someone else settles it.",
   changed: "The scan of this page changed after it was shown.",
   unavailable: "This page can no longer be settled.",

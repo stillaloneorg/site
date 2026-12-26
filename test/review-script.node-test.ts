@@ -566,7 +566,7 @@ function settling(name: string, body: string) {
     </div></div></div><div id="toast"></div></body></html>`;
   const line = page(1, 12);
   browserScenario(name, body, line, v7Script, { line, layout: line, next: page(2, 13), next3: page(3, 14), skipnext: page(2, 12),
-    refused: line.replace('<div id="toast">', '<div id="toast"><span data-refused>Someone else settled the previous line.</span>') });
+    refused: line.replace('<div id="toast">', '<div id="toast"><span data-refused>Someone else settled an earlier line.</span>') });
 }
 
 test("The pane and the band share the page copy; the full-size copy waits for the zoom", () =>
@@ -748,7 +748,7 @@ test("A refused held post shows its refusal and corrects the counts", () => {
   settling("refusal", `const empty = html => html.replace(/<form.*?<\\/form>/s, '');
     T.next.push(empty(P.next), empty(P.line)); T.post.push(empty(P.refused)); key('1'); await T.tick(900);
     T.ok('optimistic count', !q('#decide') && txt('#s-n') === '13'); await T.tick(5000);
-    T.ok('corrected count', T.gets.length === 2 && txt('#s-n') === '12' && txt('#toast') === 'Someone else settled the previous line.');`);
+    T.ok('corrected count', T.gets.length === 2 && txt('#s-n') === '12' && txt('#toast') === 'Someone else settled an earlier line.');`);
 });
 
 // mutation: the same scenarios fail on review/v6/review.js.
@@ -769,7 +769,7 @@ test("A held key answers one line only", () => {
 });
 
 test("An older refusal leaves the newer answer's Undo and its deadline alone", () => {
-  for (const [refusal, words] of [["P.refused", "Someone else settled the previous line."], ["'LOST', 'LOST'", "That answer was not recorded."]]) {
+  for (const [refusal, words] of [["P.refused", "Someone else settled an earlier line."], ["'LOST', 'LOST'", "That answer was not recorded."]]) {
     const start = `T.next.push(P.next, P.next3, P.line); T.post.push(${refusal});
       key('1'); await T.tick(3000); key('2'); await T.tick(2500);
       const toasts = [...document.querySelectorAll('#toast .toast')], boxes = toasts.map(e => e.getBoundingClientRect());
@@ -784,10 +784,20 @@ test("An older refusal leaves the newer answer's Undo and its deadline alone", (
       await T.tick(3000); T.ok('The refusal leaves', !txt('#toast').includes('${words}'));`);
   }
   settling("refusal, then an answer", `T.next.push(P.next, P.line, P.next3); T.post.push(P.refused);
-    key('1'); await T.tick(5200); T.ok('Refused', txt('#toast') === 'Someone else settled the previous line.');
+    key('1'); await T.tick(5200); T.ok('Refused', txt('#toast') === 'Someone else settled an earlier line.');
     key('1'); await T.tick(300);
     T.ok('A new answer keeps the refusal readable', txt('#toast').includes('Someone else settled') && q('#undo'));`);
 });
+
+test("An empty correction stays on its line", () => settling("empty text", `T.next.push(P.next);
+  key('n'); q('#text').value = '  '; q('[value=text]').click(); await T.tick(6000);
+  T.ok('Nothing sent, same line', T.posts.length === 0 && q('[name=line]').value === 'L1' && !q('#text').required);`));
+
+test("A form that leaves the page sends the held answer first", () => settling("other form", `T.next.push(P.next);
+  document.body.insertAdjacentHTML('beforeend', '<form id="notice"><button name="decline" value="all">Decline</button></form>');
+  q('#notice').addEventListener('submit', e => e.preventDefault());
+  key('1'); await T.tick(1000); q('#notice button').click(); await T.tick(50);
+  T.ok('Sent at once, no dead Undo', T.posts.length === 1 && T.posts[0].body.line === 'L1' && !q('#undo'));`));
 
 test("A lost post is sent once more, then reported", () => settling("lost", `
   T.next.push(P.next, P.line); T.post.push('LOST','LOST'); key('1'); await T.tick(6000);

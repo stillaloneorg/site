@@ -405,7 +405,7 @@ async function snapshot() {
 }
 
 const notices = {
-  already_settled: "Someone else settled the previous line.",
+  already_settled: "Someone else settled an earlier line.",
   own_work: "Your agents read this page. Someone else settles it.",
   changed: "The scan of this page changed after it was shown.",
   unavailable: "This page can no longer be settled.",
@@ -862,7 +862,7 @@ it("A single reading is hidden and a complete pair has anonymous A and B choices
   const recorded = await htmlAt(browser, url.href);
   expect(visible(recorded)).toContain("Settled · +10");
   const busy = visible(await htmlAt(browser, url.href + "&refused=already_settled"));
-  expect(busy).toContain("Someone else settled the previous line.");
+  expect(busy).toContain("Someone else settled an earlier line.");
   expect((await browser.get(sheet.scanUrl)).status).toBe(404);
   for (const response of [html, empty, again, recorded]) {
     expect(response).not.toContain(privateText);

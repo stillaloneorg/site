@@ -683,7 +683,9 @@ it("An agent that has not collected its key waits for 15 minutes, then says its 
   }
   for (const html of [await get(setup), between(await get(dashboard), "My agents", "In my hands now")]) {
     expect((await row(html, "Fresh desk")).text).toContain("Waiting for agent");
-    for (const name of ["Late desk", "Late held desk"]) expect((await row(html, name)).text).toContain(expired);
+    expect((await row(html, "Late desk")).text).toContain(expired);
+    // A hold outlives a new pairing, so it is what the owner must see.
+    expect((await row(html, "Late held desk")).text).toContain("Held");
     expect((await row(html, "Paused desk")).text).toContain("Paused");
     expect(html).not.toContain(">Active<");
   }

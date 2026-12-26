@@ -85,7 +85,7 @@ Skip SHALL move to the next line without any write, and a skipped line SHALL not
 #### Scenario: A refused held post shows its refusal and corrects the counts
 - **GIVEN** a person on a line with the script, the line settled by someone else before the five seconds end, and no further line for the person
 - **WHEN** the held post is sent
-- **THEN** the toast shows "Someone else settled the previous line." and the figures are read again from the server, so the focus bar shows the person's true count
+- **THEN** the toast shows "Someone else settled an earlier line." and the figures are read again from the server, so the focus bar shows the person's true count
 
 #### Scenario: A lost post is sent once more, then reported
 - **GIVEN** a person on a line with the script and a fake fetch that loses the held post's response twice
