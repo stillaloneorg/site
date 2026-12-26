@@ -1,6 +1,6 @@
 ## Why
 
-The third agent transcribes the whole page again, and the desk settles only a line where that transcription agrees with one reading at the same place (`add-third-agent-settling`, D-2). On 102 test pages, 42% of the disputed places stayed for a person, and almost no person comes. The same agent, shown only where the readers differ and told to enlarge those places, closes 88% of the places on the 68 pages with an answer key, against 56% today.
+The third agent transcribes the whole page again, and the desk settles only a line where that transcription agrees with one reading at the same place (`add-third-agent-settling`, D-2). On 102 test pages, 42% of the disputed places stayed for a person, and almost no person comes. The same agent, shown only where the readers differ and told to enlarge those places, closes 81% of the places on the 68 pages with an answer key, against 56% today.
 
 ## What Changes
 

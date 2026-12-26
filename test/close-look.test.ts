@@ -5,6 +5,7 @@ import { send } from "../src/desk/leases";
 import { notesReport } from "../src/desk/notes";
 import { inline, seedSet, type Query, type Store } from "../src/desk/pool";
 import { bundle } from "../src/desk/publication";
+import { settle } from "../src/desk/look-1";
 import { nextLine, settledPage } from "../src/desk/settle";
 import { beforeLooks, counts, crashTestDummy, db, rows } from "./desk-fixtures";
 import { testEnv } from "./helpers/sign-in";
@@ -174,4 +175,34 @@ it("A page not in English opens its English round once the look settles it", asy
   expect(await rows("SELECT document FROM english")).toEqual([{ document }]);
   const job2 = await fixtures.deskReply(await fixtures.translator("english-reader", "gpt"));
   expect(job2).toMatchObject({ kind: "translation", passages: [{ text: "Papel [?ouro?]" }] });
+});
+
+it("look-1 publishes nothing as certain that no reading has, and loses or repeats nothing that both have", () => {
+  // Each page: its places as [reading A, reading B, look], and what comes out: a, b, null or the text.
+  const cases: [page: string, places: [string, string, string | null][], out: (string | null)[]][] = [
+    ["Total ⟦1⟧ kg", [["5", "6", "≤5"]], ["[?≤5?]"]],
+    ["Total ⟦1⟧ kg", [["5", "6", "–5"]], ["[?–5?]"]],
+    ["Total ⟦1⟧ kg", [["5", "6", ".5"]], ["[?.5?]"]],
+    ["Total ⟦1⟧ kg", [["5", "6", "- 5"]], [null]],
+    ["⟦1⟧", [["10 | 20", "30 | 40", "10 | 30"]], ["10 | [?30?]"]],
+    ["⟦1⟧", [["10 | 20", "30 | 40", "10 | | 40"]], [null]],
+    ["⟦1⟧", [["Round [x] Oval 5", "Rownd [x] Oval 6", "Round Oval 5"]], [null]],
+    ["He ⟦1⟧ there.\nIt did ⟦2⟧ land.", [["was not seen", "is not seer", "was seen"], ["not", "now", "not"]], [null, "a"]],
+    ["X ⟦1⟧\nY ⟦2⟧", [["[signature]", "", ""], ["", "[signature]", ""]], [null, null]],
+    ["X ⟦1⟧\nY ⟦2⟧", [["[signature]", "", ""], ["", "[signature]", "[signature]"]], ["b", "b"]],
+    // The second place opens for its repeated word, so the first can no longer count on it.
+    ["Pin ⟦1⟧\nFlap ⟦2⟧", [["red lamp old", "blue lamp new", "red lamp new"], ["tin", "zinc", "Flap tin"]], ["red lamp new", null]],
+    ["A ⟦1⟧\nB ⟦2⟧", [["lamp", "light", "light"], ["light", "lamp", null]], [null, null]],
+    ["[folio: [?No ⟦1⟧", [["33?]]", "38?]]", "33]]"]], [null]],
+    ["[folio: [?No ⟦1⟧", [["33?]]", "38?]]", "33?]]"]], ["a"]],
+    ["⟦1⟧", [["[stamp: A] B", "C [stamp: D]", "] B [stamp: D"]], [null]],
+    ["⟦1⟧", [["Dayton", "Daytona", "[illegible]"]], [null]],
+    ["⟦1⟧", [["[?Dayton?]", "[?Dalton?]", "[illegible]"]], ["[illegible]"]],
+    ["⟦1⟧", [["red", "blue", "red\ud800"]], [null]],
+  ];
+  for (const [page, places, out] of cases) {
+    const full = (side: 0 | 1) => page.replace(/⟦(\d+)⟧/g, (_, n) => places[n - 1][side]);
+    const outcomes = settle(page, places.map(([a, b]) => ({ a, b })), places.map(place => place[2]), { a: full(0), b: full(1) });
+    expect(outcomes.map(o => o && (o.answer === "text" ? o.text : o.answer)), JSON.stringify([page, places])).toEqual(out);
+  }
 });

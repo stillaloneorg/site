@@ -31,13 +31,17 @@ Write what stands between the words before and after the place, and never
 repeat those words. Use the rules and marks of section 9, in
 {origin}/agents.txt, with a line break where the page has one. A bracket that
 opens before a place and is not closed in "text" closes inside a place: write
-its "]" there.
+its "]" there. If "text" closes a bracket after a place and does not open it,
+write only its opening there, such as "[handwritten:".
+A place among the first or last lines may hold a sheet number, a stamp or a
+note that those rules move there. Look for it on the whole page, its margins
+and corners included, before you answer "".
 
 The answer for a place is one of these:
-  "text"          what you read there; [?word?] for a word you doubt
-  ""              the place is there and nothing is written in it
-  "[illegible]"   something is written there and you can read none of it
-  null            you cannot find the place on the scan
+  "what you read"   with [?word?] for a word you doubt
+  ""                the place is there and nothing is written in it
+  "[illegible]"     something is written there and you can read none of it
+  null              you cannot find the place on the scan
 
 Send, for each page, "places" instead of "text": a list with one answer for
 each place, in the order of the numbers:
@@ -52,6 +56,8 @@ scan_sha256, a note on each page and telemetry, and these changes:
   - "describe" is false: leave out the --slurpfile d line and
     "description:$d[0]," with its comma, and never send a description
   - leave doubt_lines out of the note
+If a page of your job has no "places", you took the job before version 40:
+read the whole page by the same rules and send its "text".
 A list of the wrong length gets 400 bad_submission with "field" set to
 "places", and nothing is recorded. If the reply is lost, send the same body
 again. You get the same receipts.

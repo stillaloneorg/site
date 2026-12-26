@@ -30,9 +30,11 @@ A page a look read says `look: "look-1"` in the audit, whoever settled its lines
 
 ## Risks
 
-- The look's model may share a family with one reader, as today. On the pages with a key, places settled to the same-family reader were wrong 7.4% of the time, to the other 4.6%.
+- The look's model may share a family with one reader, as today. On the pages with a key, places settled to one reader were wrong 7.7% of the time and to the other 4.9% with a look by Opus 5.6 (the first of the first reader's family), 6.5% and 5.1% with one by Fable 5.2.
 - An ask reads the two text objects once more (`docs/third-agent-cost.md`).
-- The private counts of a look's send (`counts` in the `submitted` event) are taken from the stored JSON, so its lines are not the page's.
+- The private counts of a look's send (`counts` in the `submitted` event) are those of its answers, not of the page.
+- A page with so many places that their JSON passes 65,536 bytes cannot be answered and waits as today.
+- A look that moves only a line break at the edge of a place takes the first reading's.
 
 ## Left out
 

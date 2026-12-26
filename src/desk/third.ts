@@ -139,9 +139,11 @@ function placedText(a: string, b: string, lines: Item[], { compare, agreedText }
 
 function lookOutcome(a: string, b: string, looks: Look[], lines: Item[], rule: Rule): Outcome[] {
   const bytesA = new TextEncoder().encode(a), bytesB = new TextEncoder().encode(b), decoder = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true });
-  return settle(placedText(a, b, lines, rule), lines.map(line => ({
+  // The archive holds the readings as UTF-8, and its verifier must see the same text.
+  const full = { a: decoder.decode(bytesA), b: decoder.decode(bytesB) };
+  return settle(placedText(full.a, full.b, lines, rule), lines.map(line => ({
     a: decoder.decode(bytesA.subarray(line.a_start, line.a_end)), b: decoder.decode(bytesB.subarray(line.b_start, line.b_end)),
-  })), looks, { a, b });
+  })), looks, full);
 }
 
 const { sameOwner: earlierOwner, modelAllowed } = thirdAgentSql("a", ["u.reading_a", "u.reading_b"]);
@@ -239,9 +241,8 @@ async function pinnedText(bucket: R2Bucket, objects: Map<string, unknown>, objec
 // What a look's lease shows of each page beside its scan; null for a lease taken before looks.
 export async function lookPacket(db: D1Database, bucket: R2Bucket, lease: string) {
   const { results } = await db.prepare(`SELECT pin.key AS page, pin.value AS pin, c.detail ->> '$.rule' AS rule,
-      (SELECT json_group_array(json(span)) FROM (
-        SELECT json_object('a_start', ln.a_start, 'a_end', ln.a_end, 'b_start', ln.b_start, 'b_end', ln.b_end) AS span
-        FROM json_each(pin.value, '$.places') place JOIN lines ln ON ln.id = place.value ORDER BY place.key)) AS lines
+      (SELECT json_group_array(json_object('a_start', ln.a_start, 'a_end', ln.a_end, 'b_start', ln.b_start, 'b_end', ln.b_end) ORDER BY place.key)
+        FROM json_each(pin.value, '$.places') place JOIN lines ln ON ln.id = place.value) AS lines
     FROM events t JOIN json_each(t.detail, '$.pins') pin JOIN events c ON c.id = pin.value ->> '$.comparison'
     WHERE t.kind = 'lease' AND t.idem_key = ? AND t.detail ->> '$.look' = 'look-1'`)
     .bind(lease + ":taken").all<{ page: string; pin: string; rule: string; lines: string }>();
@@ -252,6 +253,8 @@ export async function lookPacket(db: D1Database, bucket: R2Bucket, lease: string
     const a = await pinnedText(bucket, objects, pin.a_object, pin.a_sha256, page);
     const b = await pinnedText(bucket, objects, pin.b_object, pin.b_sha256, page);
     if (a === null || b === null) return { status: "reading_missing", page } as const;
+    // A line that is gone would leave a reading's words where its place was.
+    if (lines.length !== pin.places.length) return { status: "reading_missing", page } as const;
     pages.set(page, { text: placedText(a, b, lines, ruleNamed(rule)), places: lines.length });
   }
   return pages;
