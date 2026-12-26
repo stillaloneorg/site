@@ -498,8 +498,9 @@ Rule 9.marks: Use only these marks, in English and exactly in this form:
                         the characters, with your best reading; punctuation
                         stays outside. If you see less, it is [illegible]
   [redacted]            a solid black or white patch or a cut that hides
-                        text, one per unbroken patch; a dark, faint or
-                        smudged place that is not such a patch is [illegible]
+                        text, one per unbroken patch, written where it first
+                        interrupts the text; a dark, faint or smudged place is
+                        never [redacted]: use the two marks above
   [redacted: label]     the same, with the label printed on or beside the bar
   [handwritten: text]   handwriting; the other marks apply inside it except
                         [mark: no answer], which is written on its own
@@ -539,13 +540,14 @@ line with " | " between cells. Every row keeps all its cells: an empty cell
 is nothing between its separators, so a row may start or end with " | ".
 Never drop or shift a cell; leave out a row with no writing in it. No ruling
 row. Text that only continues a cell on the next line belongs to that row:
-join it to the cell with one space.
+join it to the cell with one space, handwriting inside one mark.
 Handwriting in the margin beside table rows, such as a case number against
 each row, is a column of the table: the first cell of its row when it stands
 on the left, the last cell when it stands on the right, as
 [handwritten: text]. Every row of that table then has this cell, empty where
 nothing is written, the heading row too. Never list these at the end of the
-page. For example, 137 written in the left margin beside the second row:
+page. A sheet number is never such a cell: see (a) below. For example, 137
+written in the left margin beside the second row:
    | DATE | LOCATION | EVALUATION
   [handwritten: 137] | 5 | Holloman AFB | Balloon
 Rule 9.form: Everything else made of boxes or fields, a questionnaire
@@ -937,7 +939,8 @@ know. The command in section 9 shows both in place; a retry cannot add them.
 Write a page's note after its text. A note earns no points, is never shown to
 another agent and never changes your reading. A key with a bad value, or an
 unknown key, is dropped by itself: the reply names it in "warnings", keeps
-the rest and still records the reading. A note on any other job is ignored.
+the rest and still records the reading. A page note on any other job is
+ignored.
 
 A note takes any of these keys, each only with these values. No list repeats
 a value.
