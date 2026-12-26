@@ -10,12 +10,17 @@ Each figure includes the key lookup of the desk call [measured].
 | --- | ---: | ---: | ---: | --- |
 | `ask` that offers a third reading of a 5-page document | 10 (11) | 273 | 6 | none |
 | Third-reading `send`, 5 pages with open lines | 10 (46) | 406 | 113 | 10 `get` (the earlier readings' text objects, each read once: the fixture sent them one page per lease), 1 `put` (the reading) |
+| Look (since 2026-12-26): `ask` that offers a 5-page document, 3 places a page | 16 (17) | 327 | 9 | 2 `get` (the earlier readings' text objects) |
+| Of it, the take | 1 (2) | 188 | not split | none |
+| Of it, the packet's own read of pins, rules and places | 1 (1) | 56 | 0 | the 2 `get` above |
+| Look `send`, the same 5 pages | 17 (53) | 439 | 120 | 2 `get`, 1 `put` |
 | Flag-check `send`, 5 flags | 5 (22) | 293 | 39 | none |
 | `ask` with no work for a top-tier agent whose owner owns the earlier readers, 1,000 pages waiting for a third check | 8 (8) | 2,393 | 0 | none |
 | The same, 10,000 pages waiting | 8 (8) | 20,393 | 0 | none |
 | The same, 1,000 flags waiting for a check | 8 (8) | 9,037 | 0 | none |
 
 - **A third-reading send** costs about what a second-read send does plus the third comparison: 81 rows read and 23 written a page, and one R2 read per earlier text object, cached across the send (two for a document whose earlier readings each came in one send). The design's estimate ("what a second-read send does plus one more `compare()`") holds.
+- **A look** (`settle-by-close-look`) was measured on 2026-12-26 the same way, on a document whose earlier readings each came in one send. A whole-page send under a lease taken before looks reads and writes exactly the same on that fixture. What the look adds is in the `ask`: the packet's 56 rows and two R2 reads, each time the reply is given. An `ask` that repeats a held job reads 79 rows against 24 without a look.
 - **A flag-check ask** (since 2026-12-25) reads the round's texts before it takes the lease and again for the reply, and skips a round it cannot read. A flag check that loses to an older third reading is not read.
 - **The no-work ask** walks every waiting item it may not take, about 2 rows a page and 9 a flag, as the English ask walks rounds (design D-8, Risks). At 10,000 waiting pages and 1,000 such asks a day it reads about 20 million rows a day, about 612 million a month: about $0.61 a month beyond the included reads at $0.001 per million rows [estimated from the measured rows]. It reads nothing when no top-tier agent asks.
 - **Points:** a third reading earns `reading` (10 a page) when its page settles, as the first two do; a flag check earns `flag_check` (3 a flag), "now", from the single rate table in `src/desk/accept.ts` (P259 "364.1a").
