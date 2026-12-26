@@ -7,7 +7,7 @@ Row 16, `add-archive-and-document-pages`. Figures are tagged [measured] or [esti
 | Item | Result |
 | --- | --- |
 | `src/archive/catalogue.json` (release of 2026-11-29) | 375,584 bytes raw, 82,826 gzip [measured]; the design estimated about 254 KB |
-| Primaries | 863 in 64 country codes (catalogue of 21 Dec; 676 in 56 before); 657 in the nine drawn holder kinds [measured] |
+| Primaries | 871 in 64 country codes (the release of 24 Dec's 863 and the eight entries of decision 477; 676 in 56 at first); 829 in the nine drawn holder kinds [measured] |
 | Tier totals | measured 145,642, stated 159,085, claimed 35,049 pages, equal to the release's per-country totals [measured] |
 
 The file is bundled with the Worker and never sent whole to a browser.

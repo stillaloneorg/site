@@ -207,7 +207,7 @@ describe("Site discoverability", () => {
       expect(lines.pop()).toBe("");
       expect(lines[0]).toBe("id,title_en,title_original,holder,holder_kind,country,languages,years,size,size_source,holder_page");
       expect(lines.slice(1).map(line => line.split(",")[0])).toEqual(catalogue.collections.map(row => row.id));
-      expect(lines).toHaveLength(863 + 1);
+      expect(lines).toHaveLength(871 + 1);
     }
   });
 
@@ -1136,11 +1136,11 @@ describe("Archive page structured data", () => {
           url: requestOrigin + "/archive", description, inLanguage: "en",
           publisher: projectRef(requestOrigin),
           dataset: [{ "@type": "Dataset", "@id": requestOrigin + "/archive#catalogue", name: "Catalogue of government UFO and UAP collections",
-            description: "863 collections in 63 countries and international bodies, with holder, languages, years and size.",
+            description: "871 collections in 63 countries and international bodies, with holder, languages, years and size.",
             url: requestOrigin + "/archive", creator: projectRef(requestOrigin), dateModified: catalogue.meta.made, isAccessibleForFree: true, license: "https://creativecommons.org/licenses/by/4.0/",
             distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: requestOrigin + "/data/catalogue.csv" }] }],
         });
-        expect(description).toBe("863 collections of government UFO and UAP files from 63 countries and international bodies: who holds them, which are open for reading, and the text published so far.");
+        expect(description).toBe("871 collections of government UFO and UAP files from 63 countries and international bodies: who holds them, which are open for reading, and the text published so far.");
         expect((await elements(html, 'link[rel="canonical"]'))[0].attrs.href).toBe(requestOrigin + "/archive");
       }
     }
