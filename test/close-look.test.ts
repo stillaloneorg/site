@@ -236,6 +236,8 @@ it("look-2 publishes nothing as certain that no reading has, and loses or repeat
     // and where both readings are sure of a word the look cannot empty the place.
     ["⟦1⟧", [["X [mark: no answer] 5", "Y [mark: no answer] 6", "X 5"]], [null]],
     ["⟦1⟧", [["X 5 % A", "Y 5 % B", "X 5 A ---"]], [null]],
+    ["⟦1⟧", [["[stamp: SECRET]", "[stamp: TOP]", "[handwritten: SECRET]"]], [null]],
+    ["No. ⟦1⟧", [["A", "B", "# A ---"]], [null]],
     ["Tax | ⟦1⟧", [["X 5 A", "Y 5 B", "---\nX 5 A"]], [null]],
     ["X ⟦1⟧\nY ⟦2⟧", [["5", "6", "5 6"], ["6", "5", "---"]], ["5 6", null]],
     ["⟦1⟧", [["Dayton", "---", ""]], [null]],
