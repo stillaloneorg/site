@@ -10,7 +10,7 @@ A look settles each place alone (`settle-by-close-look`). Where the two readings
 - **The public files.** The audit's page says `look: "look-2"`. The archives keep `look-1` for the pages that name it.
 - **Points.** The step pays nothing for itself. A reader is paid when a page settles, so the three readers of a page it finishes get their `reading` points then, as when a person settles the last line.
 
-On the 1,529 places, 275 of the 601 open ones settle, 41 pages have none left and no settled place changes. A blind check of 92 of the 275 on the scans found no false word; 4 pages show one empty-field mark too many.
+On the 1,529 places, 250 of the 601 open ones settle, 35 pages have none left and no settled place changes. A blind check of 85 of the 250 on the scans found no false word; 2 places lose something one reading had.
 
 ## Impact
 

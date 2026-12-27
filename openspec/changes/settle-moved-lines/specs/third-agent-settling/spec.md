@@ -28,4 +28,4 @@ The minute job SHALL take at most five pages a tick whose open lines were left b
 
 #### Scenario: No page is left
 - **WHEN** no open line was left by a `look-1` comparison
-- **THEN** the step reads three index rows, however many lines wait for a person
+- **THEN** the step reads four index rows, however many lines wait for a person

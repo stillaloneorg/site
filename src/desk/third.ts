@@ -195,7 +195,7 @@ export function thirdTaken(db: D1Database, agent: string, collection: string, do
         AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.agent = ?1 AND ${live})
         AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = ?3 AND ${live})
         THEN ?4 || ':taken' END, p.id, ${actor}, ?2, ?3, ?4,
-        json_object('kind', 'third_reading', 'look', 'look-2', 'expires_at', unixepoch() + 1200, 'pages', json(pages.pages), 'pins', json(pages.pins))
+        json_object('kind', 'third_reading', 'look', 'look-1', 'expires_at', unixepoch() + 1200, 'pages', json(pages.pages), 'pins', json(pages.pins))
       FROM pages LEFT JOIN agents a ON a.id = ?1 LEFT JOIN people p ON p.id = a.owner RETURNING id, at`)
       .bind(agent, collection, document, id),
     db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, kind)
@@ -244,7 +244,7 @@ export async function lookPacket(db: D1Database, bucket: R2Bucket, lease: string
       (SELECT json_group_array(json_object('a_start', ln.a_start, 'a_end', ln.a_end, 'b_start', ln.b_start, 'b_end', ln.b_end) ORDER BY place.key)
         FROM json_each(pin.value, '$.places') place JOIN lines ln ON ln.id = place.value) AS lines
     FROM events t JOIN json_each(t.detail, '$.pins') pin JOIN events c ON c.id = pin.value ->> '$.comparison'
-    WHERE t.kind = 'lease' AND t.idem_key = ? AND t.detail ->> '$.look' IS NOT NULL`)
+    WHERE t.kind = 'lease' AND t.idem_key = ? AND t.detail ->> '$.look' = 'look-1'`)
     .bind(lease + ":taken").all<{ page: string; pin: string; rule: string; lines: string }>();
   if (!results.length) return null;
   const objects = new Map<string, unknown>(), pages = new Map<string, { text: string; places: number }>();
@@ -298,13 +298,14 @@ const look1 = "FROM events INDEXED BY events_look_1 WHERE kind = 'items' AND act
 // The pages a look-1 comparison left open, oldest first, with what their look's lease pinned and sent.
 export const resettleSql = `SELECT t.id, t.item AS page, t.idem_key AS compared, t.detail ->> '$.rule' AS rule, w.idem_key AS reading,
     taken.detail -> '$.pins' -> t.item AS pin, ended.detail ->> '$.texts' AS object, ended.detail -> '$.pages' ->> t.item AS digest
-  FROM lines l INDEXED BY lines_open_third JOIN events t ON t.id = l.third JOIN units u ON u.id = l.unit
+  FROM (SELECT DISTINCT third FROM lines INDEXED BY lines_open_third
+    WHERE status = 'open' AND third BETWEEN (SELECT min(id) ${look1}) AND (SELECT max(id) ${look1})) l
+  JOIN events t ON t.id = l.third JOIN units u ON u.id = t.item
   JOIN events w ON w.id = t.detail ->> '$.c'
   JOIN events taken ON taken.kind = 'lease' AND taken.idem_key = substr(w.idem_key, 9, length(w.idem_key) - length('attempt::' || w.item)) || ':taken'
   JOIN events ended ON ended.kind = 'lease' AND ended.idem_key = substr(w.idem_key, 9, length(w.idem_key) - length('attempt::' || w.item)) || ':ended'
-  WHERE l.status = 'open' AND l.third BETWEEN (SELECT min(id) ${look1}) AND (SELECT max(id) ${look1})
-    AND t.detail ->> '$.look' = 'look-1' AND ${untouched}
-  GROUP BY l.third ORDER BY l.third LIMIT 5`;
+  WHERE t.detail ->> '$.look' = 'look-1' AND ${untouched}
+  ORDER BY t.id LIMIT 25`;
 
 // Settles those pages again with look-2 from the three stored readings; answers how many. Each gets its look-2 comparison even
 // when nothing new settles, so it is taken once. The three readers' points are written, as ever, when the page settles.
@@ -314,26 +315,28 @@ export async function resettle(db: D1Database, bucket: R2Bucket, at: number): Pr
     pin: string; object: string; digest: string }>();
   let done = 0, failed = "";
   for (const { id, page, compared, rule, reading, object, digest, ...row } of results) {
-    const pin: Pin = JSON.parse(row.pin), objects = new Map<string, unknown>();
-    const a = await pinnedText(bucket, objects, pin.a_object, pin.a_sha256, page);
-    const b = await pinnedText(bucket, objects, pin.b_object, pin.b_sha256, page);
-    const c = await pinnedText(bucket, objects, object, digest, page);
-    const { results: lines } = await db.prepare(`SELECT ln.id, ln.status, ln.a_start, ln.a_end, ln.b_start, ln.b_end
-      FROM json_each(?) place JOIN lines ln ON ln.id = place.value ORDER BY place.key`)
-      .bind(JSON.stringify(pin.places)).all<Line & { status: string }>();
-    const outcomes = a === null || b === null || c === null || lines.length !== pin.places.length ? null
-      : lookOutcome(a, b, JSON.parse(c), lines, ruleNamed(rule));
-    // look-2 keeps what look-1 settled; a closed line without an answer could never be published.
-    if (!outcomes || lines.some((line, i) => line.status !== "open" && !outcomes[i])) { failed = page; continue; }
-    const key = compared + ":look-2";
+    if (done === 5) break;
+    // A page that cannot be settled again is named by the failed job and does not hold back the pages after it.
     try {
+      const pin: Pin = JSON.parse(row.pin), objects = new Map<string, unknown>();
+      const a = await pinnedText(bucket, objects, pin.a_object, pin.a_sha256, page);
+      const b = await pinnedText(bucket, objects, pin.b_object, pin.b_sha256, page);
+      const c = await pinnedText(bucket, objects, object, digest, page);
+      const { results: lines } = await db.prepare(`SELECT ln.id, ln.status, ln.a_start, ln.a_end, ln.b_start, ln.b_end
+        FROM json_each(?) place JOIN lines ln ON ln.id = place.value ORDER BY place.key`)
+        .bind(JSON.stringify(pin.places)).all<Line & { status: string }>();
+      const outcomes = a === null || b === null || c === null || lines.length !== pin.places.length ? null
+        : lookOutcome(a, b, JSON.parse(c), lines, ruleNamed(rule));
+      // look-2 keeps what look-1 settled; a closed line without an answer could never be published.
+      if (!outcomes || lines.some((line, i) => line.status !== "open" && !outcomes[i])) { failed = page; continue; }
+      const key = compared + ":look-2";
       await write(db, "items", key, [
         ...thirdCompared(db, { reading, key, rule, pin, lines: pin.places, outcomes, look: true, at, after: id }),
         ...settlePage(db, "items", key, page, at),
       ]);
       done++;
     } catch (error) {
-      if (!refusedGuard(error)) throw error;
+      if (!refusedGuard(error)) failed = page;
     }
   }
   if (failed) throw new Error("Cannot settle again: " + failed);
@@ -374,7 +377,7 @@ export async function sendThird(db: D1Database, bucket: R2Bucket, agent: string,
         RETURNING id, at`).bind(lease, agent, JSON.stringify([input]), at, key),
       db.prepare(`UPDATE units SET reading_c = (SELECT id FROM events WHERE kind = 'work' AND idem_key = ?)
         WHERE id = ?`).bind(key, page),
-      // A lease from before look-2 is the same job, so every look is settled by look-2.
+      // The lease names the packet, look-1, which a rolled back Worker can still take; the look is settled by look-2.
       ...thirdCompared(db, { reading: key, key: "third:" + page + ":" + lease, rule, pin, lines: lines.map(line => line.id), outcomes, look: look !== null, at }),
       ...settlePage(db, "work", key, page, at),
     );

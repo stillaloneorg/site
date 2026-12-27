@@ -230,8 +230,14 @@ it("look-2 publishes nothing as certain that no reading has, and loses or repeat
     ["Head ⟦1⟧", [["[?old?]", "[?odd?]", "[redacted]"]], ["[illegible]"]],
     ["Head ⟦1⟧", [["old", "odd", "[redacted]"]], [null]],
     ["Head ⟦1⟧", [["Case 5", "Case 6", "[stamp: Case 7]"]], ["[stamp: Case [?7?]]"]],
-    // An empty look takes the side that holds nothing legible, and only while the page keeps the word elsewhere.
-    ["⟦1⟧\n⟦2⟧", [["Dayton", "---", ""], ["---", "Dayton", "Dayton"]], ["b", "b"]],
+    // An empty look settles nothing.
+    ["⟦1⟧\n⟦2⟧", [["Dayton", "---", ""], ["---", "Dayton", "Dayton"]], [null, "b"]],
+    // A mark or a percent sign both readings have at a place stays there, a new line never moves a table cell,
+    // and where both readings are sure of a word the look cannot empty the place.
+    ["⟦1⟧", [["X [mark: no answer] 5", "Y [mark: no answer] 6", "X 5"]], [null]],
+    ["⟦1⟧", [["X 5 % A", "Y 5 % B", "X 5 A ---"]], [null]],
+    ["Tax | ⟦1⟧", [["X 5 A", "Y 5 B", "---\nX 5 A"]], [null]],
+    ["X ⟦1⟧\nY ⟦2⟧", [["5", "6", "5 6"], ["6", "5", "---"]], ["5 6", null]],
     ["⟦1⟧", [["Dayton", "---", ""]], [null]],
     ["⟦1⟧", [["Dayton", "Dalton", ""]], [null]],
   ];
@@ -389,15 +395,15 @@ it("A person who settles the line in the same second wins, and the job writes no
   expect((await settledPage(db, env.SCANS, pages[0]))!).toMatchObject({ text: form[0], evidence: { look: "look-1", settlers: ["person"] } });
 });
 
-it("With no such page left the step reads three index rows, however many lines wait", async () => {
+it("With no such page left the step reads four index rows, however many lines wait", async () => {
   const pairs = Array.from({ length: 5 }, () => stuck), { job, pages } = await look(pairs);
   await sentLook1(job, pairs, pairs.map(() => [null]));
   expect(await resettle(db, env.SCANS, 90)).toBe(5);
   expect(await states(pages[0])).toEqual(["open"]);
   const plan = (await db.prepare("EXPLAIN QUERY PLAN " + resettleSql).all<{ detail: string }>()).results.map(row => row.detail);
-  expect(plan[0]).toBe("SEARCH l USING INDEX lines_open_third (third>? AND third<?)");
+  expect(plan).toContain("SEARCH lines USING COVERING INDEX lines_open_third (third>? AND third<?)");
   expect(plan.filter(detail => detail.includes("events_look_1"))).toHaveLength(2);
-  expect(plan.filter(detail => /^SCAN (?!json_each|.*VIRTUAL)/.test(detail))).toEqual([]);
+  expect(plan.filter(detail => /^SCAN (?!l$|json_each|.*VIRTUAL)/.test(detail))).toEqual([]);
   const { results, meta } = await db.prepare(resettleSql).all();
-  expect({ results, read: meta.rows_read }).toEqual({ results: [], read: 3 });
+  expect({ results, read: meta.rows_read }).toEqual({ results: [], read: 4 });
 });
