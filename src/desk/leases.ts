@@ -7,7 +7,7 @@ import { version } from "../agents/instructions";
 import { validDescription } from "./describe";
 import { descriptionChoiceSql, descriptionPacket, descriptionTaken, sendDescriptionCheck } from "./description-check";
 import { readingNotes } from "./notes";
-import { key, partners, projectWinners } from "./pairs";
+import { partners } from "./pairs";
 import { effectiveTeam } from "./people";
 import { readingStatements } from "./reading";
 import { waitsForRecut } from "./recut";
@@ -62,11 +62,11 @@ function secondChoice(by: "pair" | "family", named = false) {
   // A named document is one value, so its pages are checked once and not again for each candidate page.
   const document = named ? "?8" : "f.document";
   const readableG = readable.replaceAll("u.", "g.");
-  const projectEligibility = `AND (NOT EXISTS (SELECT 1 FROM agents a JOIN people o ON o.id = a.owner
+  // Volunteers come first: a project account waits until every page of the document was read once 24 hours ago (?7).
+  const projectWait = `AND (NOT EXISTS (SELECT 1 FROM agents a JOIN people o ON o.id = a.owner
                       WHERE a.id = ?3 AND o.project = 1)
       OR NOT EXISTS (SELECT 1 FROM units g WHERE g.document = ${document} AND g.state = 'read_once'
-        AND ${readableG} AND (g.a_at > ?7 OR g.a_pair IS NULL
-          OR g.a_pair NOT IN (SELECT value ->> '$.k' FROM json_each(?6)))))`;
+        AND ${readableG} AND g.a_at > ?7))`;
   return `SELECT u.collection, u.document
 FROM projects p JOIN json_each(?6) k
 JOIN units u ON u.id = (
@@ -85,7 +85,7 @@ JOIN units u ON u.id = (
     AND NOT EXISTS (SELECT 1 FROM units g JOIN events ga ON ga.id = g.reading_a
                     WHERE g.document = ${document} AND g.state = 'read_once' AND ${readableG}
                       AND (ga.person = ?4 OR g.a_family = ?5))
-    ${by === "pair" ? projectEligibility : ""}
+    ${by === "family" ? projectWait : ""}
   ORDER BY f.a_at, f.id LIMIT 1)
 WHERE p.state = 'open' AND p.kind = 'collection' AND (?2 IS NULL OR p.id = ?2)
 ORDER BY ${by === "pair" ? "k.value ->> '$.r', " : ""}u.a_at, u.id LIMIT 1`;
@@ -97,13 +97,12 @@ export const namedSecondSql = secondChoice("pair", true);
 export const namedFallbackSql = secondChoice("family", true);
 
 export function secondTaken(db: D1Database, agent: string, collection: string, document: string, id: string,
-  at: number, keys: string[]) {
+  at: number) {
   return [
     db.prepare(`WITH pages AS (
       SELECT json_group_object(u.id, u.scan_use) AS offered, count(*) AS n,
         count(*) FILTER (WHERE ga.person = a.owner OR u.a_family = a.family
-          OR (p.project = 1 AND (u.a_at > ?5 OR u.a_pair IS NULL
-            OR u.a_pair NOT IN (SELECT value FROM json_each(?6))))) AS barred
+          OR (p.project = 1 AND u.a_at > ?5)) AS barred
       FROM units u JOIN events ga ON ga.id = u.reading_a JOIN agents a ON a.id = ?1 JOIN people p ON p.id = a.owner
       WHERE u.collection = ?2 AND u.document = ?3 AND u.state = 'read_once' AND ${readable}
         AND EXISTS (SELECT 1 FROM files c WHERE c.id = u.file AND c.cut_at IS NOT NULL)
@@ -124,7 +123,7 @@ export function secondTaken(db: D1Database, agent: string, collection: string, d
               CASE WHEN json_type(data, '$.famous_cases') = 'array' THEN data ->> '$.famous_cases' END
               FROM projects WHERE id = ?2), '[]'))) ELSE '{}' END)
       FROM pages LEFT JOIN agents a ON a.id = ?1 LEFT JOIN people p ON p.id = a.owner RETURNING id, at`)
-      .bind(agent, collection, document, id, at - 86400, JSON.stringify(keys)),
+      .bind(agent, collection, document, id, at - 86400),
     db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, kind)
       SELECT ref, agent, collection, document, at, at + 1200, 'second_reading' FROM events WHERE kind = 'lease' AND idem_key = ?`)
       .bind(id + ":taken"),
@@ -272,33 +271,18 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
     const cut = document !== undefined ? null
       : await db.prepare(cuttingChoiceSql).bind(...args).first<{ collection: string; file: string }>();
     let second: { collection: string; document: string } | null = null;
-    let winningKeys: string[] = [];
     if (!cut) {
       const { owner, family, model, effort, project_account } = job.caller;
       const choose = (sql: string, choices: string[] | { k: string; r: number }[], cutoff: number) =>
         db.prepare(sql).bind(...args, owner, family, JSON.stringify(choices), cutoff,
           ...(document === undefined ? [] : [document])).first<{ collection: string; document: string }>();
       const [pairSql, familySql] = document === undefined ? [secondChoiceSql, secondFallbackSql] : [namedSecondSql, namedFallbackSql];
-      if (project_account) {
-        const { results } = await db.prepare("SELECT model, effort FROM agents WHERE owner = ? AND state <> 'removed'")
-          .bind(owner).all<{ model: string; effort: string | null }>();
-        if (effort !== null) {
-          const callerKey = key(model, effort);
-          const winners = partners(model, effort).filter(({ k }) => projectWinners(k, results).includes(callerKey))
-            .map(({ k }) => ({ k, r: 0 }));
-          if (winners.length) {
-            winningKeys = winners.map(({ k }) => k);
-            second = await choose(pairSql, winners, at - 86400);
-          }
-        }
-      } else {
-        const families = ["claude", "gpt", "gemini", "grok", "muse", "other"].filter(f => f !== family);
-        second = await choose(familySql, families, at - 86400);
-        if (!second) {
-          const ranked = partners(model, effort);
-          if (ranked.length) second = await choose(pairSql, ranked, at);
-          second ??= await choose(familySql, families, at);
-        }
+      const families = ["claude", "gpt", "gemini", "grok", "muse", "other"].filter(f => f !== family);
+      second = await choose(familySql, families, at - 86400);
+      if (!second && !project_account) {
+        const ranked = partners(model, effort);
+        if (ranked.length) second = await choose(pairSql, ranked, at);
+        second ??= await choose(familySql, families, at);
       }
     }
     const queue = document === undefined && !cut && !second;
@@ -370,7 +354,7 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
     const id = randomId(16);
     try {
       await write(db, "lease", id + ":taken", "file" in choice ? cuttingTaken(db, agent, choice.collection, choice.file, id)
-        : second ? secondTaken(db, agent, second.collection, second.document, id, now(), winningKeys)
+        : second ? secondTaken(db, agent, second.collection, second.document, id, now())
         : english ? englishTaken(db, agent, english, id, pin!)
         : science ? scienceTaken(db, agent, science, id)
         : flagFirst ? flagCheckTaken(db, agent, flag!, id)
