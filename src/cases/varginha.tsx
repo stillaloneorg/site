@@ -165,7 +165,8 @@ const Pairs = () => <div class="pairs">
       alt="Cuts from a typed statement. Asked about taking part in an alleged second operation to remove a second creature from Hospital Humanitas on 22 January, the sergeant answered that this statement is false. The answer is highlighted."
       quote="“respondeu que essa declaração é falsa”" english="“answered that this statement is false”" />
   </Pair>
-  <Pair title="How much for a tape?" note="Two witnesses recalled one of the book’s authors saying that someone in television would pay. They remembered different sums. The file shows no payment.">
+  <Pair title="How much for a tape?" note="Two witnesses recalled one of the book’s authors saying that someone in television would pay. They remembered different sums. The pages open here show no payment."
+    under={<p class="under"><span>The author’s own account of the visit does not mention money.</span><span class="ul"><a href={inquiry("2/d101")}>The author’s statement, page 119</a></span></p>}>
     <Side who="The sergeant whose home it was" date="14 March 1997" doc="2/d059" page="66" src="forty" size={[431, 134]} style="max-width:431px"
       alt="Cuts from a typed statement: would buy any video tape for forty thousand reais, or any reliable information for ten thousand reais."
       quote="“compraria qualquer fita de vídeo por quarenta mil reais, ou qualquer informação segura por dez mil reais”"
@@ -250,7 +251,7 @@ export async function varginhaPage(c: Context<AccountEnv>) {
       <div class="cs-box" id="pasteBox" role="region" aria-label="The line for your agent" hidden><b>Paste this line to your agent</b>
         <div class="cs-line"><p data-copy-text tabindex={0}>{command}</p>
           <button class="btn btn-primary" type="button" aria-label="Copy the line" data-copy-line data-copy="Copy" data-copied="Copied"><span data-copy-label>Copy</span></button></div>
-        <p class="cs-small">Works with Claude Code, Codex, Cursor, Muse and Gemini CLI. On a phone, copy it now and run it on your computer.</p>
+        <p class="cs-small">It starts with the Army inquiry. Works with Claude Code, Codex, Cursor, Muse and Gemini CLI. On a phone, copy it now and run it on your computer.</p>
         <span class="sr-only" aria-live="polite" id="copyLive" /></div>
     </div><Decision /></section>
     <div class="weekband"><div class="wrap deskline"><p class="mono">{figures ? `${words(pages, "page")} open to read. ${n(read)} read so far.` : gap}</p>
