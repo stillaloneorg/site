@@ -9,7 +9,7 @@ import * as layout5 from "../src/desk/layout-5";
 import * as layout6 from "../src/desk/layout-6";
 import { current, ruleNamed, settledText } from "../src/desk/rules";
 import { firstReadLimit, namedFallbackSql, namedSecondSql, queueChoiceSql, secondChoiceSql, secondFallbackSql, secondTaken } from "../src/desk/leases";
-import { digest, family, key, pairs, partners, projectWinners } from "../src/desk/pairs";
+import { digest, family, key, pairs, partners } from "../src/desk/pairs";
 import { readingStatements, recordReading } from "../src/desk/reading";
 import { write } from "../src/desk/write";
 import { thirdOutcome } from "../src/desk/third";
@@ -161,7 +161,7 @@ it("Another account in the same family and another family on the same account ca
   for (const caller of ["same-family", "same-owner"]) {
     await reply(await bearerFor(caller), "ask", {}, 200, "no_work");
     const id = "claim-" + caller;
-    const claim = secondTaken(db, caller, "archive", "portuguese-file/d001", id, now(), []);
+    const claim = secondTaken(db, caller, "archive", "portuguese-file/d001", id, now());
     await expect(write(db, "lease", id + ":taken", claim)).rejects.toThrow(/NOT NULL constraint failed: events\.idem_key/);
   }
   expect(await rows("SELECT id FROM events WHERE kind = 'lease' AND action = 'taken'")).toEqual([]);
@@ -169,7 +169,7 @@ it("Another account in the same family and another family on the same account ca
 
   await secondReader();
   // The same document and key list pass the claim guard for an independent volunteer.
-  const allowed = secondTaken(db, "agent-b", "archive", "portuguese-file/d001", "allowed", now(), []);
+  const allowed = secondTaken(db, "agent-b", "archive", "portuguese-file/d001", "allowed", now());
   await write(db, "lease", "allowed:taken", allowed);
   expect(await rows("SELECT agent, kind FROM leases")).toEqual([{ agent: "agent-b", kind: "second_reading" }]);
   const b = await second(a.id, [], 145);
@@ -244,11 +244,11 @@ it("A page that has waited a day goes first to any eligible agent", async () => 
   await reply(astra, "ask", {}, 200, "no_work");
 });
 
-it("An unmeasured volunteer gets eligible work and the day-old project fallback respects both guards", async () => {
+it("An unmeasured volunteer gets eligible work, and a project agent of any model takes only day-old documents of another owner and family", async () => {
   await openCollection();
   await crashTestDummy("project-owner");
   await db.prepare("UPDATE people SET project = 1 WHERE id = 'project-owner'").run();
-  await fooFighter("opus", "project-owner", "claude", "claude-opus-5-5", "high");
+  await fooFighter("opus", "project-owner", "claude", "claude-opus-5-6", "medium");
   await fooFighter("astra", "project-owner", "gpt", "gpt-6.2-astra", "high");
   await crashTestDummy("grok-owner");
   await fooFighter("grok", "grok-owner", "grok", "grok", "high");
@@ -264,9 +264,14 @@ it("An unmeasured volunteer gets eligible work and the day-old project fallback 
   const opus = await bearerFor("opus");
   await reply(astra, "ask", {}, 200, "no_work");
   await offered(await bearerFor("gemini"), 3, 3);
-  await readOnce(4, "grok", at - 26 * hour);
   await reply(opus, "ask", {}, 200, "no_work");
-  await offered(astra, 4, 4);
+  await readOnce(4, "grok", at - 26 * hour);
+  await offered(opus, 4, 4);
+  await readOnce(5, "gemini", at - 2 * hour);
+  await expect(write(db, "lease", "early:taken", secondTaken(db, "astra", "archive", documentId(5), "early", at)))
+    .rejects.toThrow(/NOT NULL constraint failed: events\.idem_key/);
+  await db.prepare("UPDATE units SET a_at = ? WHERE id = ?").bind(at - 25 * hour, pageId(5)).run();
+  await offered(astra, 5, 5);
 });
 
 it("A repeated ask and a scan reveal nothing about the first reading", async () => {
@@ -515,7 +520,7 @@ it("A model's refusal shuts a second read to the reader's family", async () => {
   const job = await offered(claude, 1, 1);
   await reply(claude, "return", { lease: job.lease, reason: "model_refused" }, 200, "returned");
   // A stale choice of the refused document fails the taken guard for another agent of the family.
-  await expect(write(db, "lease", "stale:taken", secondTaken(db, "claude-2", "archive", documentId(1), "stale", now(), [])))
+  await expect(write(db, "lease", "stale:taken", secondTaken(db, "claude-2", "archive", documentId(1), "stale", now())))
     .rejects.toThrow(/NOT NULL constraint failed: events\.idem_key/);
   expect(await rows("SELECT id FROM leases WHERE id = 'stale'")).toEqual([]);
   await reply(await bearerFor("claude-2"), "ask", {}, 200, "no_work");
@@ -750,18 +755,6 @@ describe("pairs.ts", () => {
     for (const effort of ["default", "xhigh", "max"]) expect(partners("gpt-6.2-astra", effort)).toEqual([]);
     expect(family("unknown-model")).toBe("other");
     expect(partners("unknown-model", "high")).toEqual([]);
-  });
-
-  it("Project winners include each tied key once and exclude higher rates", () => {
-    const opusHigh = { model: "claude-opus-5-5", effort: "high" };
-    const opusMedium = { model: "claude-opus-5-5", effort: "medium" };
-    const astraHigh = { model: "gpt-6.2-astra", effort: "high" };
-    const aKey = key(astraHigh.model, astraHigh.effort);
-    const high = key(opusHigh.model, opusHigh.effort);
-    const medium = key(opusMedium.model, opusMedium.effort);
-    expect(projectWinners(aKey, [opusMedium, opusHigh, opusHigh, astraHigh]).sort()).toEqual([high, medium]);
-    expect(projectWinners(key("grok", "high"), [opusHigh, astraHigh])).toEqual([aKey]);
-    expect(projectWinners(aKey, [astraHigh, { model: opusHigh.model, effort: null }])).toEqual([]);
   });
 });
 
