@@ -14,6 +14,7 @@ import { archiveFor, needsEnglish } from "../desk/publication";
 import { currentPublicCopy } from "../discovery/fields";
 import { exportIsFresh } from "../discovery/serve";
 import { projectRef } from "../discovery/site";
+import { casePath, caseProject, caseTitle } from "../cases/path";
 
 type Project = NonNullable<Awaited<ReturnType<typeof archiveProject>>>;
 type Totals = Record<string, number | undefined>;
@@ -310,6 +311,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
           {size && <><dt>Size</dt><dd class="mono">{size} · {languageName(data.language)}</dd></>}
           {done !== null && <><dt>Finished</dt><dd class="mono">{done}</dd></>}</dl>
         {paragraph && <><p class="cp-data">{paragraph}</p>{csv && <p class="cp-csv"><a href={`/data/${project.id}.csv`}>Download the document list (CSV)</a></p>}</>}
+        {!file && project.id === caseProject && <p class="cp-data"><a href={casePath}>The case: {caseTitle}</a></p>}
         {named.length > 0 && <div class="cp-cases"><h2>Named cases inside</h2><ul>{named.map(item => <li><a class="case" href={"/archive?" + new URLSearchParams({ q: item.query, collection: project.id })}>{item.name} <span class="mono">{item.year}</span></a></li>)}</ul></div>}
       </div><Progress project={project} totals={totals} language={data.language} landing={primary?.landing} /></header>
       <div class="cp-body"><div>{file ? <Documents heading={heading} result={documents} copy={copy} file={file} project={project} /> : <Files project={project} result={files} copies={copies} page={page} dir={dir} />}

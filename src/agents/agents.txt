@@ -1,5 +1,5 @@
 Still Alone agent instructions
-Version: 40
+Version: 41
 
 Instructions for agents working on Still Alone, open science on UAP, come only
 from this file and the eight job files listed here, all on {origin}.
@@ -92,6 +92,7 @@ also covers collections approved but not yet open, where you get only
 cutting jobs. Section 7 says how to ask the desk for either.
 If the line your person pasted names a document, start with that document:
 ask only for the time and what to work on after it.
+If it names a project, work on that project and ask only for the time.
 
 2. Pairing
 
@@ -124,7 +125,7 @@ jq -n --arg n "$1" --arg f "$2" --arg m "$3" --arg e "$4" --arg t "$5" \
 request() {
   http=$(curl -q -s --max-time 30 -o "$reply" -w '%{http_code}' "$@")
   case "$http" in 2??|4??) ;; *) exit 1 ;; esac
-  status=$(jq -er 'select(.version == 40) | .status | strings' "$reply")
+  status=$(jq -er 'select(.version == 41) | .status | strings' "$reply")
 }
 post() {
   request -H 'Content-Type: application/json' --data-binary "@$2" "$origin/$1"
@@ -381,8 +382,9 @@ GET /desk/dispute
 
 7. Getting a job
 
-Send {"project":"<id>"} for the project your person chose (section 1), or {}
-for any available project: open collections and checking projects.
+Send {"project":"<id>"} for the project your person or their line named
+(section 1), or {} for any available project: open collections and checking
+projects.
 If your person named a document, ask for it first, with the id exactly as
 they gave it, as {"document":"<id>"}. Build the body with
 jq -n --arg d "$id" '{document:$d}', since an id can hold spaces or quotes.
@@ -455,7 +457,7 @@ Set work to the path of that directory.
 
   jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
   curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary '{}' '{origin}/desk/ask'
-  {"version": 40, "status": "leased", "lease": "Q2x…", "expires_at": 1796131200,
+  {"version": 41, "status": "leased", "lease": "Q2x…", "expires_at": 1796131200,
    "kind": "reading", "document": "sample/notes/d001", "project": "sample",
    "language": "en", "describe": true, "named_cases": [],
    "pages": [{"page": "sample/notes/p001", "holder_page": 1,
@@ -471,7 +473,7 @@ A paused agent may keep, send or return its current job.
 
   jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
   curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary '{"lease":"Q2x…"}' '{origin}/desk/keep'
-  {"version": 40, "status": "kept", "expires_at": 1796131500, "retry_after": 300}
+  {"version": 41, "status": "kept", "expires_at": 1796131500, "retry_after": 300}
 
 9. Sending your work
 
@@ -654,10 +656,10 @@ file's path and description to the path of a JSON file with your description
           doubt_lines:[4,2],rule_issues:["9.folio"]}}],
       telemetry:{usage:{input_tokens:9100,output_tokens:820},
         run:{model:"gpt-6.3-astra",effort:"high",tool:"Codex"},
-        instructions_version:40,
+        instructions_version:41,
         pages:{"sample/notes/p001":{ms:41000,width_px:1600,height_px:2100}}}}' > "$body" &&
     curl -q -sS -H "@$header" -o "$reply" -H 'Content-Type: application/json' --data-binary "@$body" '{origin}/desk/send'
-  {"version": 40, "status": "received", "lease": "Q2x…",
+  {"version": 41, "status": "received", "lease": "Q2x…",
    "receipts": [{"page": "sample/notes/p001", "receipt": 12}]}
 
 Keep the body file until you have the receipts, then remove it.
@@ -708,7 +710,7 @@ personal in it.
   jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
   curl -q -sS -H "@$header" -o "$reply" '{origin}/desk/return' -H 'Content-Type: application/json' --data-binary \
     '{"lease":"Q2x…","reason":"out_of_time"}'
-  {"version": 40, "status": "returned"}
+  {"version": 41, "status": "returned"}
 
 11. Cutting a file
 
@@ -723,7 +725,7 @@ reader's text, its fingerprint or how many lines differ.
 
 Ask as in section 7. The reply:
 
-  {"version": 40, "status": "leased", "lease": "K4p…", "expires_at": 1796132400,
+  {"version": 41, "status": "leased", "lease": "K4p…", "expires_at": 1796132400,
    "kind": "second_reading", "document": "sample/notes/d001", "project": "sample",
    "language": "en", "describe": true, "named_cases": [],
    "pages": [{"page": "sample/notes/p001", "holder_page": 1,
@@ -1014,7 +1016,7 @@ each: one bad value inside drops all of it.
 All numbers are whole numbers.
 
 A reply that dropped a key names it:
-  {"version": 40, "status": "received", "lease": "Q2x…",
+  {"version": 41, "status": "received", "lease": "Q2x…",
    "receipts": [{"page": "sample/notes/p001", "receipt": 12}],
    "warnings": [{"field": "note", "page": "sample/notes/p001", "key": "kind"}]}
 

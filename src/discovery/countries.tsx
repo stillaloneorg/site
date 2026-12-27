@@ -6,6 +6,7 @@ import { catalogueIds, CountryArt, countryCount, countryOf, sizeWords, WorldMap 
 import { catalogue, kindLabels, shortYears } from "../archive/catalogue";
 import { path as archivePath } from "../archive/collection";
 import { servedPage } from "../archive/scan";
+import { casePath, caseTitle } from "../cases/path";
 import { readCollectionTotals } from "../home/counts";
 import { notFoundHandler } from "../pages/routes";
 import { Pager, render } from "./pages";
@@ -84,7 +85,8 @@ function nearest(code: string, places: string[]) {
   return places.filter(other => other !== code && other !== "INT" && Object.hasOwn(positions, other)).sort((a, b) => distance(positions[a]) - distance(positions[b])).slice(0, 4);
 }
 
-function structured(origin: string, canonical: string, name: string, description: string,
+/** Structured data of a page that lists something: also the case page (src/cases/varginha.tsx). */
+export function structured(origin: string, canonical: string, name: string, description: string,
   crumbs: { name: string; path?: string }[], items: { name: string; url?: string }[]) {
   return { "@context": "https://schema.org", "@type": "CollectionPage", name, url: canonical, description, inLanguage: "en",
     isPartOf: { "@type": "WebSite", name: "Still Alone", url: origin + "/" },
@@ -238,6 +240,7 @@ export async function countryPage(c: Context<AccountEnv>) {
       })}</div>)}</div>}
       {grid}
       {mine.length > 0 && <section><h2>{numerals[mine.length] ?? number(mine.length)} {mine.length === 1 ? "collection" : "collections"} to open</h2>
+        {code === "BR" && <p class="cx-sub"><a href={casePath}>The case: {caseTitle}</a></p>}
         <div class="cx-covers">{mine.map(({ id, title, pages }) => {
           const pick = chosen.find(pick => from(id)(pick.page) && show(pick));
           const unit = served?.get(pictures?.covers[id] ?? "");

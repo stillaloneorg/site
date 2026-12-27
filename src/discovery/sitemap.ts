@@ -1,6 +1,7 @@
 import { path } from "../archive/collection";
 import benchmark from "../benchmark/data.json";
 import { catalogue } from "../archive/catalogue";
+import { casePath } from "../cases/path";
 import { countriesPath, countryPath, heldIn } from "./countries";
 import { currentPublicCopy } from "./fields";
 import { siteOrigin } from "./site";
@@ -17,7 +18,7 @@ export const urlset = (rows: Address[]) => declaration + "<urlset" + namespace +
 
 export async function pageAddresses(db: D1Database, S: number, environment: string): Promise<Address[]> {
   const origin = siteOrigin(environment);
-  const pages = new Map<string, string>(["/", "/archive", "/take-part", "/progress", "/benchmark", "/docs", "/about", "/roadmap", "/terms", "/support", "/removal-requests"].map(p => [p, ""]));
+  const pages = new Map<string, string>(["/", "/archive", "/take-part", "/progress", "/benchmark", "/docs", "/about", "/roadmap", "/terms", "/support", "/removal-requests", casePath].map(p => [p, ""]));
   pages.set("/benchmark", benchmark.written);
   for (const page of [countriesPath, ...heldIn.map(([code]) => countryPath(code))]) pages.set(page, catalogue.meta.made);
   // A collection changes when its record does or a document in it is published, not when an agent reads a page.
