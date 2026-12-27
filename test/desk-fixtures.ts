@@ -136,12 +136,13 @@ export async function thirdChecked(unit = "p1") {
   ]);
 }
 
-// The same job under a lease taken before looks: its taken event has no `look` and pins no places.
-export async function beforeLooks<T extends { lease: string }>(job: T): Promise<T> {
+// The same job under an older lease: from before looks, whose taken event has no `look` and pins no places, or one that names `named`.
+export async function beforeLooks<T extends { lease: string }>(job: T, named?: string): Promise<T> {
   const lease = "before-looks-" + job.lease;
   const [taken] = await rows("SELECT detail FROM events WHERE kind = 'lease' AND idem_key = ?", job.lease + ":taken");
   const { look: _look, ...detail } = JSON.parse(String(taken.detail));
-  for (const pin of Object.values<{ places?: string[] }>(detail.pins)) delete pin.places;
+  if (named) detail.look = named;
+  else for (const pin of Object.values<{ places?: string[] }>(detail.pins)) delete pin.places;
   await db.batch([
     db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, agent, family, model, team, collection, document, ref, detail)
       SELECT at, kind, action, ?1 || ':taken', person, agent, family, model, team, collection, document, ?1, ?2

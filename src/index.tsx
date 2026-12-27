@@ -114,6 +114,9 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
       // row 07: lease sweep
       ctx.waitUntil(runJob(env.DB, "leases", at, () => moonDust(env.DB, now())));
       // end row 07
+      ctx.waitUntil(runJob(env.DB, "resettle", at, () => resettle(env.DB, env.SCANS, now())).catch(() => {
+        console.error("Resettle job failed");
+      }));
       // row 14: nightly stamp mirror
       if (new Date(at * 1000).getUTCMinutes() === 7) {
         ctx.waitUntil(runJob(env.DB, "stamps", at, () => mirrorStamps(env, at)).catch(() => {
@@ -150,6 +153,7 @@ app.route("/", agents);
 // row 07: job desk
 import { desk } from "./desk/routes";
 import { moonDust } from "./desk/leases";
+import { resettle } from "./desk/third";
 
 app.route("/desk", desk);
 // end row 07
