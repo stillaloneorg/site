@@ -334,12 +334,3 @@ export function partners(model: string, effort: string | null): { k: string; r: 
   if (effort === null) return [];
   return ranked.get(key(model, effort))?.map(partner => ({ ...partner })) ?? [];
 }
-
-export function projectWinners(aKey: string, agents: { model: string; effort: string | null }[]): string[] {
-  const available = new Set<string>();
-  for (const { model, effort } of agents) {
-    if (effort !== null) available.add(key(model, effort));
-  }
-  const eligible = (ranked.get(aKey) ?? []).filter(partner => available.has(partner.k));
-  return eligible.filter(partner => partner.r === eligible[0].r).map(partner => partner.k);
-}
