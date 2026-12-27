@@ -14,18 +14,3 @@ Every look SHALL be settled by `look-2`, also under a live lease that names `loo
 #### Scenario: A word the page would lose
 - **WHEN** a look answers `---` where one reading has `Dayton`, and `Dayton` stands nowhere else on the page
 - **THEN** the place waits for a person
-
-### Requirement: Pages an older look left open are settled again
-The minute job SHALL take at most five pages a tick whose open lines were left by a `look-1` comparison, and settle them with `look-2` from the three stored readings. One guarded write SHALL add a `third_compared` event with the same rule and readings and the complete result, point the page's lines to it, decide the lines that newly settle and settle the page when none is open. The write MUST be refused when a person has decided a line of the page, when the page is held or when it is not open for work. A page where nothing new settles SHALL still get its event and SHALL NOT be taken again. The step SHALL write no award of its own; the three readings are paid when their page settles.
-
-#### Scenario: The last open line settles
-- **WHEN** `look-2` settles the last open line of a page `look-1` left open
-- **THEN** the page settles in the same write, the lines `look-1` closed keep their time, and the three readers' `reading` points are written
-
-#### Scenario: A person is faster
-- **WHEN** a person settles a line of the page after the job chose it and before it writes
-- **THEN** the person's decision stands and the job writes nothing
-
-#### Scenario: No page is left
-- **WHEN** no open line was left by a `look-1` comparison
-- **THEN** the step reads four index rows, however many lines wait for a person

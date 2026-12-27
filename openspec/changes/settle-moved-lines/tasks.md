@@ -10,10 +10,10 @@ Every commit carries `Signed-off-by:`.
 
 ## 2. Before the deploy
 
-- [ ] 2.1 `scripts/rules/look-2.ts` lands in `stillaloneorg/archive-staging` and `stillaloneorg/archive`.
-- [ ] 2.2 Migration `0034_resettle.sql` is applied.
-- [ ] 2.3 @fredestante merges the pull request.
+- [x] 2.1 `scripts/rules/look-2.ts` lands in `stillaloneorg/archive-staging` and `stillaloneorg/archive`.
+- [x] 2.2 Migration `0034_resettle.sql` is applied.
+- [x] 2.3 @fredestante merges the pull request.
 
 ## 3. Later
 
-- [ ] 3.1 Remove `resettle` and drop its two indexes once no page is left.
+- [x] 3.1 Remove `resettle` and drop its two indexes once no page is left (migration `0035_drop_resettle.sql`; it settled 479 pages on 2026-12-27).
