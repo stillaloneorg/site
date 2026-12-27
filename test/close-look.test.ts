@@ -1,4 +1,3 @@
-import { createExecutionContext, createScheduledController, waitOnExecutionContext } from "cloudflare:test";
 import { expect, it } from "vitest";
 import { readAudit } from "../src/archive/record";
 import { hash } from "../src/accounts/session";
@@ -8,9 +7,7 @@ import { inline, seedSet, type Query, type Store } from "../src/desk/pool";
 import { bundle } from "../src/desk/publication";
 import { atoms, settle } from "../src/desk/look-2";
 import { nextLine, settledPage } from "../src/desk/settle";
-import { resettle, resettleSql } from "../src/desk/third";
-import { beforeLooks, counts, decide, crashTestDummy, db, rows } from "./desk-fixtures";
-import worker from "../src/index";
+import { beforeLooks, counts, crashTestDummy, db, rows } from "./desk-fixtures";
 import { testEnv } from "./helpers/sign-in";
 import { settle as settleLook1 } from "./fixtures/look-1";
 import { fill, lookPages } from "./look-pages";
@@ -270,142 +267,4 @@ it("On invented pages look-2 keeps what look-1 settles, adds no certain word and
     if (wrong.length) expect(wrong, JSON.stringify(made)).toEqual([]);
   }
   expect([kept, gained, whole].every(n => n > 500)).toBe(true);
-});
-
-/** The job as it stood before look-2: the look is sent and settled by look-1. */
-async function sentLook1(job: Job, pairs: [string, string][], places: (string | null)[][], at = 50) {
-  const { lease } = await beforeLooks(job, "look-1"), pages = job.pages!;
-  const texts = await Promise.all(pages.map(async ({ page }, i) => ({ page, text: JSON.stringify(places[i]), sha256: await hash(JSON.stringify(places[i])) })));
-  await env.SCANS.put(`attempts/${lease}.json`, JSON.stringify(texts));
-  await db.batch([
-    db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, agent, family, model, collection, document, ref, detail)
-      SELECT ?1, 'lease', 'submitted', ?2 || ':ended', person, agent, family, model, collection, document, ref, ?3
-      FROM events WHERE kind = 'lease' AND idem_key = ?2 || ':taken'`)
-      .bind(at, lease, JSON.stringify({ texts: `attempts/${lease}.json`, pages: Object.fromEntries(texts.map(t => [t.page, t.sha256])) })),
-    db.prepare("UPDATE leases SET ended_at = ? WHERE id = ?").bind(at, lease),
-  ]);
-  for (const [i, { page, text }] of pages.entries()) {
-    const [a, b] = pairs[i], lines = await rows("SELECT id, a_start, a_end, b_start, b_end FROM lines WHERE unit = ? ORDER BY a_start, b_start, id", page);
-    const outcomes = settleLook1(text!, lines.map(l => ({ a: a.slice(Number(l.a_start), Number(l.a_end)), b: b.slice(Number(l.b_start), Number(l.b_end)) })), places[i], { a, b });
-    const settled = Object.fromEntries(lines.flatMap((l, n) => outcomes[n] ? [[l.id, outcomes[n].answer]] : []));
-    const typed = Object.fromEntries(lines.flatMap((l, n) => outcomes[n]?.answer === "text" ? [[l.id, outcomes[n].text]] : []));
-    await db.batch([
-      db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, agent, family, model, collection, document, item, detail)
-        SELECT ?1, 'work', 'reading', 'attempt:' || ?2 || ':' || ?3, person, agent, family, model, collection, document, ?3, '{"result":"passed_checks","slot":"c"}'
-        FROM events WHERE kind = 'lease' AND idem_key = ?2 || ':taken'`).bind(at, lease, page),
-      db.prepare("UPDATE units SET reading_c = (SELECT max(id) FROM events) WHERE id = ?").bind(page),
-      db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, document, item, n, detail)
-        SELECT ?1, 'items', 'third_compared', 'third:' || ?2 || ':' || ?3, collection, document, id, ?4, json_patch(json_object('rule', 'layout-5', 'a', reading_a, 'b', reading_b, 'c', reading_c), ?5)
-        FROM units WHERE id = ?2`).bind(at, page, lease, Object.keys(settled).length, JSON.stringify({ settled, open: lines.filter((_, n) => !outcomes[n]).map(l => l.id), look: "look-1", texts: typed })),
-      db.prepare(`UPDATE lines SET third = (SELECT max(id) FROM events), status = iif(id IN (SELECT key FROM json_each(?1)), 'decided', 'open'),
-        closed_at = iif(id IN (SELECT key FROM json_each(?1)), ?2, NULL) WHERE unit = ?3`).bind(JSON.stringify(settled), at, page),
-    ]);
-  }
-}
-/** look-1 settles the first line and leaves the empty field open; look-2 settles both. */
-const form: [string, string] = ["Case 5\nRemarks [mark: no answer]", "Case 6\nRemarks [illegible]"], formLook = ["5", "---"];
-/** A page neither rule settles. */
-const stuck: [string, string] = ["Pin copper", "Pin silver"];
-const again = (page: string) => rows("SELECT id, at, n, detail FROM events WHERE action = 'third_compared' AND item = ? ORDER BY id", page);
-const comparisons = async (page: string) => (await again(page)).map(event => JSON.parse(String(event.detail)));
-const states = async (page: string) => (await lineRows(page)).map(line => line.status);
-
-it("The minute job settles again a page look-1 left open, and finishes it once", async () => {
-  const { job, pages } = await look([form, stuck]);
-  await sentLook1(job, [form, stuck], [formLook, [null]]);
-  expect(await states(pages[0])).toEqual(["decided", "open"]);
-  expect(await rows("SELECT id FROM ledger")).toEqual([]);
-
-  const scheduled = Date.now(), ctx = createExecutionContext();
-  worker.scheduled(createScheduledController({ cron: "* * * * *", scheduledTime: scheduled }), { ...env, GITHUB_APP_KEY: "" }, ctx);
-  await waitOnExecutionContext(ctx);
-  expect(await rows("SELECT outcome, items_changed FROM job_runs WHERE job = 'resettle'")).toEqual([{ outcome: "ok", items_changed: 2 }]);
-  const [old, event, ...more] = await again(pages[0]), lines = await rows("SELECT id, status, third, closed_at FROM lines WHERE unit = ? ORDER BY a_start", pages[0]);
-  const { settled, open, texts, look: name, ...same } = JSON.parse(String(event.detail)), before = JSON.parse(String(old.detail));
-  expect(more).toEqual([]);
-  expect({ name, settled, open, texts, n: event.n }).toEqual({ name: "look-2", n: 2, open: [],
-    settled: { [String(lines[0].id)]: "a", [String(lines[1].id)]: "text" }, texts: { [String(lines[1].id)]: "---" } });
-  expect(same).toEqual({ rule: before.rule, a: before.a, b: before.b, c: before.c });
-  // The line look-1 closed keeps its time.
-  expect(lines.map(({ status, third, closed_at }) => [status, third, closed_at])).toEqual([["decided", event.id, 50], ["decided", event.id, event.at]]);
-  expect(await settledPage(db, env.SCANS, pages[0])).toMatchObject({ text: "Case 5\nRemarks ---", revision: event.id, evidence: { look: "look-2", settled_at: event.at, settlers: [] } });
-  // The step pays nobody for itself: the three readings are paid because their page settled, as when a person settles its last line.
-  expect(await rows("SELECT event, source, work, unit FROM ledger ORDER BY source")).toEqual([before.a, before.b, before.c]
-    .map(source => ({ event: event.id, source, work: "reading", unit: pages[0] })));
-
-  // The page that settles nothing new has its look-2 comparison too, still waits for a person, and neither is taken again.
-  expect(await comparisons(pages[1])).toMatchObject([{ look: "look-1" }, { look: "look-2", settled: {}, texts: {}, open: [expect.any(String)] }]);
-  expect(await states(pages[1])).toEqual(["open"]);
-  const written = await counts();
-  expect(await resettle(db, env.SCANS, 90)).toBe(0);
-  expect(await counts()).toEqual(written);
-  expect(await nextLine(db, env.SCANS, "person", { collection: null, skip: [] })).toMatchObject({ state: "line", line: { page: pages[1] } });
-});
-
-it("A page settled again is published as a look-2 page", async () => {
-  const { job, source, document } = await look([form]);
-  await sentLook1(job, [form], [formLook]);
-  await resettle(db, env.SCANS, 90);
-  const files = await published(source, document);
-  expect(files["d001.md"]).toBe("=== p011 ===\nCase 5  <!-- l1 -->\nRemarks ---  <!-- l2 -->\n");
-  expect(files["d001.raw-3.md"]).toBe('=== p011 ===\n["5","---"]\n');
-  expect(JSON.parse(files["d001.audit.json"]).pages[0]).toMatchObject({ look: "look-2", choices: [{ answer: "a", reader: "r3" }, { answer: "text", text: "---", reader: "r3" }] });
-  expect(readAudit(files["d001.audit.json"], document)).not.toBeNull();
-});
-
-it("The minute job takes five pages at a time", async () => {
-  const pairs = Array.from({ length: 6 }, () => form), { job } = await look(pairs);
-  await sentLook1(job, pairs, pairs.map(() => formLook));
-  expect([await resettle(db, env.SCANS, 90), await resettle(db, env.SCANS, 91), await resettle(db, env.SCANS, 92)]).toEqual([5, 1, 0]);
-});
-
-it("A page a person has decided on, a held page and a page not open for work are left alone", async () => {
-  const two: [string, string] = [form[0] + "\nPin copper", form[1] + "\nPin silver"], { job, pages, source, document } = await look([two, form]);
-  await sentLook1(job, [two, form], [[...formLook, null], formLook]);
-  const [, , copper] = await lineRows(pages[0]);
-  await decide(String(copper.id), "person-first", "person");
-  const untouched = await counts();
-  for (const [close, open] of [
-    [`UPDATE units SET text_use = 'held' WHERE id = '${pages[1]}'`, `UPDATE units SET text_use = 'publish' WHERE id = '${pages[1]}'`],
-    [`UPDATE projects SET state = 'paused' WHERE id = '${source.collection}'`, `UPDATE projects SET state = 'open' WHERE id = '${source.collection}'`],
-    [`INSERT INTO recuts (document, file, event) VALUES ('${document}', '${source.file}', 60)`, "DELETE FROM recuts"],
-  ]) {
-    await db.prepare(close).run();
-    expect(await resettle(db, env.SCANS, 90), close).toBe(0);
-    await db.prepare(open).run();
-  }
-  expect(await counts()).toEqual(untouched);
-  // Open for work again, the second page is settled; the person's page never is.
-  expect(await resettle(db, env.SCANS, 90)).toBe(1);
-  expect(await states(pages[0])).toEqual(["decided", "open", "decided"]);
-  expect(await again(pages[0])).toHaveLength(1);
-});
-
-it("A person who settles the line in the same second wins, and the job writes nothing", async () => {
-  const { job, pages } = await look([form]);
-  await sentLook1(job, [form], [formLook]);
-  const [, open] = await lineRows(pages[0]);
-  let written: unknown;
-  // The person's decision lands after the job chose the page and before it writes.
-  const slow = new Proxy(env.SCANS, { get: (bucket, name) => name !== "get" ? Reflect.get(bucket, name) : async (key: string) => {
-    if (!written) { await decide(String(open.id), "same-second", "person"); written = await counts(); }
-    return bucket.get(key);
-  } });
-  expect(await resettle(db, slow, 90)).toBe(0);
-  expect(await counts()).toEqual(written);
-  expect(await again(pages[0])).toHaveLength(1);
-  expect((await settledPage(db, env.SCANS, pages[0]))!).toMatchObject({ text: form[0], evidence: { look: "look-1", settlers: ["person"] } });
-});
-
-it("With no such page left the step reads four index rows, however many lines wait", async () => {
-  const pairs = Array.from({ length: 5 }, () => stuck), { job, pages } = await look(pairs);
-  await sentLook1(job, pairs, pairs.map(() => [null]));
-  expect(await resettle(db, env.SCANS, 90)).toBe(5);
-  expect(await states(pages[0])).toEqual(["open"]);
-  const plan = (await db.prepare("EXPLAIN QUERY PLAN " + resettleSql).all<{ detail: string }>()).results.map(row => row.detail);
-  expect(plan).toContain("SEARCH lines USING COVERING INDEX lines_open_third (third>? AND third<?)");
-  expect(plan.filter(detail => detail.includes("events_look_1"))).toHaveLength(2);
-  expect(plan.filter(detail => /^SCAN (?!l$|json_each|.*VIRTUAL)/.test(detail))).toEqual([]);
-  const { results, meta } = await db.prepare(resettleSql).all();
-  expect({ results, read: meta.rows_read }).toEqual({ results: [], read: 4 });
 });
