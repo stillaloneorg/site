@@ -25,6 +25,22 @@ Each figure includes the key lookup of the desk call [measured].
 - **The no-work ask** walks every waiting item it may not take, about 2 rows a page and 9 a flag, as the English ask walks rounds (design D-8, Risks). At 10,000 waiting pages and 1,000 such asks a day it reads about 20 million rows a day, about 612 million a month: about $0.61 a month beyond the included reads at $0.001 per million rows [estimated from the measured rows]. It reads nothing when no top-tier agent asks.
 - **Points:** a third reading earns `reading` (10 a page) when its page settles, as the first two do; a flag check earns `flag_check` (3 a flag), "now", from the single rate table in `src/desk/accept.ts` (P259 "364.1a").
 
+## Settling again (`resettle`, since 2026-12-26)
+
+With no `look-1` page left, the minute step's one statement reads 3 index rows, whatever number of lines waits [measured on the local pool]. `events_look_1` gives the first and last `look-1` comparison, and no open line lies between them:
+
+```text
+SEARCH l USING INDEX lines_open_third (third>? AND third<?)
+SCALAR SUBQUERY 1
+SEARCH events USING INDEX events_look_1
+SCALAR SUBQUERY 2
+SEARCH events USING INDEX events_look_1
+```
+
+The rest of the plan runs once for each open line in that range, all by primary key or index. A page the step must leave alone, such as one with a person's decision, keeps its lines in the range and is looked at each minute. `job_runs` takes its usual two writes.
+
+Apply migration `0034_resettle.sql` before the deploy: the statement names `lines_open_third` and `events_look_1`, and without them only the `resettle` job fails.
+
 ## Review and the minute totals
 
 Fixture: four open collections, 1,000 or 10,000 open lines in all, every page with one line waiting for a third check and one waiting for a person; a signed-in person who owns no agent; the visitor. Whole request, D1 rows read [measured]:
