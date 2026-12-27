@@ -205,8 +205,8 @@ it("look-2 publishes nothing as certain that no reading has, and loses or repeat
     ["⟦1⟧", [["10 | 20", "30 | 40", "10 | 30"]], ["10 | [?30?]"]],
     ["⟦1⟧", [["10 | 20", "30 | 40", "10 | | 40"]], [null]],
     ["⟦1⟧", [["Round [x] Oval 5", "Rownd [x] Oval 6", "Round Oval 5"]], [null]],
-    // A word both readings have at a place may go when the page still has it as often as the reading that has it least.
-    ["He ⟦1⟧ there.\nIt did ⟦2⟧ land.", [["was not seen", "is not seer", "was seen"], ["not", "now", "not"]], ["was seen", "a"]],
+    // A word both readings have at a place stays there, however often the page has it elsewhere.
+    ["He ⟦1⟧ there.\nIt did ⟦2⟧ land.", [["was not seen", "is not seer", "was seen"], ["not", "now", "not"]], [null, "a"]],
     ["He ⟦1⟧ there.", [["was not seen", "is not seer", "was seen"]], [null]],
     ["X ⟦1⟧\nY ⟦2⟧", [["[signature]", "", ""], ["", "[signature]", ""]], [null, null]],
     ["X ⟦1⟧\nY ⟦2⟧", [["[signature]", "", ""], ["", "[signature]", "[signature]"]], ["b", "b"]],
@@ -220,7 +220,8 @@ it("look-2 publishes nothing as certain that no reading has, and loses or repeat
     ["⟦1⟧", [["[?Dayton?]", "[?Dalton?]", "[illegible]"]], ["[illegible]"]],
     ["⟦1⟧", [["red", "blue", "red\ud800"]], [null]],
     // The readings put the fields of a record card in another order; the look gives each its place.
-    ["Card\n⟦1⟧\n⟦2⟧", [["Source Civilian", "Source Dayton", "Dayton"], ["Dayton", "Civilian", "Source Civilian"]], ["Dayton", "[?Source?] Civilian"]],
+    ["Card\n⟦1⟧\n⟦2⟧", [["Source Civilian", "City Dayton", "City Dayton"], ["City Dayton", "Source Civilian", "Source: Civilian"]], ["b", "Source: Civilian"]],
+    ["Card\n⟦1⟧\n⟦2⟧", [["Source Civilian", "Source Dayton", "Dayton"], ["Dayton", "Civilian", "Source Civilian"]], [null, null]],
     // An empty field is one thing, however it is written, and is no word.
     ["Remarks ⟦1⟧", [["[mark: no answer]", "", "---"]], ["---"]],
     ["Remarks ⟦1⟧", [["- - -", "[illegible]", "[mark: no answer]"]], ["[mark: no answer]"]],
