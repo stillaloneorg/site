@@ -11,8 +11,8 @@ export const needsEnglish = `coalesce(lower(p.data ->> '$.language'), '') <> 'en
 const readyToSettle = `u.reading_a IS NOT NULL AND u.reading_b IS NOT NULL AND u.settled_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM lines WHERE unit = u.id AND status = 'open')`;
 
-export function settlePage(db: D1Database, kind: "work" | "decision", key: string, item: string, at: number) {
-  const page = kind === "work" ? "?" : "(SELECT unit FROM lines WHERE id = ?)";
+export function settlePage(db: D1Database, kind: "work" | "items" | "decision", key: string, item: string, at: number) {
+  const page = kind === "decision" ? "(SELECT unit FROM lines WHERE id = ?)" : "?";
   return [
     db.prepare(`INSERT INTO ledger (event, source, person, team, work, collection, unit, points, month, at, status)
       SELECT accepted.id, reading.id, p.id, ${effectiveTeam("accepted.at")}, 'reading', u.collection, u.id,
