@@ -26,7 +26,7 @@ export function readAudit(text: string | undefined, document: string): Audit | n
       if (!/^p\d{3,}$/.test(page.page) || !Array.isArray(page.raw) || ![2, 3].includes(page.raw.length) || !Array.isArray(page.choices)
         || page.raw.some(raw => !audit.readers[raw.reader] || !Number.isSafeInteger(raw.bytes) || raw.bytes < 0)
         || page.choices.some(choice => !["a", "b", "text"].includes(choice.answer) || (choice.reader === undefined ? typeof choice.by !== "string"
-            : choice.by !== undefined || choice.reader !== page.raw[2]?.reader || choice.answer === "text" && page.look !== "look-1")
+            : choice.by !== undefined || choice.reader !== page.raw[2]?.reader || choice.answer === "text" && !["look-1", "look-2"].includes(page.look ?? ""))
           || choice.answer === "text" && typeof choice.text !== "string"
           || [choice.a, choice.b].some(span => !Array.isArray(span) || span.length !== 2
             || span.some(n => !Number.isSafeInteger(n) || n < 0) || span[0] > span[1]))) return null;

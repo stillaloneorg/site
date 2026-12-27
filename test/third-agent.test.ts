@@ -978,7 +978,7 @@ describe("settled text and publication", () => {
       side: ["a", "b", "c"][i], event: unit[["reading_a", "reading_b", "reading_c"][i]],
       object: expect.stringMatching(/^attempts\//), sha256: await hash(text), text,
     }))));
-    expect(result!.evidence.look).toBe("look-1");
+    expect(result!.evidence.look).toBe("look-2");
     expect(result!.evidence.choices).toEqual(compare(mixedA, mixedB).open.map((span, i) => ({
       a: [span.a_start, span.a_end], b: [span.b_start, span.b_end], answer: i === 0 ? "b" : "a", text: null,
       ...(i === 0 ? { reader: unit.reading_c } : { person: "person" }),
