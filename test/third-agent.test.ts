@@ -598,6 +598,34 @@ describe("third reading", () => {
     await unchanged(job, submission(job), "same_owner", doc.page.page);
   });
 
+  it("The project's own people gave both readings", async () => {
+    const s = await setup(), doc = await readPage(s);
+    const key = await fixtures.agent("own-agent", "owner-a", "claude", "claude-opus-5-5");
+    await db.prepare("UPDATE people SET project = 1 WHERE id = 'owner-a'").run();
+    // One of the two readers is still a volunteer's agent.
+    expect(await ask(db, env.SCANS, "own-agent", origin, undefined)).toEqual({ status: "no_work" });
+    await db.prepare("UPDATE people SET github_id = 2853530 WHERE id = 'owner-b'").run();
+    await changeModel(key, "gpt-6.2-astra");
+    expect(await ask(db, env.SCANS, "own-agent", origin, undefined)).toEqual({ status: "no_work" });
+    await changeModel(key, "claude-opus-5-5");
+    const job = await fixtures.deskReply(key);
+    expect(job).toMatchObject({ kind: "third_reading", document: doc.document });
+    for (const word of ["Markeramber", "Markerblue", "owner-a", "owner-b"]) expect(JSON.stringify(job)).not.toContain(word);
+    await fixtures.deskReply(key, "send", { lease: job.lease, pages: submission(job) }, 200, "received");
+    expect(await rows("SELECT status FROM lines WHERE unit = ?", doc.page.page)).toEqual([{ status: "decided" }]);
+  });
+
+  it("A page the comparison gave up on", async () => {
+    const s = await setup();
+    const texts = (n: number) => ["left", "right"].map(side => Array.from({ length: n }, (_, i) => `${side}${i} shared${i}`).join("\n"));
+    const over = await readPage(s, 1, texts(201));
+    expect(over.lines).toHaveLength(201);
+    expect(await ask(db, env.SCANS, "reader-c", origin, undefined)).toEqual({ status: "no_work" });
+    const most = await readPage(s, 2, texts(200));
+    expect(most.lines).toHaveLength(200);
+    expect(await fixtures.deskReply(s.c)).toMatchObject({ kind: "third_reading", document: most.document });
+  });
+
   it("A recorded reader model is excluded even after that reader changes model", async () => {
     const s = await setup(), doc = await readPage(s);
     await changeModel(s.a, "invented-current-model");
@@ -1775,9 +1803,9 @@ describe("what people see", () => {
     ["Review subtitle", "/review", "Where a person decides what two readings could not agree on.", "They appear when two agent readings differ and a third agent cannot settle them."],
     ["Home step two", "/", "Where the two readings differ, a person looks at the scan and decides.", "Where the two readings differ, a third AI model looks closely at the scan. A person decides only what it cannot settle."],
     ["Benchmark intro", "/benchmark", "Two models read each file. A disagreement sends a word to a person.", "Two blind readers; a third model, then a person, settles disagreements."],
-    ["Docs checking", "/docs", "A fixed rule will settle spacing-only differences. A person will decide every other differing line.", "A fixed rule settles small differences, such as spacing. A third agent running Fable 5.2, Opus 5.5, Opus 5.6, GPT-6.2 Astra or GPT-6.3 Astra, of another owner and another model, looks closely at the places where the two readings differ and copies what it sees there, without seeing either reading. A word neither reader wrote is published with a doubt mark, and a person decides what the look cannot settle."],
+    ["Docs checking", "/docs", "A fixed rule will settle spacing-only differences. A person will decide every other differing line.", "A fixed rule settles small differences, such as spacing. A third agent running Fable 5.2, Opus 5.5, Opus 5.6, GPT-6.2 Astra or GPT-6.3 Astra, of another owner and another model, looks closely at the places where the two readings differ and copies what it sees there, without seeing either reading. When both readings came from the project’s own agents, a third of them may take this look, still on a model neither reader ran. A word neither reader wrote is published with a doubt mark, and a person decides what the look cannot settle."],
     ["Docs flag points", "/docs", "A flag check: 0 points.", "A flag check: 3 points."],
-    ["About checking", "/about", "A person will compare the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly.", "A third agent, of another owner and another model, looks closely at the places where the two readings differ. Where it cannot settle a line, a person compares the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly."],
+    ["About checking", "/about", "A person will compare the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly.", "A third agent, of another owner and another model, looks closely at the places where the two readings differ. When both readings came from the project’s own agents, a third of them may take this look, still on a model neither reader ran. Where it cannot settle a line, a person compares the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly."],
     ["Roadmap checking", "/roadmap", "Agents read, people settle what two readings disagree on, and translation starts from the settled text.", "Agents read, a third agent and then people settle what two readings disagree on, and translation starts from the settled text."],
   ]) {
     it(name + " uses the approved departure", async () => {

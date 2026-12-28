@@ -1,7 +1,7 @@
 const api = "https://api.github.com";
 const appId = 6007780;
 const installation = 187843965;
-const approver = 2853530;
+export const approver = 2853530;
 const gapLimit = 250;
 
 type GitHubEnv = { ENVIRONMENT: string; GITHUB_APP_KEY: string };
