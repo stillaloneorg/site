@@ -1,4 +1,5 @@
 import { hash, now } from "../accounts/session";
+import { approver } from "../registry/github";
 import { thirdAgentSql, topTierSql } from "../science/rule";
 import { type Item, type Token } from "./compare";
 import { settle, type Answer as Look, type Outcome } from "./look-2";
@@ -146,14 +147,22 @@ function lookOutcome(a: string, b: string, looks: Look[], lines: Item[], rule: R
   })), looks, full);
 }
 
-const { sameOwner: earlierOwner, modelAllowed } = thirdAgentSql("a", ["u.reading_a", "u.reading_b"]);
+const { sameOwner, modelAllowed } = thirdAgentSql("a", ["u.reading_a", "u.reading_b"]);
+// The owner of an earlier reading may not look, except where the project's own people (a project account or the
+// approver) gave both readings: then one of their agents may, on a model neither reader ran.
+const earlierOwner = `(${sameOwner} AND EXISTS (SELECT 1 FROM people o WHERE o.project = 0 AND o.github_id IS NOT ${approver}
+  AND o.id IN (SELECT reader.owner FROM events earlier JOIN agents reader ON reader.id = earlier.agent
+    WHERE earlier.id IN (u.reading_a, u.reading_b))))`;
+// A page with more open places is one where the comparison gave up and opened every line: its look would get
+// almost no text around the places, so it waits for a better comparison.
+const mostPlaces = 200;
 const pairedLine = `ln.comparison IS NOT NULL AND ln.a_start IS NOT NULL AND ln.a_end IS NOT NULL
   AND ln.b_start IS NOT NULL AND ln.b_end IS NOT NULL`;
 const candidate = `u.reading_a IS NOT NULL AND u.reading_b IS NOT NULL AND u.reading_c IS NULL
   AND u.settled_at IS NULL AND ${readable}
   AND EXISTS (SELECT 1 FROM files f WHERE f.id = u.file AND f.cut_at IS NOT NULL)
   AND NOT ${waitsForRecut("u.document")}
-  AND EXISTS (SELECT 1 FROM lines ln WHERE ln.unit = u.id AND ln.status = 'open' AND ln.third IS NULL)
+  AND (SELECT count(*) FROM lines ln WHERE ln.unit = u.id AND ln.status = 'open' AND ln.third IS NULL) BETWEEN 1 AND ${mostPlaces}
   AND NOT EXISTS (SELECT 1 FROM lines ln WHERE ln.unit = u.id AND ln.status = 'open' AND ln.third IS NULL
     AND NOT (${pairedLine}))
   AND NOT (${earlierOwner}) AND ${modelAllowed}`;
@@ -163,11 +172,15 @@ const notReturned = `NOT EXISTS (SELECT 1 FROM leases r JOIN events ended
     AND ended.detail ->> '$.reason' IN ('unreadable','out_of_time','other','boundary'))`;
 
 // ?1 = time, ?2 = optional collection, ?3 = agent. The age is shared with the flag-check slot.
+// A page is checked once, at its first waiting line: checking it at every line cost millions of rows.
 export const thirdChoiceSql = `SELECT ln.collection, u.document, ln.opened_at
   FROM projects p JOIN agents a ON a.id = ?3
   JOIN lines ln ON ln.id = (
     SELECT waiting.id FROM lines waiting INDEXED BY lines_third_waiting JOIN units u ON u.id = waiting.unit
-    WHERE waiting.collection = p.id AND waiting.status = 'open' AND waiting.third IS NULL AND ${candidate}
+    WHERE waiting.collection = p.id AND waiting.status = 'open' AND waiting.third IS NULL
+      AND NOT EXISTS (SELECT 1 FROM lines ln WHERE ln.unit = waiting.unit AND ln.status = 'open' AND ln.third IS NULL
+        AND (ln.opened_at, ln.id) < (waiting.opened_at, waiting.id))
+      AND ${candidate}
       AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = u.document AND l.ended_at IS NULL AND l.expires_at > ?1)
       AND ${notReturned}
     ORDER BY waiting.opened_at, waiting.id LIMIT 1)

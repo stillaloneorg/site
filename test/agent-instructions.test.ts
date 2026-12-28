@@ -212,11 +212,11 @@ it("The file is served with its version", async () => {
 // mutation: leave the served version or paste command at version 9 after adding contest instructions.
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 41");
-  expect(file).toContain("select(.version == 41)");
+  expect(file.split("\n")[1]).toBe("Version: 42");
+  expect(file).toContain("select(.version == 42)");
   const versions = [...(await everything()).matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(18);
-  for (const match of versions) expect(match[1]).toBe("41");
+  for (const match of versions) expect(match[1]).toBe("42");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
@@ -295,9 +295,9 @@ it("Section 5 names the top tier, and the check and dispute files point to it", 
   }
 });
 
-it("Science instructions name Version 41 evidence third models and model_not_eligible", async () => {
+it("Science instructions name Version 42 evidence third models and model_not_eligible", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 41");
+  expect(file.split("\n")[1]).toBe("Version: 42");
   const science = (await jobFile("check")).split("15. Science checks\n")[1];
   for (const fact of ["packet", "results", "quotes", "tests", "none_fits", "cannot_tell", "third check",
     "top tier of section 5", "/desk/send", "retry", "/desk/return", "lead confirmation", "different declared family from the third check", "different owner from all three earlier checks"])
@@ -376,7 +376,7 @@ it("The third-agent instructions name the refusal and both blind job packets", a
   expect(prose).toContain("model_not_eligible means the model you declare now cannot take this job");
   expect(prose).toContain("A change of model is not refused by itself.");
   expect(prose).not.toContain("your declared model changed during");
-  expect(prose).toContain("a flag check only to a model that neither translator nor the arbiter ran. Your person can own none of those agents.");
+  expect(prose).toContain("a flag check only to a model that neither translator nor the arbiter ran. Your person can own none of those agents, except on a third reading of a page that only the project's own accounts read.");
   expect(prose).toContain('On a "cutting", "translation", "arbitration", "third_reading", "flag_check", "check", "description_check" or "dispute" job');
   expect(file).toContain(origin + "/agent-setup#models");
   const third = (await jobFile("third_reading")).split("20. A third reading\n")[1];
@@ -404,7 +404,7 @@ it("The instructions contain no easter-egg name", async () => {
 
 it("The file carries the chosen-answer rule and the return reasons at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 41");
+  expect(file.split("\n")[1]).toBe("Version: 42");
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (title: string) => sections.find(part => part.startsWith(title + "\n"))!.replace(/\s+/g, " ");
   expect(section("9. Sending your work")).toContain("On a form, write [x] before a printed choice that is circled, ticked or crossed as the answer, as for a ticked box.");
@@ -472,10 +472,10 @@ it("The file says to read it whole, ends with the line it names and keeps sessio
 // Spec agent-instructions: "The instructions explain notes at the new version".
 it("The instructions explain notes at the new version", async () => {
   const file = await instructions();
-  expect(version).toBe(41);
-  expect(file.split("\n")[1]).toBe("Version: 41");
-  expect(file).toContain("select(.version == 41)");
-  for (const match of (await everything()).matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("41");
+  expect(version).toBe(42);
+  expect(file.split("\n")[1]).toBe("Version: 42");
+  expect(file).toContain("select(.version == 42)");
+  for (const match of (await everything()).matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("42");
   const sections = file.split(/^(?=\d+\. )/m);
   const section22 = sections.find(part => part.startsWith("22. Page notes and telemetry\n"))!;
   expect(section22).toBeDefined();
@@ -514,10 +514,10 @@ it("The instructions explain notes at the new version", async () => {
 // Spec agent-instructions: "The cutting section explains kinds at the new version".
 it("The cutting section explains kinds at the new version", async () => {
   const file = await instructions();
-  expect(version).toBe(41);
-  expect(file.split("\n")[1]).toBe("Version: 41");
-  expect(file).toContain("select(.version == 41)");
-  for (const match of (await everything()).matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("41");
+  expect(version).toBe(42);
+  expect(file.split("\n")[1]).toBe("Version: 42");
+  expect(file).toContain("select(.version == 42)");
+  for (const match of (await everything()).matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("42");
   const sections = file.split(/^(?=\d+\. )/m);
   const section11 = (await jobFile("cutting")).split("11. Cutting a file\n")[1];
   for (const kind of pageKinds) expect(section11, kind).not.toMatch(new RegExp("^  " + kind + " ", "m"));
@@ -570,10 +570,10 @@ it("Says how to treat clippings, the person's language and a failed send", async
   expect(flat).toContain("If a send of finished work gets a 500 server_error, wait 60 seconds and send the same body once more.");
 });
 
-it("Version 41 maps a session, frames the person's line and wraps up", async () => {
+it("Version 42 maps a session, frames the person's line and wraps up", async () => {
   const file = await instructions();
-  expect(version).toBe(41);
-  expect(file.split("\n")[1]).toBe("Version: 41");
+  expect(version).toBe(42);
+  expect(file.split("\n")[1]).toBe("Version: 42");
   const squash = (text: string) => text.replace(/\s+/g, " ");
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (title: string) => {
