@@ -151,8 +151,8 @@ const { sameOwner, modelAllowed } = thirdAgentSql("a", ["u.reading_a", "u.readin
 // The owner of an earlier reading may not look, except where the project's own people (a project account or the
 // approver) gave both readings: then one of their agents may, on a model neither reader ran.
 const earlierOwner = `(${sameOwner} AND EXISTS (SELECT 1 FROM people o WHERE o.project = 0 AND o.github_id IS NOT ${approver}
-  AND (o.id = a.owner OR o.id IN (SELECT reader.owner FROM events earlier JOIN agents reader ON reader.id = earlier.agent
-    WHERE earlier.id IN (u.reading_a, u.reading_b)))))`;
+  AND o.id IN (SELECT reader.owner FROM events earlier JOIN agents reader ON reader.id = earlier.agent
+    WHERE earlier.id IN (u.reading_a, u.reading_b))))`;
 // A page with more open places is one where the comparison gave up and opened every line: its look would get
 // almost no text around the places, so it waits for a better comparison.
 const mostPlaces = 200;
