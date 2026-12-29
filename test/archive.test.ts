@@ -334,6 +334,38 @@ describe("Document page", () => {
     await environment.SCANS.put("published/" + document + "/r1.json", JSON.stringify({ document, revision: 1, commit, files: contents }));
     html = await (await get()).text(); expect(words(html)).toContain("— Scan fingerprint unavailable.");
   });
+  // Mutation: the line reads any page of the file, names the held page, or lets a failed read reach the page.
+  it("D31 One line says when the page before or after these is not shown", async () => {
+    await db.batch([
+      db.prepare("UPDATE units SET holder_page = holder_page + 2 WHERE file = ?").bind(file),
+      ...[1, 2, 5, 6].map(n => db.prepare(`INSERT INTO units (id, collection, file, document, holder_page, state, text_use, scan_use, opened_at, changed_at)
+        VALUES (?, ?, ?, ?, ?, 'not_started', 'held', 'none', 0, 0)`).bind(file + "/p90" + n, collection, file, file + "/d00" + (n + 1), n)),
+    ]);
+    const line = async (...held: number[]) => {
+      await db.prepare(`UPDATE units SET text_use = iif(holder_page IN (SELECT value FROM json_each(?)), 'held', 'publish')
+        WHERE file = ? AND document <> ?`).bind(JSON.stringify(held), file, document).run();
+      const response = await get(), html = await response.text();
+      expect(response.status).toBe(200); expect(html).not.toContain("p90");
+      return words(html).match(/The pages? (before|after)[^.]*\./g);
+    };
+    const both = ["The pages before and after these in the file are not shown on this site."];
+    expect(await line(2)).toEqual(["The page before these in the file is not shown on this site."]);
+    expect(await line(5)).toEqual(["The page after these in the file is not shown on this site."]);
+    expect(await line(2, 5)).toEqual(both);
+    expect(await line(1, 6)).toBeNull();
+    const prepared = vi.spyOn(db, "prepare");
+    await get();
+    const sql = prepared.mock.calls.find(([sql]) => sql.includes("h.holder_page IN"))![0]; prepared.mockRestore();
+    const { results } = await db.prepare("EXPLAIN QUERY PLAN " + sql).bind(document, file).all<{ detail: string }>();
+    expect(results.map(row => row.detail)).toContain("SEARCH h USING INDEX units_file (file=? AND holder_page=?)");
+    const prepare = db.prepare.bind(db);
+    let failed = 0;
+    vi.spyOn(db, "prepare").mockImplementation(sql => {
+      if (sql.includes("h.holder_page IN")) { failed++; throw new Error("Invented database failure"); }
+      return prepare(sql);
+    });
+    expect(await line(2, 5)).toBeNull(); expect(failed).toBe(1);
+  });
   it("D21 Open lines link to scoped Review and show Source while credits and proof stay hidden", async () => {
     await db.prepare(`INSERT INTO lines (id, unit, status, a_start, a_end, b_start, b_end, opened_at)
       VALUES ('invented-open', ?, 'open', 0, 1, 0, 1, 1)`).bind(file + "/p001").run();

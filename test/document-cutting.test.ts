@@ -697,3 +697,78 @@ it("A recut that keeps the ranges clears the last handwritten page", async () =>
   expect(await kindsOf()).toEqual([["typed_text", 0], ["typed_text", 0], ["form_typed", 0]]);
   expect(await rows("SELECT ended_at FROM leases WHERE id = ?", held.lease)).toEqual([{ ended_at: null }]);
 });
+
+const hold = (...ns: number[]) => db.batch(ns.map(n =>
+  db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(shown(n).page)));
+
+// Mutation: sendCut writes the agent's ranges as they came, or compares a resend with the divided ones.
+it("A range over shown, held and shown pages is divided in three, and the page read once keeps its reading", async () => {
+  await syncFile(3);
+  await cut(3);
+  await fooFighter("agent-a", "reader", "gpt", "gpt-6.2-astra", "high");
+  await first(now(), shown(1).page);
+  await hold(2);
+  await uncut();
+  const units = () => rows("SELECT * FROM units WHERE file = ? ORDER BY holder_page", file);
+  const before = await units();
+  expect(before[0]).toMatchObject({ state: "read_once", reading_a: expect.any(Number) });
+  const { lease } = await ask(cutter);
+  const received = await sendCut(lease, 3);
+  const documents = [1, 2, 3].map(n => ({ document: file + "/d00" + (n + 1), first: n, last: n }));
+  expect(received.documents).toEqual(documents);
+  expect(await units()).toEqual(before.map((row, i) => ({ ...row, document: documents[i].document })));
+  await leaseEvent(lease, "submitted", { documents: [[1, 3]] });
+  const [event] = await rows("SELECT n, detail FROM events WHERE idem_key = ?", "cut:" + lease);
+  expect([event.n, JSON.parse(String(event.detail))]).toEqual([3, { documents: {
+    [file + "/d002"]: [1, 1], [file + "/d003"]: [2, 2], [file + "/d004"]: [3, 3],
+  }, retired: [file + "/d001"] }]);
+  expect(await sendCut(lease, 3)).toEqual(received);
+  const second = await ask(await pairedAgent("second"));
+  expect([second.kind, second.document]).toEqual(["second_reading", file + "/d002"]);
+});
+
+// Mutation: sendCut divides every mixed range, so the settled page answers 409 page_settled on every send.
+it("A mixed document with a settled page stays whole while the next one is divided", async () => {
+  await syncFile(4);
+  await cut(2, 4);
+  await hold(2, 4);
+  await db.batch([
+    db.prepare("UPDATE units SET settled_at = 15, state = 'read_twice' WHERE id = ?").bind(shown(1).page),
+    db.prepare("INSERT INTO recuts (document, file, event) SELECT DISTINCT document, file, 1 FROM units WHERE file = ?").bind(file),
+  ]);
+  await cut(2, 4);
+  expect(await pageDocuments()).toEqual([file + "/d001", file + "/d001", file + "/d003", file + "/d004"]);
+  expect(await waitingRecut()).toEqual([]);
+});
+
+// Mutation: the sync adds no row, or one for a document that is all held, not mixed, or has a settled page.
+it("A page list that holds a page of a cut file sends only its mixed document to a recut", async () => {
+  await syncFile(5);
+  await cut(2, 4, 5);
+  await db.prepare("UPDATE units SET settled_at = 15, state = 'read_twice' WHERE id = ?").bind(shown(3).page).run();
+  for (const [held, waiting] of [[5, []], [4, []], [2, [{ document: file + "/d001", file }]]] as const) {
+    await syncFile(5, { held, at: 20 });
+    expect(await waitingRecut()).toEqual(waiting);
+  }
+  const offered = [];
+  for (const id of ["one", "two"]) offered.push((await ask(await pairedAgent(id))).document);
+  expect(offered).toEqual([file + "/d002", file + "/d003"]);
+  await reply("ask", {}, 200, "no_work", reader);
+  await cut(2, 4, 5);
+  expect(await waitingRecut()).toEqual([]);
+  expect((await ask(reader)).document).toBe(file + "/d004");
+});
+
+// Mutation: sendCut takes the retired documents from the agent's ranges, so the reader keeps a job that no longer exists.
+it("A live reading lease on a divided document ends with reason recut", async () => {
+  await syncFile(3);
+  await cut(3);
+  const job = await ask(reader);
+  expect(job.document).toBe(file + "/d001");
+  await hold(2);
+  await uncut();
+  await cut(3);
+  await leaseEvent(job.lease, "returned", { reason: "recut" });
+  await reply("keep", { lease: job.lease }, 410, "lease_expired", reader);
+  expect((await ask(reader)).document).toBe(file + "/d002");
+});

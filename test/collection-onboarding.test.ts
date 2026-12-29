@@ -458,8 +458,8 @@ it("An approved cutting map keeps held pages as none", async () => {
   await scanStatus(cutter, file + "/p002");
   await sendCut(job.lease, 3);
   expect(await rows("SELECT document, text_use FROM units WHERE file = ? ORDER BY holder_page", file)).toEqual([
-    { document: file + "/d001", text_use: "publish" }, { document: file + "/d001", text_use: "held" },
-    { document: file + "/d001", text_use: "publish" },
+    { document: file + "/d001", text_use: "publish" }, { document: file + "/d002", text_use: "held" },
+    { document: file + "/d003", text_use: "publish" },
   ]);
   await noPoints();
 });
@@ -502,7 +502,7 @@ it("Pausing a live cut refuses keep, send and scan and the sweep ends it", async
   await noPoints();
 });
 
-it("Resuming after all reading offers nothing and preserves held pages", async () => {
+it("Resuming after all reading offers only the English and preserves held pages", async () => {
   await prepare("open");
   await syncFile(2, { held: 2 });
   await sendCut((await ask()).lease, 2);
@@ -522,7 +522,9 @@ it("Resuming after all reading offers nothing and preserves held pages", async (
   expect(before[1]).toMatchObject({ text_use: "held", state: "not_started" });
   await move("paused");
   await move("open");
-  for (const bearer of [cutter, reader, other]) await reply("ask", { project: collection }, 200, "no_work", bearer);
+  const english = await ask(cutter, { project: collection });
+  expect([english.kind, english.document]).toEqual(["translation", file + "/d001"]);
+  for (const bearer of [reader, other]) await reply("ask", { project: collection }, 200, "no_work", bearer);
   expect(await rows("SELECT id, state, text_use, reading_a, reading_b, settled_at FROM units ORDER BY id")).toEqual(before);
 });
 

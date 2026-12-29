@@ -131,15 +131,29 @@ export async function sendCut(db: D1Database, agent: string, lease: string, file
 
   const { results: current } = await db.prepare(`SELECT document, min(holder_page) AS first, max(holder_page) AS last,
     min(CASE WHEN settled_at IS NOT NULL THEN id END) AS settled,
-    json_group_object(id, json_array(page_kind, document_handwritten)) AS pages
+    json_group_object(id, json_array(page_kind, document_handwritten, text_use = 'held')) AS pages
     FROM units WHERE file = ? GROUP BY document ORDER BY first`)
     .bind(file).all<{ document: string; first: number; last: number; settled: string | null; pages: string }>();
   const existing = current.filter(d => d.document !== file + "/d000");
   const byFirst = new Map(existing.map(d => [d.first, d]));
+  const stored = new Map<string, [string | null, number, number]>(current.flatMap(d => Object.entries(JSON.parse(d.pages))));
+  // A cut never joins held and other pages, whatever the agent sent (Fred HP2a). A document kept as it is with a
+  // settled page stays whole, because no cut may move that page.
+  const held = (n: number) => stored.get(file + "/p" + String(n).padStart(3, "0"))?.[2] === 1;
+  const divided = ranges.flatMap(([first, last]) => {
+    const old = byFirst.get(first);
+    if (old?.last === last && old.settled !== null) return [[first, last] as Range];
+    const parts: Range[] = [[first, first]];
+    for (let n = first + 1; n <= last; n++) {
+      if (held(n) === held(n - 1)) parts[parts.length - 1][1] = n;
+      else parts.push([n, n]);
+    }
+    return parts;
+  });
   let highest = existing.reduce((n, d) => Math.max(n, Number(d.document.slice(file.length + 2))), 0);
   const documents: Record<string, Range> = {};
   const changes = [];
-  for (const [first, last] of ranges) {
+  for (const [first, last] of divided) {
     const old = byFirst.get(first);
     if (old?.last === last) {
       documents[old.document] = [first, last];
@@ -150,10 +164,9 @@ export async function sendCut(db: D1Database, agent: string, lease: string, file
     for (let n = first; n <= last; n++) changes.push({ page: file + "/p" + String(n).padStart(3, "0"), document });
   }
   // D-2: a send with kinds replaces the file's kinds, one without keeps them; every cut recomputes the flag.
-  const stored = new Map<string, [string | null, number]>(current.flatMap(d => Object.entries(JSON.parse(d.pages))));
   const kindOf = (page: string) => kinds ? kinds.get(page) ?? null : stored.get(page)?.[0] ?? null;
   const marks = [];
-  for (const [first, last] of ranges) {
+  for (const [first, last] of divided) {
     const pages = Array.from({ length: last - first + 1 }, (_, i) => file + "/p" + String(first + i).padStart(3, "0"));
     const flag = pages.some(page => handwritten.includes(kindOf(page))) ? 1 : 0;
     for (const page of pages) {
@@ -179,7 +192,7 @@ export async function sendCut(db: D1Database, agent: string, lease: string, file
     db.prepare(endLease).bind(lease),
     db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, agent, family, model, team, collection, item, n, detail)
       SELECT at, 'work', 'cutting', 'cut:' || ref, person, agent, family, model, team, collection, document, ?, ?
-      FROM events WHERE kind = 'lease' AND idem_key = ?`).bind(ranges.length, JSON.stringify({ documents, retired }), lease + ":ended"),
+      FROM events WHERE kind = 'lease' AND idem_key = ?`).bind(divided.length, JSON.stringify({ documents, retired }), lease + ":ended"),
     db.prepare(`INSERT INTO events ${eventColumns}
       SELECT unixepoch(), 'lease', 'returned', l.id || ':ended', p.id, ${actor}, l.collection, l.document, l.id,
         json_object('reason', 'recut') FROM leases l JOIN agents a ON a.id = l.agent JOIN people p ON p.id = a.owner
