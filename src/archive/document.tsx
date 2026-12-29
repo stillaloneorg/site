@@ -227,6 +227,16 @@ function BentwatersWoodbridge({ c, pages, state, original, english, audit, compa
   </div>;
 }
 
+/** Where a retired document's first page is now. A recut gives new documents new numbers and never reuses one, so the last
+ * cut that names the old address says which pages it held. The CROSS JOINs keep the read on the file's own cuts. */
+async function movedTo(db: D1Database, file: string, document: string) {
+  return db.prepare(`SELECT u.document FROM leases l CROSS JOIN events e CROSS JOIN json_each(e.detail, '$.documents') j CROSS JOIN units u
+    WHERE l.document = ?1 AND l.kind = 'cutting' AND e.kind = 'work' AND e.idem_key = 'cut:' || l.id AND j.key = ?2
+      AND u.file = ?1 AND u.holder_page = j.value ->> '$[0]'
+      AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = u.document AND h.text_use = 'held')
+    ORDER BY e.id DESC LIMIT 1`).bind(file, document).first<string>("document");
+}
+
 export async function archiveDocument(c: Context<AccountEnv>) {
   c.header("Cache-Control", "private, no-cache");
   const id = c.req.param("project") ?? "", number = c.req.param("document") ?? "";
@@ -242,7 +252,11 @@ export async function archiveDocument(c: Context<AccountEnv>) {
     WHERE u.document = ? AND u.file = ? AND u.collection = ?
       AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = u.document AND h.text_use = 'held') ORDER BY u.holder_page`).bind(document, file, id).all<PageRow>(),
     stampState(c.env.DB, document).catch(() => undefined)]);
-  if (!project || !state.found || !pages.length) return archiveNotFound(c);
+  if (!project) return archiveNotFound(c);
+  if (!state.found || !pages.length) {
+    const now = pages.length ? null : await movedTo(c.env.DB, file, document);
+    return now ? c.redirect(path(now === file + "/d000" ? file : now), 302) : archiveNotFound(c);
+  }
   const metadata = JSON.parse(project.data) as { title: string; holder: string; language: string };
   const published = state.state === "published", row = pages[0];
   const canonical = new URL(path(document), c.req.url).href;

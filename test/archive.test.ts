@@ -2314,6 +2314,30 @@ describe("Archive collection, file and document states", () => {
     expect((await get("/slips/p001/l1")).status).toBe(404);
   });
 
+  it("S10b an address a recut retired leads to the document that now holds its first page", async () => {
+    await unit(1, file + "/d004"); await unit(2, file + "/d005");
+    await crashTestDummy("cutter"); await fooFighter("cutter", "cutter");
+    const cut = async (id: string, documents: Record<string, number[]>) => {
+      await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at, kind)
+        VALUES (?, 'cutter', ?, ?, 0, 1, 1, 'cutting')`).bind(id, collection, file).run();
+      await db.prepare("INSERT INTO events (at, kind, action, idem_key, item, detail) VALUES (1, 'work', 'cutting', ?, ?, ?)")
+        .bind("cut:" + id, file, JSON.stringify({ documents: Object.fromEntries(Object.entries(documents).map(([d, pages]) => [file + "/" + d, pages])) })).run();
+    };
+    await cut("first", { d001: [1, 2] }); await cut("second", { d002: [1, 1], d003: [2, 2] }); await cut("third", { d002: [1, 1], d005: [2, 2] });
+    const location = async (d: string) => { const r = await get("/slips/" + d); return [r.status, r.headers.get("Location")]; };
+    expect(await location("d001")).toEqual([302, "/archive/" + file + "/d004"]);
+    expect(await location("d003")).toEqual([302, "/archive/" + file + "/d005"]);
+    expect((await get("/slips/d001")).headers.get("Cache-Control")).toBe("private, no-cache");
+    expect(await location("d005")).toEqual([200, null]);
+    expect(await location("d009")).toEqual([404, null]);
+    await db.prepare("UPDATE units SET document = file || '/d000' WHERE holder_page = 1").run();
+    expect(await location("d001")).toEqual([302, "/archive/" + file]);
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE holder_page = 2").run();
+    expect(await location("d003")).toEqual([404, null]); expect(await location("d005")).toEqual([404, null]);
+    await db.prepare("UPDATE projects SET state = 'draft'").run();
+    expect(await location("d001")).toEqual([404, null]);
+  });
+
   it("S11 failed file reads show gaps instead of empty lists", async () => {
     await unit();
     const prepare = db.prepare.bind(db);

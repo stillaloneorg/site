@@ -82,6 +82,7 @@ Both Review line pages meet the budget with the page copy, so the P204 exception
 | Collection | the guard, one totals row, one count and one grouped query for the eight files, the five newest copies [counted from `src/archive/collection.tsx`] | 1 (the newest copy, for the band's citation) |
 | File | the guard, one totals row, one grouped query counting the file's documents and returning up to 50, the five newest copies [counted] | 1 (the band's citation) |
 | Line address | the guard, one unit read and the document's state; one R2 read only for a published document with a ready copy [counted] | 0 or 1 |
+| Retired document address | the Document's reads, then one read of the file's cuts: 142 and 469 rows, about 1 ms, on two production files of 2026-12-29 [measured]; the file cut most often had 48 cuts | 0 |
 
 ## Round trips and rendering (2026-12-24) [measured]
 
