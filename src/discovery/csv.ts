@@ -33,10 +33,13 @@ export function catalogueCsv(): string {
 
 // R2 needs a known length for PUT. Keep one fixed buffer; switch to multipart
 // once the single-PUT threshold is crossed, without collecting the whole CSV.
+// The nightly run passes the same buffer for every CSV: one of 10 MiB each would
+// fill a Worker's 128 MB with a dozen collections.
 export async function writeCsv(bucket: R2Bucket, key: string, rows: AsyncIterable<string>,
-  putSize = csvPutSize, partSize = csvPartSize, customMetadata: Record<string, string> = {}): Promise<void> {
-  if (!Number.isInteger(putSize) || !Number.isInteger(partSize) || putSize < 1 || partSize < putSize) throw new Error("invalid CSV sizes");
-  const buffer = new Uint8Array(partSize), encoder = new TextEncoder();
+  putSize = csvPutSize, partSize = csvPartSize, customMetadata: Record<string, string> = {},
+  buffer = new Uint8Array(partSize)): Promise<void> {
+  if (!Number.isInteger(putSize) || !Number.isInteger(partSize) || putSize < 1 || partSize < putSize || buffer.length !== partSize) throw new Error("invalid CSV sizes");
+  const encoder = new TextEncoder();
   let used = 0, upload: R2MultipartUpload | undefined;
   const parts: R2UploadedPart[] = [];
   try {
@@ -91,13 +94,13 @@ export async function writeCsvs(db: D1Database, bucket: R2Bucket, S: number, env
   notes: string[], sizes: { putSize?: number; partSize?: number } = {}) {
   const keys = new Set<string>();
   let written = 0;
-  const collections = await publicCollections(db, S);
+  const collections = await publicCollections(db, S), buffer = new Uint8Array(sizes.partSize ?? csvPartSize);
   for (const collection of collections) {
     const key = `site/data/${collection.id}.csv`;
     try {
       // The CSV carries its collection's coverage, which the Collection page reads with its one head lookup.
       const coverage: Record<string, string> = collection.first === null ? {} : { coverage: collection.first === collection.last ? collection.first : collection.first + "/" + collection.last };
-      await writeCsv(bucket, key, csvRows(db, S, collection.id, environment), sizes.putSize, sizes.partSize, coverage);
+      await writeCsv(bucket, key, csvRows(db, S, collection.id, environment), sizes.putSize, sizes.partSize, coverage, buffer);
       written++; keys.add(key);
     } catch {
       notes.push(`csv ${collection.id} failed`);

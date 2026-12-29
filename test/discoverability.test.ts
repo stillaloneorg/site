@@ -1615,6 +1615,21 @@ describe("Nightly public exports", () => {
     expect(csvPutSize).toBe(size); expect(csvPartSize).toBe(2 * size);
   });
 
+  // Mutation: each CSV allocates its own ten MiB buffer, or a short CSV keeps the end of the longer one before it.
+  it("Every CSV of a night shares one buffer", async () => {
+    await copy(1, { title: "A much longer title than the next collection has" });
+    await collection("zz-records"); await copy(2, { collection: "zz-records", title: "Short" });
+    const real = bucket(), buffers = new Set<ArrayBufferLike>();
+    const wrapped = proxyBucket({ put: async (key: string, value: Uint8Array, options?: R2PutOptions) => {
+      buffers.add(value.buffer); return real.put(key, value, options);
+    } });
+    const { written } = await writeCsvs(db, wrapped, S, "staging", []);
+    expect(written).toBe(2); expect(buffers.size).toBe(1);
+    expect((await text("data/us-records.csv")).split("\r\n")).toHaveLength(3);
+    const last = await text("data/zz-records.csv");
+    expect(last.split("\r\n")).toHaveLength(3); expect(last).toContain("Short"); expect(last).not.toContain("much longer");
+  });
+
   // Mutation: writeCsv leaves an unfinished upload on failure or overwrites an object before complete.
   it("A failed multipart upload aborts and preserves the previous object", async () => {
     await bucket().put("site/data/failed.csv", "previous");
