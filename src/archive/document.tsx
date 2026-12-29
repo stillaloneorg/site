@@ -237,13 +237,24 @@ async function movedTo(db: D1Database, file: string, document: string) {
     ORDER BY e.id DESC LIMIT 1`).bind(file, document).first<string>("document");
 }
 
+/** Says only that the file's page just before or after the document's own is held, never why, its kind or its number. */
+async function heldNeighbours(db: D1Database, file: string, document: string) {
+  const { results } = await db.prepare(`SELECT h.holder_page < d.first AS before
+    FROM (SELECT min(holder_page) AS first, max(holder_page) AS last FROM units WHERE document = ?) d
+    CROSS JOIN units h WHERE h.file = ? AND h.holder_page IN (d.first - 1, d.last + 1) AND h.text_use = 'held'`)
+    .bind(document, file).all<{ before: number }>();
+  if (!results.length) return null;
+  return results.length === 2 ? "The pages before and after these in the file are not shown on this site."
+    : `The page ${results[0].before ? "before" : "after"} these in the file is not shown on this site.`;
+}
+
 export async function archiveDocument(c: Context<AccountEnv>) {
   c.header("Cache-Control", "private, no-cache");
   const id = c.req.param("project") ?? "", number = c.req.param("document") ?? "";
   if (!/^d\d{3,}$/.test(number) || number === "d000") return archiveNotFound(c);
   const file = id + "/" + c.req.param("file"), document = file + "/" + number;
   // The address names everything these reads need, so they run together; the second round needs their rows.
-  const [project, state, { results: pages }, stamp] = await Promise.all([archiveProject(c.env.DB, id), documentState(c.env.DB, document),
+  const [project, state, { results: pages }, stamp, heldLine] = await Promise.all([archiveProject(c.env.DB, id), documentState(c.env.DB, document),
     c.env.DB.prepare(`SELECT u.id, u.holder_page, u.scan_use, u.holder_url, u.scan_page_sha256, u.scan_small_sha256,
     ${discoveryColumns.map(column => "c." + column).join(", ")}, c.tags, c.summary_source,
     c.state AS copy_state, c."commit" AS copy_commit, e.ref, e.at, e.detail
@@ -251,7 +262,7 @@ export async function archiveDocument(c: Context<AccountEnv>) {
     LEFT JOIN events e ON e.kind = 'finished' AND e.idem_key = 'publication:' || u.document || ':1'
     WHERE u.document = ? AND u.file = ? AND u.collection = ?
       AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = u.document AND h.text_use = 'held') ORDER BY u.holder_page`).bind(document, file, id).all<PageRow>(),
-    stampState(c.env.DB, document).catch(() => undefined)]);
+    stampState(c.env.DB, document).catch(() => undefined), heldNeighbours(c.env.DB, file, document).catch(() => null)]);
   if (!project) return archiveNotFound(c);
   if (!state.found || !pages.length) {
     const now = pages.length ? null : await movedTo(c.env.DB, file, document);
@@ -370,6 +381,7 @@ export async function archiveDocument(c: Context<AccountEnv>) {
           {state.chip && <span class={"st " + chipClass(state, published)}>{chipClass(state, published) !== "st-fin" && <i aria-hidden="true" />}{state.chip}</span>}
           {state.review && <a class="st-link link-arrow" href={state.review}>{documentWords.review}</a>}</div>
         {description.summary && <><p class="document-summary">{description.summary}</p><p class="addr-note">{description.summaryLine}</p></>}
+        {heldLine && <p class="wait-line">{heldLine}</p>}
         {published && waitWords(proof) && <p class="wait-line"><Clock />{waitWords(proof)}</p>}</div>
         <div class="addr-box"><span class="addr-l" id="addrL">Permanent address</span><div class="addr"><code id="addrCode" tabindex={0} aria-labelledby="addrL">{canonical}</code>
           <button class="copy-ico js-only" id="addrCopy" type="button" aria-label="Copy the address">{raw(copyIcon)}</button></div><p class="addr-note">Every page and line has its own address.<span class="js-only"> Click a line number to copy it.</span></p>

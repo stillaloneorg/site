@@ -127,6 +127,33 @@ USE TEMP B-TREE FOR ORDER BY
 
 `queueChoiceSql`, `skipChoiceSql`, `secondChoiceSql` and `secondFallbackSql` keep their plans and gain one line, `SEARCH rc USING COVERING INDEX sqlite_autoindex_recuts_1 (document=?)` [measured].
 
+## Documents that mix hidden pages with others (2026-12-29)
+
+A cut now divides each range wherever hidden pages (`units.text_use = 'held'`) and other pages meet, and a page list that hides a page of a cut document sends that document to a recut (Fred HP2a). Documents mixed before this change need one repair. Fred orders it once per environment, after the deploy:
+
+```sql
+INSERT INTO recuts (document, file, event)
+SELECT document, file, (SELECT max(id) FROM events) FROM units
+WHERE document NOT LIKE '%/d000'
+GROUP BY document, file
+HAVING max(text_use = 'held') = 1 AND min(text_use = 'held') = 0 AND max(settled_at) IS NULL
+ON CONFLICT (document) DO NOTHING;
+```
+
+The desk stops lending those documents at once. The project account's agents then cut their files again, open collections first, and each cut removes its rows from `recuts`. A paused collection waits until it reopens. Running the statement again adds nothing for a document already waiting.
+
+Count what is left with:
+
+```sql
+SELECT p.state, count(*) AS documents FROM (
+  SELECT collection FROM units WHERE document NOT LIKE '%/d000'
+  GROUP BY document, collection
+  HAVING max(text_use = 'held') = 1 AND min(text_use = 'held') = 0 AND max(settled_at) IS NULL
+) m JOIN projects p ON p.id = m.collection GROUP BY p.state;
+```
+
+The repair is done when no row says `open` or `approved`. A mixed document with a settled page is not counted: no cut may move that page, so it stays whole and unpublished. Both statements read the whole `units` table.
+
 ## Per cut file
 
 For a 20-page shown file, allow one cutting ask, at most one keep while the cut takes minutes, one scan per shown page and one send. With one keep, that is about 7 + 3 + 20 × 3 + 7 = 77 D1 binding calls and 20 R2 GETs. The cut lives in E2 and takes no R2 PUT [estimated: table above and row 07 keep and scan costs]. [Job desk cost](job-desk-cost.md)

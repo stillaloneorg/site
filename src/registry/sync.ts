@@ -195,6 +195,13 @@ async function applyCommit(db: D1Database, client: Client, commit: string, guard
             scan_sha256 = NULL, scan_read_sha256 = NULL, scan_page_sha256 = NULL, scan_small_sha256 = NULL, changed_at = ?
           WHERE id IN (SELECT p.value FROM withdrawals w, json_each(w.pages) p WHERE w.document > ? AND w.document < ?)
             AND (text_use <> 'held' OR scan_use = 'shown') AND ${cursorGuard}`).bind(at, file + "/d", file + "/e", ...guard));
+        // A cut document that now mixes held and other pages waits for a recut, which divides it (Fred HP2a). One with
+        // a settled page stays as it is: no cut may move that page.
+        fields.push(db.prepare(`INSERT INTO recuts (document, file, event)
+          SELECT document, file, (SELECT max(id) FROM events) FROM units
+          WHERE file = ? AND document <> file || '/d000' AND ${cursorGuard} GROUP BY document
+          HAVING max(text_use = 'held') = 1 AND min(text_use = 'held') = 0 AND max(settled_at) IS NULL
+          ON CONFLICT(document) DO NOTHING`).bind(file, ...guard));
         fields.push(db.prepare(`INSERT INTO files (id, collection, opened_at) SELECT ?, ?, ? WHERE ${cursorGuard}
           ON CONFLICT(id) DO UPDATE SET cut_at = NULL WHERE files.cut_at IS NOT NULL
             AND EXISTS (SELECT 1 FROM units WHERE document = excluded.id || '/d000')`).bind(file, id, at, ...guard));
