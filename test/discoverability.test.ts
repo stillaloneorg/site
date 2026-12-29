@@ -1417,7 +1417,7 @@ describe("Archive page structured data", () => {
 import { csvHeader, csvPartSize, csvPutSize, writeCsv, writeCsvs } from "../src/discovery/csv";
 import { indexNowBatchSize, indexNowDifference, postIndexNow } from "../src/discovery/indexnow";
 import { writeLlms } from "../src/discovery/llms";
-import { sitemapShardSize, writeSitemap, urlset } from "../src/discovery/sitemap";
+import { pageAddresses, sitemapShardSize, writeSitemap, urlset } from "../src/discovery/sitemap";
 import { siteOrigin } from "../src/discovery/site";
 
 describe("Nightly public exports", () => {
@@ -1706,6 +1706,19 @@ describe("Nightly public exports", () => {
     expect(await bucket().head("site/sitemap-documents-8.xml")).toBeNull();
     expect(await text("sitemap.xml")).not.toContain("documents-8.xml");
     expect(sitemapShardSize).toBe(50_000);
+  });
+
+  // Mutation: the files' addresses are looked up from every file of the site, which overloaded D1 on 29 December 2026.
+  it("The sitemap finds the files of published documents without reading the files that have none", async () => {
+    for (const n of [1, 2, 1000]) await copy(n);
+    await db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000)
+      INSERT INTO files (id, collection, opened_at) SELECT ? || '/waiting-' || i, ?, 0 FROM n`).bind(project, project).run();
+    const prepared = vi.spyOn(db, "prepare");
+    const addresses = (await pageAddresses(db, S, "production")).map(row => row.address);
+    const statements = prepared.mock.calls.map(([sql]) => sql).filter(sql => sql.includes("copies c")); prepared.mockRestore();
+    expect(addresses.filter(address => address.startsWith(publicOrigin + "/archive/us-records/"))).toEqual([publicOrigin + "/archive/us-records/reports"]);
+    expect(statements).toHaveLength(2);
+    for (const sql of statements) expect((await db.prepare(sql).bind(S).all()).meta.rows_read).toBeLessThan(200);
   });
 
   // Mutation: a shard failure lists a missing shard, omits an existing fallback, or aborts the index write.

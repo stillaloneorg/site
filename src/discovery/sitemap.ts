@@ -28,8 +28,10 @@ export async function pageAddresses(db: D1Database, S: number, environment: stri
   for (const row of collections.results) pages.set(path(row.id), day(Math.min(row.changed, S)));
   const latest = Math.max(0, ...collections.results.map(row => Math.min(row.changed, S)));
   if (latest) pages.set("/archive", day(latest));
-  const files = await db.prepare(`SELECT f.id FROM files f WHERE EXISTS (SELECT 1 FROM copies c
-    WHERE ${currentPublicCopy} AND c.document >= f.id || '/' AND c.document < f.id || '0') ORDER BY f.id`)
+  // From the documents, never from `files`: comparing each of 20,942 files with each public copy read 15 million rows
+  // and overloaded D1 on 29 December 2026. A document's id is its file's id and its number.
+  const files = await db.prepare(`SELECT DISTINCT substr(c.document, 1, length(rtrim(c.document, '0123456789')) - 2) AS id
+    FROM copies c WHERE ${currentPublicCopy} ORDER BY id`)
     .bind(S).all<{ id: string }>();
   for (const row of files.results) pages.set(path(row.id), "");
   const browse = await db.prepare("SELECT path, lastmod FROM browse_pages WHERE indexable = ? AND path <> ? ORDER BY path")
