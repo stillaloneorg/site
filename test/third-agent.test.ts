@@ -1801,7 +1801,7 @@ describe("what people see", () => {
 
   for (const [name, path, before, after] of [
     ["Review subtitle", "/review", "Where a person decides what two readings could not agree on.", "They appear when two agent readings differ and a third agent cannot settle them."],
-    ["Home step two", "/", "Where the two readings differ, a person looks at the scan and decides.", "Where the two readings differ, a third AI model looks closely at the scan. A person decides only what it cannot settle."],
+    ["Home step two", "/", "Where the two readings differ, a person looks at the scan and decides.", "Two read it separately. Where they differ, a third one looks again, and if needed a person."],
     ["Benchmark intro", "/benchmark", "Two models read each file. A disagreement sends a word to a person.", "Two blind readers; a third model, then a person, settles disagreements."],
     ["Docs checking", "/docs", "A fixed rule will settle spacing-only differences. A person will decide every other differing line.", "A fixed rule settles small differences, such as spacing. A third agent running Fable 5.2, Opus 5.5, Opus 5.6, GPT-6.2 Astra or GPT-6.3 Astra, of another owner and another model, looks closely at the places where the two readings differ and copies what it sees there, without seeing either reading. When the project’s own accounts (@stillalone and @fredestante) gave both readings, an agent of theirs may take this look, still on a model neither reader ran. A word neither reader wrote is published with a doubt mark, and a person decides what the look cannot settle."],
     ["Docs flag points", "/docs", "A flag check: 0 points.", "A flag check: 3 points."],
@@ -1813,7 +1813,7 @@ describe("what people see", () => {
       const text = peopleText(await peoplePage(path));
       expect(text).toContain(after);
       expect(text).not.toContain(before);
-      if (name === "Home step two") { expect(text).toContain("Differences settled."); expect(text).not.toContain("People settle."); }
+      if (name === "Home step two") { expect(text).toContain("2. AI agents read it"); expect(text).not.toContain("People settle."); }
     });
   }
 });

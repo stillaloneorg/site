@@ -157,6 +157,8 @@ Home on production's preview host, Lighthouse 13.7 mobile, 19/12, before `home/v
 | --- | ---: | ---: |
 | `home/v6/home.css` (`content-visibility: auto` on the drawing boxes listed in the rule (`.ap-map`, `.card-pic svg`, `.cat-stack`, `.sh-pic`, `.ba-sci`, `.door-pic`); `v5` stays for cached pages) | 32,535 B | 7,306 B |
 | `home/v10/home.css` (one page, one lamp) | 34814 B | 7919 B |
+| `home/v11/home.css` (the three steps in, the "How it works" text out; `v10` stays for cached pages) | 37,397 B | 8,589 B |
+| `home/v11/page.webp`, `home/v11/strip.webp` (the two pictures of the three steps, loaded lazily) | 13,744 B, 10,162 B | already compressed |
 | `home/v10/join.js` (the panel of "Join the search") | 866 B | 462 B |
 | `home/v5/pictures.svg` | 71,655 B | 11,939 B |
 | `home/v5/compare.js` | 211 B | 167 B |

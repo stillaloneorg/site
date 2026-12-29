@@ -118,12 +118,6 @@ const shelf = [
   `<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><path d="M7 3.5h7.5l4 4v13H7z"/><path d="M14.5 3.5v4h4"/><path d="M4.5 6v15.5h11"/><path d="M9.5 11.5h6M9.5 14.5h6M9.5 17.5h4"/></svg>`,
   `<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><path d="M4 13.5l11-5.5 1.8 3.6-11 5.5z"/><path d="M15 8l2.6-1.3 2.7 5.4-2.6 1.3"/><path d="M10 15.5l-2.5 5M11 15l3 5.5"/><circle cx="19.5" cy="3.8" r="0.9" fill="currentColor" stroke="none"/><circle cx="7" cy="5" r="0.7" fill="currentColor" stroke="none"/></svg>`,
 ];
-const steps = [
-  `<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="3.5" y="3.5" width="10.5" height="14" rx="1.5"/><rect x="10" y="6.5" width="10.5" height="14" rx="1.5" fill="var(--page)"/><path d="M13 11h4.5M13 14h4.5M13 17h3"/></svg>`,
-  `<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c0.8-3.3 3-5.2 5.5-5.2s4.7 1.9 5.5 5.2"/><path d="M15 11.5l2.2 2.2L21 9.5"/></svg>`,
-  `<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3.5 11.5V4.5a1 1 0 0 1 1-1h7l9 9-8 8-9-9z"/><circle cx="8" cy="8" r="1.5"/></svg>`,
-  `<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="6.5" cy="5.5" r="2"/><circle cx="6.5" cy="18.5" r="2"/><circle cx="17.5" cy="8.5" r="2"/><path d="M6.5 7.5v9M17.5 10.5c0 3.6-4 4.2-9.4 6.6"/></svg>`,
-];
 const rules = [
   `<svg aria-hidden="true" focusable="false" viewBox="0 0 240 112"><rect x="16" y="16" width="120" height="80" rx="3" class="pp"/><rect x="16" y="16" width="120" height="80" rx="3" filter="url(#art-def-grain)" opacity="0.5"/><text x="28" y="48" class="pk" font-size="15" style="white-space:pre">was recieved</text><text x="28" y="72" class="pk" font-size="15" opacity="0.8">at 2140 hrs</text><line class="ul" x1="64" x2="122" y1="52" y2="52"/><path d="M142 56h20" style="stroke:var(--text-2)" stroke-width="1.4" fill="none" marker-end="none"/><path d="M158 51l5 5-5 5" style="stroke:var(--text-2)" stroke-width="1.4" fill="none"/><rect x="170" y="40" width="58" height="32" rx="6" style="fill:var(--surface);stroke:var(--action)" stroke-width="1.4"/><text x="176" y="60" style="font-family:var(--type-font);fill:var(--text)" font-size="12">recieved</text></svg>`,
   `<svg aria-hidden="true" focusable="false" viewBox="0 0 240 112"><path d="M16 16h104l-4 10 5 9-6 8 5 10-5 9 6 9-5 9 4 10-4 6H16z" class="pp"/><text x="26" y="52" class="pk" font-size="15">Maj. H. Quintan</text><text x="26" y="76" class="pk" font-size="15" opacity="0.8">USAF, Project</text><path d="M134 56h20" style="stroke:var(--text-2)" stroke-width="1.4" fill="none"/><path d="M150 51l5 5-5 5" style="stroke:var(--text-2)" stroke-width="1.4" fill="none"/><rect x="162" y="26" width="70" height="26" rx="6" style="fill:var(--surface);stroke:var(--action)" stroke-width="1.4"/><text x="168" y="43" style="font-family:var(--type-font);fill:var(--text)" font-size="11">Quintan</text><rect x="162" y="60" width="70" height="26" rx="6" fill="none" style="stroke:var(--text-2)" stroke-width="1" stroke-dasharray="3 2"/><text x="168" y="77" style="font-family:var(--type-font);fill:var(--text-2)" font-size="11" text-decoration="line-through">Quintanilla</text></svg>`,
@@ -202,10 +196,6 @@ export function Art({ id, placement, sprite, external = false }: { id: string; p
 
 export function ShelfIcon({ kind }: { kind: "documents" | "science" }) {
   return raw(shelf[kind === "documents" ? 0 : 1]);
-}
-
-export function StepIcon({ step }: { step: 1 | 2 | 3 | 4 }) {
-  return raw(steps[step - 1]);
 }
 
 export function RulePicture({ rule }: { rule: 1 | 2 | 3 }) {
