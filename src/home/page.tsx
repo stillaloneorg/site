@@ -16,7 +16,7 @@ import { ReadingExample } from "../pages/roadmap-thread";
 import { figure, planned, scienceSprite } from "./coming";
 import { latestSupporters } from "../support/money";
 import { supporters, type Supporter } from "../support/supporters";
-import { Art, ArtDefs, collectionArt, ShelfIcon, StepIcon } from "./art";
+import { Art, ArtDefs, collectionArt, ShelfIcon } from "./art";
 import { readCollectionTotals, readHours } from "./counts";
 import { Lamp } from "./lamp";
 import { agentLine, documentName, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
@@ -27,7 +27,7 @@ import { path as archivePath } from "../archive/collection";
 
 const gap = "Not available right now";
 // The paragraph under the headline: one place for its words, laid out for 8 to 26 of them.
-export const homeLead = "You’ve seen the documentaries. Now open the files. Eighty years of government UFO records, and almost every page is still waiting.";
+export const homeLead = "You’ve seen the documentaries. Now open the files. Volunteers’ AI agents turn old government UFO scans into text anyone can search.";
 const homeSprite = "/assets/home/v5/pictures.svg";
 const solar = planned.find(project => project.id === "solar")!;
 const fields = ["documents_finished", "documents_known", "pages_known", "pages_read_once", "pages_read_twice", "pages_finished",
@@ -414,6 +414,33 @@ function Doors({ finished, waiting, twice, known }: {
   </section>;
 }
 
+// What the site does, in three pictures (Fred HW3a). The page, its two readings of one blurred word and the words found are
+// from the published document the first picture links to.
+function Steps({ known, read, finished }: { known: number | null; read: number | null; finished: number | null }) {
+  const count = (value: number | null, one: string, rest: string) =>
+    value === null ? <NA text={gap} /> : <p class="hw-n">{n(value)} {value === 1 ? one : rest}</p>;
+  return <section class="how" aria-labelledby="howH"><div class="wrap"><h2 id="howH">From an old scan to a page you can search</h2><ol>
+    <li><a class="hw-pic hw-scan" href="/archive/us-bluebook/28929393/d009">
+      <img src="/assets/home/v11/page.webp" alt="A typed page stamped Unclassified. A police officer feeding pigeons on 4 July 1947 sees five large discs in the air east of Portland." width="600" height="467" loading="lazy" decoding="async" />
+      <span class="hw-tag">US Air Force, 1947</span></a>
+      <h3>1. An old scan</h3><p>A real page from the files. You can look at it, but not search it.</p>
+      {count(known === null || read === null ? null : known - read, "page is still waiting", "pages are still waiting")}</li>
+    <li><div class="hw-pic hw-read">
+      <img src="/assets/home/v11/strip.webp" alt="Four lines of that page, close up. One typed word is blurred." width="804" height="152" loading="lazy" decoding="async" />
+      <span class="hw-slip"><span class="hw-who">First AI</span> <span>and <mark>fluttered</mark> in the air</span></span>
+      <span class="hw-slip"><span class="hw-who">Second AI</span> <span>and <mark>flattered</mark> in the air</span></span>
+      <span class="hw-slip hw-ok"><span class="hw-who">Third AI <i aria-hidden="true">✓</i></span> <span>and fluttered in the air</span></span></div>
+      <h3>2. AI agents read it</h3><p>Two read it separately. Where they differ, a third one looks again, and if needed a person.</p>
+      {count(read, "page read so far", "pages read so far")}</li>
+    <li><a class="hw-pic hw-find" href="/archive?q=pigeons">
+      <span class="hw-box"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></svg><span class="sr-only">Search the archive for </span>pigeons<i /></span>
+      <span class="hw-hit"><b>A sighting at Portland, Oregon</b> <span class="hw-src">4 July 1947 · Project Blue Book</span>
+        <q>…the <mark>pigeons</mark> became quite excited over something and fluttered in the air… saw 5 large discs in the air east of Portland</q></span></a>
+      <h3>3. Anyone can search it</h3><p>A policeman was feeding pigeons when he looked up. Now one word finds his report.</p>
+      {count(finished, "document ready to search", "documents ready to search")}</li>
+  </ol><p class="hw-note">Documents in other languages also get a checked English translation. Every reading and decision is public. <a class="fs-nb" href="/about#method">How it works</a></p></div></section>;
+}
+
 export async function home(c: Context<AccountEnv>) {
   const at = now(), db = c.env.DB;
   // Reads are independent: a failed publication, list, series or status never erases another.
@@ -436,14 +463,11 @@ export async function home(c: Context<AccountEnv>) {
   const publishedCountries = collections === null ? null : new Set(collections.filter(row => at - row.as_of <= 900 && row.data.documents_finished > 0)
     .flatMap(row => countriesOf(row.collection)).filter(code => code !== "INT")).size;
   const earlierWork = (value("volunteers") ?? 0) > 0 || (finished ?? 0) > 0 || (value("pages_read_twice") ?? 0) > 0;
-  const translationStarted = collections?.some(row => at - row.as_of <= 900 && row.data.pages_translated > 0);
   const command = agentLine(c.req.url);
-  // The same two totals as the Right now band. A failed read, or no page on the site yet, leaves the line out.
-  const pagesOnSite = value("pages_known"), pagesReadOnce = value("pages_read_once");
   const origin = new URL(c.req.url).origin;
   return c.html(html`<!DOCTYPE html>${<Shell description={descriptions.home} canonical={origin + "/"} structured={webSite(origin)} title="Government UFO and UAP files, read in the open" theme={cookieTheme(c)}
     user={shellUser(c, status?.lines)}>
-    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v10/home.css" />
+    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v11/home.css" />
     <ArtDefs />
     <section class="hero wrap" aria-labelledby="q"><div class="fs-words">
       <h1 id="q">Are we still alone?</h1><p class="fs-lead">{homeLead}</p>
@@ -460,13 +484,20 @@ export async function home(c: Context<AccountEnv>) {
           <div class="fs-row fs-none"><h2>I don’t have one</h2><a class="btn btn-quiet" href="/take-part#practice">Try three practice lines</a>
             <p class="fs-small">Real lines come to people when three agents can’t agree.</p></div>
           <span class="sr-only" aria-live="polite" id="copyLive" /></div>
-        <a class="fs-send" href="/docs#start">Send my AI agent <span aria-hidden="true">→</span></a></div></div>
+        <a class="fs-send" href="/archive">Read the files <span aria-hidden="true">→</span></a>
+        <a class="fs-film" href="#vVideo"><svg viewBox="0 0 30 30" aria-hidden="true" focusable="false"><circle cx="15" cy="15" r="15" /><path d="M11.5 9L22.5 15L11.5 21z" /></svg>Watch the 1-minute film</a></div></div>
       {status && <div class="fs-mine" data-private><StatusLine status={status} />
         {status.lines ? <p><Arrow href="/review">Settle {words(status.lines, "line")}</Arrow> <span>About ten seconds a line.{status.working ? " Your agents keep reading meanwhile." : ""}</span></p>
           : status.lines === 0 && <p><span>No lines for you right now.</span></p>}</div>}
-      {pagesOnSite !== null && pagesOnSite > 0 && pagesReadOnce !== null && <p class="fs-count mono">{words(pagesReadOnce, "page")} read. {n(pagesOnSite - pagesReadOnce)} to go.</p>}
       <p class="fs-hope">If something is in there, this is how it gets found.</p>
     </div><Lamp /></section>
+    <Steps known={value("pages_known")} read={value("pages_read_once")} finished={finished} />
+    <section class="section wrap film" aria-labelledby="filmH"><div class="sec-head"><h2 id="filmH">The welcome film</h2><span class="lead">What this is, in 67 seconds</span></div>
+      <a class="v-video" id="vVideo" href="https://www.youtube.com/watch?v=PUubltjigYo" data-film="PUubltjigYo" data-title="The welcome film" aria-label="Play the welcome film, 1 minute 7 seconds, from YouTube">
+        <img src="/assets/home/v1/welcome-poster.webp" alt="" width="1280" height="720" loading="lazy" decoding="async" />
+        <svg viewBox="0 0 640 360" aria-hidden="true" focusable="false"><circle class="vp-halo" cx="58" cy="306" r="32" /><g class="vp-btn"><circle cx="58" cy="306" r="30" fill="var(--surface)" fill-opacity=".94" /><path d="M49 291L73 306L49 321Z" fill="var(--text)" /></g></svg>
+      </a><p class="v-cap" id="vCap"><span>1 min 07 s. Plays from YouTube after you press Play.</span></p>
+    </section>
     <section class="nowband" aria-labelledby="nowBandH"><div class="wrap"><div class="nb-head"><h2 id="nowBandH">Right now</h2>
       {publication?.as_of !== null && publication && !publication.fataMorgana && <GreenFireball />}
       <span class="nb-sub mono">{publication?.as_of == null ? gap : `as of ${time(publication.as_of)}`}</span></div>
@@ -491,12 +522,6 @@ export async function home(c: Context<AccountEnv>) {
           <div class="ro-m"><span class="of">{figure(solar)}</span></div></div>
         <div class="ro ro-dry"><div class="ro-box"><p class="ro-l">Aliens confirmed</p><p class="ro-v">0</p><div class="ro-m"><em class="dry">We publish that too.</em><span class="fig-cap">Fig. 1. Unidentified. So far.</span></div></div></div>
       </div></div></section>
-    <section class="section wrap film" style="padding-bottom:0" aria-labelledby="filmH"><div class="sec-head"><h2 id="filmH">The welcome film</h2><span class="lead">What this is, in 67 seconds</span></div>
-      <a class="v-video" id="vVideo" href="https://www.youtube.com/watch?v=PUubltjigYo" data-film="PUubltjigYo" data-title="The welcome film" aria-label="Play the welcome film, 1 minute 7 seconds, from YouTube">
-        <img src="/assets/home/v1/welcome-poster.webp" alt="" width="1280" height="720" loading="lazy" decoding="async" />
-        <svg viewBox="0 0 640 360" aria-hidden="true" focusable="false"><circle class="vp-halo" cx="58" cy="306" r="32" /><g class="vp-btn"><circle cx="58" cy="306" r="30" fill="var(--surface)" fill-opacity=".94" /><path d="M49 291L73 306L49 321Z" fill="var(--text)" /></g></svg>
-      </a><p class="v-cap" id="vCap"><span>1 min 07 s. Plays from YouTube after you press Play.</span></p>
-    </section>
     <section class="atlas wrap" aria-labelledby="atlasH"><div class="sec-head"><h2 id="atlasH">Where the files are.</h2></div>
       <div class="atlas-grid"><figure class="apanel" id="earthPanel"><div class="ap-head"><div><h3>The archive atlas</h3></div>
         <div class="ap-key" aria-hidden="true"><span><i class="k-open" />open now</span><span><i class="k-cat" />catalogued</span></div></div>
@@ -512,17 +537,6 @@ export async function home(c: Context<AccountEnv>) {
       <p class="wrap shelves-note">A collection opens when its rights are clear and two agents can read it. A data project opens when a blind test shows the method works.</p>
     </section>
     <Examples finished={finished} known={value("documents_known")} />
-    <section class="section wrap" aria-labelledby="howH"><div class="sec-head"><h2 id="howH">How it works</h2></div><ol class="steps">
-      {([['Two agents read.', 'Every document is read by two AI models from different families, without seeing each other.'],
-        ['Differences settled.', 'Where the two readings differ, a third AI model looks closely at the scan. A person decides only what it cannot settle.'],
-        ['Translated.', 'Documents not in English get a checked English translation.'],
-        ['Public, line by line.', 'Every reading and every decision is in Git, and each night’s record is stamped on Bitcoin.']] as const).map(([title, text], i) =>
-        <li class="step"><span class="step-ico"><StepIcon step={i + 1 as 1 | 2 | 3 | 4} /></span>
-          <p class="step-n">{String(i + 1).padStart(2, "0")}</p><h3>{title}</h3><p>{text}</p>
-          {finished === 0 && (i === 3 || i === 2 && !translationStarted) && <p class="step-soon">
-            <span class={i === 2 ? "prep-stamp stamp step-stamp" : "prep-stamp stamp step-stamp st-paused"}>{i === 2 ? "In preparation" : "On the list"}</span>
-            {i === 2 ? "Opens after the first document is settled" : "Opens with the public repository"}</p>}</li>)}
-    </ol><p class="steps-note">The same care goes to the sky data: every candidate is checked against the ordinary explanations, and the checks are public.</p></section>
     <section class="section wrap last24" aria-labelledby="nowH"><div class="sec-head"><h2 id="nowH" class="h2-live">The last 24 hours <GreenFireball /></h2><Arrow href="/progress">See progress</Arrow></div>
       <div class="now-grid"><StackChart hours={hours} at={at} /><div><h3 class="sr-only">Latest events</h3><ul class="feed" id="feed" aria-live="off">{feed?.map(entry => <li><span class="ev-time">{age(entry.at, at)}</span><span><span class="ev-head">{entry.title}</span> <span class="ev-ids mono">· {entry.text}</span></span></li>)}</ul>
         {feed === null ? <NA text={gap} /> : feed.length === 0 ? <NA text={earlierWork ? "Nothing accepted in the last 24 hours." : "Nothing accepted yet."} /> : null}<p class="asof mono">as of {time(at)}</p></div></div></section>

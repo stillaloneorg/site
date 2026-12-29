@@ -587,13 +587,13 @@ test("Home keeps the drawing boxes of v5 in both themes at 1440, 1024 and 390 px
         // The page loaded without scripts. Allow the link callbacks and their timeout to run.
         await page.devtools("Emulation.setScriptExecutionDisabled", { value: false });
         await page.evaluate(`new Promise((resolve, reject) => {
-          const link = document.querySelector('link[href="/assets/home/v10/home.css"]');
+          const link = document.querySelector('link[href="/assets/home/v11/home.css"]');
           const timeout = setTimeout(() => reject(new Error("Timed out loading Home v5")), 5000);
           link.onload = () => { clearTimeout(timeout); resolve(true); };
           link.onerror = () => { clearTimeout(timeout); reject(new Error("Failed to load Home v5")); };
           link.href = "/assets/home/v5/home.css";
         })`);
-        // v9's funnel band (Fred AW7) is taller than v5's readouts, so everything below it moves down: compare
+        // v9's funnel band (Fred AW7) is taller than v5's readouts and v11 adds the three steps, so everything below moves down: compare
         // each box's place across and its size, not its height on the page.
         const sizes = (boxes: number[][]) => boxes.slice(1).map(([x, , w, h]) => [x, w, h]);
         assert.deepEqual(sizes(await page.evaluate(layout)), sizes(current), `v6 boxes differ from v5 at ${width} px, ${theme}`);
@@ -619,7 +619,7 @@ test("Home's first screen fits and its panel opens in place", async () => {
             return { selector, top, bottom, height };
           };
           return { width: document.documentElement.scrollWidth, height: innerHeight,
-            boxes: ["h1", ".fs-lead", "#joinBtn", ".fs-send", ".fs-hope", ".fs-crop"${signedIn ? ', ".fs-mine"' : ""}].map(box) };
+            boxes: ["h1", ".fs-lead", "#joinBtn", ".fs-send", ".fs-film", ".fs-hope", ".fs-crop"${signedIn ? ', ".fs-mine"' : ""}].map(box) };
         })()`);
         assert.equal(layout.width, width);
         for (const box of layout.boxes) assert.ok(box.height > 0 && box.top >= 0 && box.bottom <= layout.height,
