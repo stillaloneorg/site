@@ -1,6 +1,8 @@
 // Each table comes before the tables its declared foreign keys reference.
 export const tables = ["contest_rounds", "contest_kits", "contest_entries", "contest_batches", "contest_heads", "contest_authors", "contest_prs", "contest_cursor", "science_items", "science_parents", "science_batches", "stamp_files", "publications", "dispute_people", "disputes", "ledger", "lines", "units", "recuts", "files", "leases", "agents", "team_requests", "people", "handles", "teams", "flags", "english", "description_checks", "events", "job_runs", "totals"];
 const pageSize = 10_000;
+// A chunk per row cost more than twice the CPU of a chunk of 100; the bytes written are the same.
+const chunkRows = 100;
 // R2 may answer a put with a transient 500 (launch rehearsal C8); a put of the same bytes is safe to repeat.
 const retryWaits = [1_000, 3_000];
 
@@ -36,9 +38,10 @@ export async function exportDesk(db: D1Database, bucket: R2Bucket, at: number) {
       let index = 0;
       const lines = new ReadableStream<Uint8Array>({
         pull(controller) {
-          const { export_rowid, ...row } = results[index++];
-          controller.enqueue(encoder.encode(JSON.stringify(row) + "\n"));
-          if (index === results.length) controller.close();
+          let text = "";
+          for (const { export_rowid, ...row } of results.slice(index, index += chunkRows)) text += JSON.stringify(row) + "\n";
+          controller.enqueue(encoder.encode(text));
+          if (index >= results.length) controller.close();
         },
       });
       const gzip = lines.pipeThrough(new CompressionStream("gzip"));

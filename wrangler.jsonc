@@ -12,6 +12,9 @@
   // Static assets are still served near the visitor.
   "placement": { "region": "aws:us-east-1" },
 
+  // The nightly export passed the default 30 s of CPU on 30 December 2026 and was cut off (docs/d1-size-and-cost.md).
+  "limits": { "cpu_ms": 120000 },
+
   // row 03: event log and records
   "triggers": { "crons": ["* * * * *", "0 2 * * *", "30 2 * * *"] },
   // end row 03
