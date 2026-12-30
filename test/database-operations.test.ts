@@ -171,6 +171,15 @@ it("The export puts a part again after a transient R2 failure", { timeout: 10_00
   expect(await bindings.EXPORTS.get("exports/2026-12-02/manifest.json")).toBeTruthy();
 });
 
+it.each([1, 100, 200, 250])("The export writes each of %i rows once and in order", async count => {
+  const saved = Array.from({ length: count }, (_, i) => ({ export_rowid: i + 1, id: i + 1, detail: "é".repeat(i % 7) }));
+  const one = { prepare: (sql: string) => ({ all: async () => ({ results: sql.includes("FROM events") ? saved : [] }) }) } as unknown as D1Database;
+  expect(await exportDesk(one, bindings.EXPORTS, Date.parse("2026-12-04T02:00:00Z") / 1000)).toBe(count);
+  const object = await bindings.EXPORTS.get("exports/2026-12-04/events-0001.ndjson.gz");
+  const text = await new Response(object!.body.pipeThrough(new DecompressionStream("gzip"))).text();
+  expect(text).toBe(saved.map(({ export_rowid, ...row }) => JSON.stringify(row) + "\n").join(""));
+});
+
 it("The export fails after three failed puts of one part", { timeout: 15_000 }, async () => {
   const at = Date.parse("2026-12-03T02:00:00Z") / 1000;
   const { bucket, attempts } = flakyExports(3);
