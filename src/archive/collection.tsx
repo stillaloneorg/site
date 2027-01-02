@@ -23,6 +23,11 @@ type FileRow = FileTitle & { id: string; documents: number; pages: number; held:
 type Recent = { document: string; commit: string; title: string | null; printed_title: string | null; language: string; finished_at: number; contributors: number | null };
 const number = (n: number) => n.toLocaleString("en-US");
 export const path = (id: string) => "/archive/" + id.split("/").map(encodeURIComponent).join("/");
+
+/** The wording a holder asked for, shown as the registry has it; an https address in it is a link. */
+export function Credit({ text }: { text: string }) {
+  return <>{text.split(/(https:\/\/[^\s<>"()]*[^\s<>"().,;:])/).map((part, i) => i % 2 ? <a href={part}>{part}</a> : part)}</>;
+}
 const gap = "— Collection progress unavailable.";
 
 async function readProgress(db: D1Database, collection: string): Promise<Totals> {
@@ -216,7 +221,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   if (file && (!/^[1-9]\d*$/.test(written) || pages.length > 1)) return archiveNotFound(c);
   const documents = file ? await fileDocuments(c.env.DB, file, requested) : null;
   if (documents === undefined) return archiveNotFound(c);
-  const data = JSON.parse(project.data) as { title: string; holder: string; language: string; holder_units?: string };
+  const data = JSON.parse(project.data) as { title: string; holder: string; credit?: string; language: string; holder_units?: string };
   const primary = primaryOf(project.id);
   const only = onlyEntryOf(project.id);
   const country = project.id.split("-")[0];
@@ -305,7 +310,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
       <header class="cp-head"><div><h1>{heading}</h1>{file ? <p class="en">{data.title}</p> : otherName && otherName !== data.title && <p class="en">{otherName}</p>}
         {name?.source === "agent" && <p class="cp-foot-note">Title written by an agent.</p>}
         <dl class="cp-facts"><dt>Holder</dt><dd>{oneSource ? <a href={sources[0].landing!}>{data.holder}</a> : data.holder}
-          {!oneSource && sources.length > 0 && <details><summary>{sources.length} parts at their holders</summary><ul>{sources.map(entry => <li><a href={entry.landing!}>{entry.english}</a></li>)}</ul></details>}</dd><dt>Reference</dt><dd class="mono">{project.id}</dd>
+          {!oneSource && sources.length > 0 && <details><summary>{sources.length} parts at their holders</summary><ul>{sources.map(entry => <li><a href={entry.landing!}>{entry.english}</a></li>)}</ul></details>}</dd>{data.credit && <><dt>Credit</dt><dd><Credit text={data.credit} /></dd></>}<dt>Reference</dt><dd class="mono">{project.id}</dd>
           {name?.title && <><dt>File</dt><dd class="mono">{fileName}</dd></>}
           {shortYears(only?.years) && <><dt>Years</dt><dd class="mono">{shortYears(only?.years)}</dd></>}
           {size && <><dt>Size</dt><dd class="mono">{size} · {languageName(data.language)}</dd></>}

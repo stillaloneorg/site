@@ -1982,6 +1982,17 @@ describe("Archive collection, file and document states", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it("a credit shows on the collection, file and document pages, with its address as a link, and nowhere without one", async () => {
+    await unit();
+    for (const page of ["", "/slips", "/slips/d001"]) expect(await (await get(page)).text()).not.toMatch(/Credit:|<dt>Credit/);
+    await db.prepare("UPDATE projects SET data = json_set(data, '$.credit', ?) WHERE id = ?")
+      .bind("Courtesy of <Invented> society (https://example.org/slips?a=1&b=2).", collection).run();
+    for (const page of ["", "/slips", "/slips/d001"]) {
+      expect(await (await get(page)).text(), page).toContain((page.endsWith("d001") ? '<p class="wait-line"><span>Credit: ' : "<dt>Credit</dt><dd>")
+        + 'Courtesy of &lt;Invented&gt; society (<a href="https://example.org/slips?a=1&amp;b=2">https://example.org/slips?a=1&amp;b=2</a>).');
+    }
+  });
+
   it("S01 D-5 state order agrees between one document and its file", async () => {
     vi.spyOn(awardRates, "pointsPerUnit").mockReturnValue(37);
     await unit();

@@ -8,7 +8,7 @@ import { cookieTheme, Shell } from "../design/shell";
 import { archiveFor, needsEnglish } from "../desk/publication";
 import { stampState, type StampState } from "../desk/stamps";
 import { archiveProject } from "./guard";
-import { archiveNotFound, path } from "./collection";
+import { archiveNotFound, Credit, path } from "./collection";
 import { documentState, documentWords, type DocumentState } from "./state";
 import { readDescription, type DescriptionRow } from "./descriptions";
 import { parseEnglish, parseOriginal, type OriginalPage, type EnglishPage } from "./text";
@@ -268,7 +268,7 @@ export async function archiveDocument(c: Context<AccountEnv>) {
     const now = pages.length ? null : await movedTo(c.env.DB, file, document);
     return now ? c.redirect(path(now === file + "/d000" ? file : now), 302) : archiveNotFound(c);
   }
-  const metadata = JSON.parse(project.data) as { title: string; holder: string; language: string };
+  const metadata = JSON.parse(project.data) as { title: string; holder: string; credit?: string; language: string };
   const published = state.state === "published", row = pages[0];
   const canonical = new URL(path(document), c.req.url).href;
   const year = row.event_date?.match(/^\d{4}/)?.[0];
@@ -380,6 +380,7 @@ export async function archiveDocument(c: Context<AccountEnv>) {
           languageName(language), state.shown ? null : "text only"].filter(Boolean).join(" · ")}</span>
           {state.chip && <span class={"st " + chipClass(state, published)}>{chipClass(state, published) !== "st-fin" && <i aria-hidden="true" />}{state.chip}</span>}
           {state.review && <a class="st-link link-arrow" href={state.review}>{documentWords.review}</a>}</div>
+        {metadata.credit && <p class="wait-line"><span>Credit: <Credit text={metadata.credit} /></span></p>}
         {description.summary && <><p class="document-summary">{description.summary}</p><p class="addr-note">{description.summaryLine}</p></>}
         {heldLine && <p class="wait-line">{heldLine}</p>}
         {published && waitWords(proof) && <p class="wait-line"><Clock />{waitWords(proof)}</p>}</div>

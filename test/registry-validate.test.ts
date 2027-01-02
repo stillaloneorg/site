@@ -197,3 +197,9 @@ it("Display fingerprints must be present together", () => {
       .toEqual({ ok: false, error: "page 1 needs both page_sha256 and small_sha256" });
   }
 });
+
+it("a project file may carry a credit, never an empty one", () => {
+  const withCredit = (credit: string) => validateProject(projectPath, project.replace("language: pt", `credit: ${credit}\nlanguage: pt`), null);
+  expect(withCredit('"Courtesy of Sample society, https://example.org"')).toMatchObject({ ok: true, value: { credit: "Courtesy of Sample society, https://example.org" } });
+  for (const bad of ['""', "[a]", "7"]) expect(JSON.stringify(withCredit(bad)), bad).toContain("credit must be a non-empty string");
+});
